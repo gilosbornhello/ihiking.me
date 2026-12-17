@@ -62,3 +62,9 @@ dialog.real {
   .real-top {top:8px}
   .real-bottom {gap:3px;bottom:5px}
 }
+.real .to-tours {color:var(--accent);font-size:13px;padding-inline:14px;margin-left:auto}
+.real .to-tours + .fit {margin-left:0}
+@media(max-width:400px) {
+  .real .to-tours {padding-inline:10px}
+  .real-top:has(.to-tours) strong {font-size:14px}
+}

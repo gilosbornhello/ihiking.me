@@ -1,3 +1,4 @@
+import { stopLabel, stopsFor } from './panoramas'
 import './regions.css'
 import { Camera, createElement } from 'lucide'
 import {
@@ -88,7 +89,7 @@ function entry(
   const label = classic && c ? c.name : t.name
   const other = alternate && c ? (classic ? '展示 ' + t.name : '清单 · ' + c.name) : ''
   const badge = hasMedia(t)
-    ? `<span class="media-tag">${camera}${t.panorama ? '全景' : '实景'}</span>`
+    ? `<span class="media-tag">${camera}${stopLabel(t.id) || (t.panorama ? '360° 全景' : '实景')}</span>`
     : ''
   return `<button class="entry" data-id="${t.id}" ${c ? 'data-classic' : ''}
       data-local="${local}" data-province="${province}" data-city="${city}" data-coverage="${coverage}"
@@ -282,9 +283,11 @@ export function locations(trails: Trail[]) {
 }
 
 export function information(t: Trail) {
-  const views = hasMedia(t)
+  const views = t.photoCount
     ? `本线${t.photoCount ? '有 ' + t.photoCount + ' 个实拍站点' : '可看全景'}。<a href="/views/${t.id}.json" target="_blank" rel="noopener">查看站点数据</a>`
-    : '本线暂未收录实拍站点。'
+    : t.id === 'badu-wulong'
+      ? '目前可看八都岕谷地和古银杏公园，古道上山段尚无实拍。'
+      : '本线暂未收录沿途实拍。'
   open(
     'information',
     '关于这张地图',
@@ -294,9 +297,10 @@ export function information(t: Trail) {
       <p>${t.description}</p>
       <p class="warning">仅供观赏，不能用于导航或判断通行条件。请遵守当地最新公告，勿擅入管控区域。</p>
       <h3>沿途实景</h3>
+      ${stopsFor(t.id) ? `<p><a class="panorama-link" href="?trail=${t.id}&amp;view=360">${camera} ${stopLabel(t.id)} ${icon('ChevronRight', 16)}</a></p>` : ''}
       <p>${views}<br>在路线清单中点「可看实景」，可筛选有照片或全景的路线。</p>
       <p><a class="panorama-link" href="?trail=plan-aiguille&amp;view=real">${camera} 体验霞慕尼蓝湖沿途全景 ${icon('ChevronRight', 16)}</a></p>
-      <p>站点按沿途里程排列，可逐张查看或自动播放。普通照片可查看全图。打开 360° 全景后，用手指或鼠标拖动环顾，双指捏合或用滚轮缩放。</p>
+      <p>站内照片可查看全图或自动播放。打开 360° 全景后，拖动环顾，点击站名或左右箭头切换。沿线站点按里程排列。若 Google 地图无法加载，可切换到 720云查看周边，部分作品限时试看。</p>
       <h3>探索与漫游</h3>
       <p>从「中国索引」按省市找路线，也可直接搜索地名。收藏只保存在当前浏览器。</p>
       <p>拖动旋转地形，双指或滚轮缩放，双指拖动或按住 Shift 拖动可平移。点击指南针朝北，双击画面复位。点按海拔图可跳到相应里程。</p>
@@ -306,7 +310,7 @@ export function information(t: Trail) {
       <p>本线取自 <a href="${t.source}" target="_blank" rel="noopener">OpenStreetMap ${icon('ArrowUpRight', 14)}</a>，采集于 ${t.retrievedAt}（UTC）。清单按地域和地貌精选，序号与客流量无关。路线未经实地核验。</p>
       <p>「全线」覆盖所选主线，「选段」只展示其中一段。「相关段」展示同一山域的关联路线，「接驳段」只展示入口附近的道路。里程按图示范围估算，未另计返程。</p>
       <p>地形起伏经过适度放大。比例尺表示画面中心附近的水平距离。海拔和爬升为估算值，在林冠、建筑、陡崖和水边误差较大。海拔起伏不足 50 米时省略爬升。</p>
-      <p>沿途实景来自 Wikimedia Commons 和 Panoramax。每张图可查看作者、来源和许可。站点里程和拍摄点距路线的距离为估算值。实拍与卫星影像均有拍摄时差。</p>
+      <p>站内照片与全景来自 Wikimedia Commons 和 Panoramax。打开外部全景时才载入 Google 地图或 720云，受网络和原作者设置影响。周边画面不参与步道里程定位。每张图可查看作者、来源和许可。站点里程和拍摄点距路线的距离为估算值。实拍与卫星影像均有拍摄时差。</p>
       <p>线路 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a> · <a href="/tracks/${t.id}.json" download>来源数据</a></p>
       <p>地形 <a href="/terrain/credits.txt" target="_blank" rel="noopener">Mapzen Terrain Tiles · Copernicus DEM</a><br>
       ${t.imagery ? `<a href="/sentinel/${t.id}.json" target="_blank" rel="noopener">Contains modified Copernicus Sentinel data 2024–2026</a><br>` : ''}

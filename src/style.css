@@ -402,3 +402,13 @@ h2 {font-size:21px}
   .lens.has-photos {gap:6px}
   .lens.has-photos button {gap:5px;padding-inline:10px}
 }
+.lens.has-tours [data-act=panoramas] {border-color:#d0fb6270}
+@media(max-width:480px){
+  .lens.has-tours button {padding-inline:8px;gap:4px}
+  .lens.has-tours [data-act=panoramas] svg {display:none}
+  .walking .has-tours [data-act=real] {display:none}
+}
+@media(max-width:370px){
+  .lens.has-tours button {font-size:11px}
+  .lens.has-tours [data-act=real] svg {display:none}
+}

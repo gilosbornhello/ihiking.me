@@ -210,3 +210,12 @@ Photographs are from Wikimedia Commons. Equirectangular panoramas by ordinatous
 are from Panoramax. Images are resized and re-encoded as WebP. The licenses
 specified for each image apply to that image and the corresponding thumbnail.
 Chainage and distance from route are estimates calculated from location metadata.
+
+第三方 360° 全景
+Google 地图与 720云的全景由原站提供。原播放器保留各自的作者、来源与条款。
+九溪烟树 © Jim Y，龙井村 © Tai-I Hsu，虞山 © John W. Gorsuch。
+720云作品来自飞徕影像、仓颉、苏州飞鲸数字科技VR、CZ-JinguW5。
+360Cities 周边外链作品 © Dxinwei。
+点播放器上方的作者链接可查看原作。第三方全景未复制进本站数据包。
+https://about.google/brand-resource-center/products-and-services/geo-guidelines/
+https://www.720yun.com/bbs/article?id=288&isApp=1

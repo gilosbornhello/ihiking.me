@@ -1,3 +1,4 @@
+import { stopLabel, stopsFor } from './panoramas'
 import '@fontsource-variable/manrope/index.css'
 import './style.css'
 import { information, library, locations, manualShare } from './library'
@@ -110,9 +111,10 @@ function paint(t: Trail) {
       <div class="counter"><b>${pad(list.indexOf(t) + 1)}</b> / ${list.length}</div>
       ${tool('prev', '上一条路线', 'ChevronLeft', '', 18)}${tool('next', '下一条路线', 'ChevronRight', '', 18)}
     </div>
-    <div class="lens${t.photoCount ? ' has-photos' : ''}">
+    <div class="lens${t.photoCount || stopsFor(t.id) ? ' has-photos' : ''}${stopsFor(t.id) ? ' has-tours' : ''}">
       <button data-act="eye" title="以徒步者视角漫游" aria-pressed="false">${icon('Footprints', 17)}<span>第一视角</span></button>
       ${t.photoCount ? `<button data-act="real" title="查看沿途实景">${icon('Camera', 17)}${t.panorama ? '360° 实景' : '实景 ' + t.photoCount}</button>` : ''}
+      ${stopsFor(t.id) ? `<button data-act="panoramas" title="查看 360° 实拍全景">${icon('Globe2', 17)}${stopLabel(t.id)}</button>` : ''}
       <span id="mapScale" title="画面中心附近的水平距离估算"></span>
       <span class="simulation">模拟步行 · 近景为示意</span>
       ${tool('share-eye', '分享当前视角', 'Share2', 'share-eye', 16)}
@@ -228,7 +230,7 @@ async function start() {
         !matchMedia('(prefers-reduced-motion:reduce)').matches && !(at > 0),
       )
     if (params.get('view') === 'globe') await view(true)
-    else if (params.get('view') === 'real' && current.photoCount) await showReal(params.get('spot'))
+    else if (hasView(params)) await showReal(params.get('spot'), params.get('view') === '360')
     else if (initial.list) openIndex(initial.classics)
   } catch {
     status.innerHTML = '无法读取路线 <button data-act="refresh">重新加载</button>'
@@ -313,58 +315,82 @@ window.addEventListener('popstate', async () => {
     target.city,
   )
   if (current !== target.trail || globe) return
-  if (q.get('view') === 'real' && current.photoCount) return showReal(q.get('spot'))
+  if (hasView(q)) return showReal(q.get('spot'), q.get('view') === '360')
   if (target.list) openIndex(target.classics)
   if (q.get('view') === 'walk') {
     stage.seek(Number(q.get('at')) || 0)
     stage.setFirstPerson(true, false)
   }
 })
+function hasView(q: URLSearchParams) {
+  return (
+    (q.get('view') === '360' && (stopsFor(current.id) || current.panorama)) ||
+    (q.get('view') === 'real' && (current.photoCount || stopsFor(current.id)))
+  )
+}
 let closeReal: (() => void) | undefined
-async function showReal(spot: string | null = null) {
-  if (closeReal || !current.photoCount) return
+async function showReal(spot: string | null = null, sphere = false) {
   const trail = current
+  const hosted = !!stopsFor(trail.id) && (sphere || spot === '360' || !trail.photoCount)
+  if (closeReal || (!hosted && !trail.photoCount)) return
   stage.play(false)
   const controller = new AbortController()
+  const { signal } = controller
   closeReal = () => {
     controller.abort()
     stage.setHidden(globe)
     closeReal = undefined
   }
-  try {
-    const { realViews } = await import('./real')
-    const views = await fetch('/views/' + trail.id + '.json', { signal: controller.signal }).then(
-      (r) => r.json(),
-    )
-    if (controller.signal.aborted || current !== trail) return
-    stage.setHidden(true)
-    const base = urlFor(trail)
-    const direct = new URL(location.href).searchParams.get('view') === 'real'
-    if (!direct) history.pushState(null, '', base)
-    realViews(
-      trail,
-      views,
-      spot ?? (trail.panorama && !stage.position ? '360' : null),
-      stage.position,
-      controller.signal,
-      (index, position) => {
-        stage.seek(position)
-        const url = new URL(base)
-        url.searchParams.set('view', 'real')
-        url.searchParams.set('spot', String(index + 1))
-        history.replaceState(null, '', url)
-      },
-      () => {
-        closeReal?.()
-        const url = new URL(base)
-        if (stage.position) url.searchParams.set('at', stage.position.toFixed(6))
-        if (stage.firstPerson) url.searchParams.set('view', 'walk')
-        history.replaceState(null, '', url)
-      },
-    )
-  } catch {
-    if (controller.signal.aborted) return
+  const base = urlFor(trail)
+  const startingView = new URL(location.href).searchParams.get('view')
+  let entering = startingView !== 'real' && startingView !== '360'
+  function change(index: number, position?: number) {
+    if (position != null) stage.seek(position)
+    const url = new URL(base)
+    url.searchParams.set('view', hosted ? '360' : 'real')
+    url.searchParams.set('spot', String(index + 1))
+    if (position == null && stage.position) url.searchParams.set('at', stage.position.toFixed(6))
+    if (entering) history.pushState(null, '', url)
+    else history.replaceState(null, '', url)
+    entering = false
+  }
+  function leave() {
     closeReal?.()
+    const url = new URL(base)
+    if (stage.position) url.searchParams.set('at', stage.position.toFixed(6))
+    if (stage.firstPerson) url.searchParams.set('view', 'walk')
+    if (stage.isFlat) url.searchParams.set('flat', '1')
+    history.replaceState(null, '', url)
+  }
+  function switchView() {
+    closeReal?.()
+    void showReal(null, !hosted)
+  }
+  try {
+    if (hosted) {
+      const { hostedViews } = await import('./hosted')
+      if (signal.aborted) return
+      stage.setHidden(true)
+      hostedViews(trail, spot, stage.position, signal, change, leave, switchView)
+    } else {
+      const { realViews } = await import('./real')
+      const views = await fetch('/views/' + trail.id + '.json', { signal }).then((r) => r.json())
+      if (signal.aborted) return
+      stage.setHidden(true)
+      realViews(
+        trail,
+        views,
+        spot ?? (trail.panorama && (sphere || !stage.position) ? '360' : null),
+        stage.position,
+        signal,
+        change,
+        leave,
+        stopsFor(trail.id) ? switchView : undefined,
+      )
+    }
+  } catch {
+    if (signal.aborted) return
+    leave()
     toast('实景读取失败，请重试')
   }
 }
@@ -413,6 +439,8 @@ function action(name: string) {
   if (!current) return
   if (['list', 'china', 'jzh', 'world', 'search', 'info', 'saved'].includes(name)) stage.play(false)
   switch (name) {
+    case 'panoramas':
+      return void showReal(null, true)
     case 'real':
       return void showReal()
     case 'list':

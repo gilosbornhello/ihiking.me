@@ -91,6 +91,7 @@ export function realViews(
   signal: AbortSignal,
   change: (index: number, progress: number) => void,
   close: () => void,
+  panoramas?: () => void,
 ) {
   if (!shots.length) throw Error('No views')
   const box = document.createElement('dialog')
@@ -105,6 +106,7 @@ export function realViews(
     <div class="real-top">
       <button class="leave" aria-label="返回地图" autofocus>${icon('X', 21)}</button>
       <div><strong>${trail.name}</strong><span class="view-kind"></span></div>
+      ${panoramas ? '<button class="to-tours">360°</button>' : ''}
       <button class="fit"></button>
     </div>
     <span class="load-state" role="status"></span>
@@ -297,6 +299,7 @@ export function realViews(
     },
     { once: true },
   )
+  if (panoramas) get('.to-tours').onclick = panoramas
   get('.leave').onclick = close
   box.oncancel = (e) => {
     e.preventDefault()

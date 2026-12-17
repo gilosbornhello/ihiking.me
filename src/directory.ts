@@ -1,3 +1,4 @@
+import { stopsFor } from './panoramas'
 import classics from '../data/classics.json'
 import type { Trail } from './model'
 
@@ -63,7 +64,8 @@ export const provinceOf = ({ trail, classic }: Listing) => trail?.region ?? clas
 export const listingCity = ({ trail, classic }: Listing) =>
   trail ? cityOf(trail) : (classic?.place.slice(0, 2) ?? '')
 
-export const hasMedia = (t?: Trail) => !!t && (!!t.panorama || (t.photoCount ?? 0) > 0)
+export const hasMedia = (t?: Trail) =>
+  !!t && (!!stopsFor(t.id) || !!t.panorama || (t.photoCount ?? 0) > 0)
 const related = new Set([
   'wufengshan',
   'dingshan',
@@ -130,7 +132,7 @@ export function searchListing({ trail: t, classic: c }: Listing, terms: string[]
     t && coverageOf(t),
     t && t.region + placeOf(t),
     hasMedia(t) ? '实景' : '',
-    t?.panorama ? '全景 360°' : '',
+    t && (t.panorama || stopsFor(t.id)) ? '全景 360°' : '',
     t?.photoCount ? '照片' : '',
   ]
     .join(' ')

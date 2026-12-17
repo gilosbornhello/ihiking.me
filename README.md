@@ -19,13 +19,27 @@
 
 ## 沿途实景
 
-目录点「可看实景」筛选 25 条有实拍素材的路线。进路线后点「实景」，从离当前进度最近的站点开始看。用缩略图、箭头或自动播放切换站点。普通照片可左右滑动、点「全图」看完整画面。360° 全景可拖动环顾、滚轮或双指缩放。关闭后，地图进度与所选站点对齐。链接中的 `spot` 从 1 开始计数。
+目录点「可看实景」查找沿途照片与周边全景。25 条路线有站内实拍素材。进路线后点「实景」，从离当前进度最近的站点开始看。用缩略图、箭头或自动播放切换站点。普通照片可左右滑动、点「全图」看完整画面。360° 全景可拖动环顾、滚轮或双指缩放。关闭后，地图进度与所选站点对齐。链接中的 `spot` 从 1 开始计数。
 
 - 115 张沿途照片来自 [Wikimedia Commons](https://commons.wikimedia.org/)。另有 14 个 360° 实拍站点，由 ordinatous 拍摄并在 [Panoramax](https://api.panoramax.xyz/) 按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 发布，包含蓝湖沿线 13 个站点和[布雷旺峰](https://ihiking.me/?trail=mont-blanc&view=real&spot=360)附近 1 个站点。
 - 各图的标题、作者、来源链接、许可与拍摄位置详见 [public/views](public/views) 中以路线 ID 命名的 JSON。原图经缩放、WebP 转码，缩略图与相应照片沿用各自许可。照片许可与步道数据库许可分开，分发时须保留署名与来源。
 - 里程来自拍摄坐标在步道折线上的近似投影。照片可能拍自旁路，坐标也可能有偏差。站点之间存在空白，年份、天气、镜头方向各有差异，无法据此判断实时路况。
 
 **只供观赏。** 线路未经实地核验，收录不代表开放。请遵守当地公告，不擅入管控区域。模型不提供导航、通行判断或救援服务。里程按展示方向估算，未另计返程。海拔和爬升取自地表模型，建筑、林冠、陡崖与水边的误差可能很大。为方便浏览，山体可放大起伏，徒步者尺寸、步幅及速度经过艺术处理。
+
+## 江浙 360° 全景
+
+| 路线 | 有拍摄坐标的全景 | 其他观看方式 |
+| --- | --- | --- |
+| [九溪十八涧](https://ihiking.me/?trail=jiuxi&view=360) | 九溪烟树和龙井村两端 | [龙井茶山航拍](https://ihiking.me/?trail=jiuxi&view=360&spot=3)和九溪山谷 |
+| [虞山雄鹰线](https://ihiking.me/?trail=xiongying&view=360) | 3.45 至 4.76 公里间 5 站，含巨石夹道、藏海寺、剑阁 | [剑门景区](https://ihiking.me/?trail=xiongying&view=360&spot=6) |
+| [八都岕乌龙古道](https://ihiking.me/?trail=badu-wulong&view=360) | 山径暂无可核实站点 | [许家村山脚公路](https://www.360cities.net/image/changxing-ancient-ginkgo-corridor-283-zhejiang-province)距图示起点约 300 米。古银杏公园和方一村为谷地周边画面 |
+
+点击「360° 全景」或「周边 360°」加载外部播放器。点站名、箭头或使用链接中的 `spot` 选站。里程来自拍摄坐标向轨迹的最近点投影。无精确坐标的周边作品不改变地图进度。站点之间没有连续街景。
+
+- [沿线站点与原链接](data/street-views.json)使用 [Google 地图官方嵌入](https://about.google/brand-resource-center/products-and-services/geo-guidelines/)。若访问受限，可在底部切换至 720云，或看站内照片。
+- [周边全景](src/panoramas.ts)按 [720云用户协议第 5.3 条](https://www.720yun.com/bbs/article?id=288&isApp=1)作非商业展示，保留原播放器、作者、平台与原作链接。部分场景限时预览，后续观看可能有广告或收费。商业使用需另行取得授权。
+- 360Cities 的作品以外链打开。全景由原站托管，可能变更或失效，离线包不包含第三方画面。部署时若设置 CSP，请在 `frame-src` 中允许 `https://www.google.com/maps/embed` 与 `https://www.720yun.com`。
 
 ## 本地预览
 
@@ -66,6 +80,7 @@ npm run package
 env TEST_WEBKIT=1 npm run test:browser
 # 开发服务器运行期间执行，或用 SITE 指定已部署的站点根地址
 env TEST_WEBKIT=1 node qa/scenes.mjs
+env TEST_WEBKIT=1 node qa/hosted.mjs
 ```
 
 打包重建目录，运行离线单测、类型检查和生产构建，验证两个 ZIP。浏览器测试使用本机 Chrome 和 Playwright，未安装 WebKit 时可去掉 `env TEST_WEBKIT=1`。测试覆盖收藏、分享链接、选线和漫游流程、历史记录、触屏布局、无 WebGL 回退及跨站请求检查。截图保存在 `OSSTACK_SCRATCH_ROOT` 下，未设置时使用临时目录中的 osstack。
