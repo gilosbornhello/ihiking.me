@@ -1,0 +1,50 @@
+[
+  {
+    "author": "Hans Anning",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53572653",
+    "title": "东佘山休息区 - panoramio.jpg",
+    "src": "/views/53572653.webp",
+    "point": [
+      121.197599,
+      31.093781
+    ],
+    "metres": 288.9,
+    "offset": 16.2,
+    "kind": "photo"
+  },
+  {
+    "author": "Hans Anning",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53572786",
+    "title": "幽径 - panoramio.jpg",
+    "src": "/views/53572786.webp",
+    "point": [
+      121.197245,
+      31.095535
+    ],
+    "metres": 536.89,
+    "offset": 8.1,
+    "kind": "photo"
+  },
+  {
+    "author": "Hans Anning",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53572879",
+    "title": "幽林小径 - panoramio.jpg",
+    "src": "/views/53572879.webp",
+    "point": [
+      121.195424,
+      31.096403
+    ],
+    "metres": 737.16,
+    "offset": 8.9,
+    "kind": "photo"
+  }
+]

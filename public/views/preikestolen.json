@@ -1,0 +1,114 @@
+[
+  {
+    "author": "Olaf Meister",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2019",
+    "source": "https://commons.wikimedia.org/?curid=88954944",
+    "title": "Revsvatnet 2019 03.jpg",
+    "src": "/views/88954944.webp",
+    "point": [
+      6.137739,
+      58.990956
+    ],
+    "metres": 0.0,
+    "offset": 22.1,
+    "kind": "photo"
+  },
+  {
+    "author": "Davide Mauro",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2022",
+    "source": "https://commons.wikimedia.org/?curid=121704909",
+    "title": "Preikestolen parking.jpg",
+    "src": "/views/121704909.webp",
+    "point": [
+      6.141967,
+      58.991761
+    ],
+    "metres": 410.96,
+    "offset": 10.8,
+    "kind": "photo"
+  },
+  {
+    "author": "GuoJunjun",
+    "license": "CC BY-SA 3.0 no",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/no/deed.en",
+    "year": "2012",
+    "source": "https://commons.wikimedia.org/?curid=21632704",
+    "title": "Revsvatnet1.jpg",
+    "src": "/views/21632704.webp",
+    "point": [
+      6.15032474,
+      58.98915632
+    ],
+    "metres": 1074.11,
+    "offset": 5.5,
+    "kind": "photo"
+  },
+  {
+    "author": "Sergey Ashmarin",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2010",
+    "source": "https://commons.wikimedia.org/?curid=52943835",
+    "title": "Preikestolen Info Sign - Norway - panoramio.jpg",
+    "src": "/views/52943835.webp",
+    "point": [
+      6.15711689,
+      58.9898262
+    ],
+    "metres": 1533.95,
+    "offset": 3.1,
+    "kind": "photo"
+  },
+  {
+    "author": "Maarten Heerlien from Voorschoten, The Netherlands",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "year": "2022",
+    "source": "https://commons.wikimedia.org/?curid=127793008",
+    "title": "Hike to Preikestolen 8 (52606698010).jpg",
+    "src": "/views/127793008.webp",
+    "point": [
+      6.165186,
+      58.990668
+    ],
+    "metres": 2078.93,
+    "offset": 4.4,
+    "kind": "photo"
+  },
+  {
+    "author": "Jürgen Schlieckau",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2025",
+    "source": "https://commons.wikimedia.org/?curid=176459715",
+    "title": "Stavanger Bergsee.jpg",
+    "src": "/views/176459715.webp",
+    "point": [
+      6.173973,
+      58.988941
+    ],
+    "metres": 2825.9,
+    "offset": 0.5,
+    "kind": "photo"
+  },
+  {
+    "author": "Rob Oo from NL",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "year": "2014",
+    "source": "https://commons.wikimedia.org/?curid=74947953",
+    "title": "Mind the gap... 20140530 121855.jpg",
+    "src": "/views/74947953.webp",
+    "point": [
+      6.189222,
+      58.987444
+    ],
+    "metres": 3946.75,
+    "offset": 0.7,
+    "kind": "photo"
+  }
+]

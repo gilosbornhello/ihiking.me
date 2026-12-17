@@ -1,0 +1,116 @@
+[
+  {
+    "author": "Guilhem Vellut from Annecy, France",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "year": "2020",
+    "source": "https://commons.wikimedia.org/?curid=104747435",
+    "title": "Chamonix (51052033057).jpg",
+    "src": "/views/104747435.webp",
+    "point": [
+      6.848661,
+      45.938655
+    ],
+    "metres": 5128.76,
+    "offset": 0.0,
+    "kind": "photo"
+  },
+  {
+    "author": "Rémih",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2023",
+    "source": "https://commons.wikimedia.org/?curid=146825421",
+    "title": "Brévent névé 03.jpg",
+    "src": "/views/146825421.webp",
+    "point": [
+      6.84084,
+      45.940678
+    ],
+    "metres": 6598.1,
+    "offset": 2.4,
+    "kind": "photo"
+  },
+  {
+    "author": "Rémih",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2023",
+    "source": "https://commons.wikimedia.org/?curid=146825428",
+    "title": "Cairn Réserve naturelle nationale des Aiguilles Rouges @ Brévent.jpg",
+    "src": "/views/146825428.webp",
+    "point": [
+      6.837665,
+      45.936378
+    ],
+    "metres": 7326.85,
+    "offset": 0.7,
+    "kind": "photo"
+  },
+  {
+    "src": "/views/d5c953cf-5aa8-4efd-8a42-ad4a254ab189.webp",
+    "kind": "sphere",
+    "title": "布雷旺峰观景台",
+    "point": [
+      6.837791944,
+      45.933934722
+    ],
+    "metres": 7633.9,
+    "offset": 68.7,
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://api.panoramax.xyz/?pic=d5c953cf-5aa8-4efd-8a42-ad4a254ab189",
+    "year": "2020",
+    "author": "ordinatous",
+    "u": 0.455,
+    "v": 0.48
+  },
+  {
+    "author": "Tiia Monto",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=42769284",
+    "title": "Réserve naturelle nationale des Aiguilles Rouges 7.jpg",
+    "src": "/views/42769284.webp",
+    "point": [
+      6.835073,
+      45.931013
+    ],
+    "metres": 8446.77,
+    "offset": 0.3,
+    "kind": "photo"
+  },
+  {
+    "author": "Rémih",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2023",
+    "source": "https://commons.wikimedia.org/?curid=146825927",
+    "title": "Brévent @ Tête de Bellachat 01.jpg",
+    "src": "/views/146825927.webp",
+    "point": [
+      6.831915,
+      45.925335
+    ],
+    "metres": 9299.84,
+    "offset": 2.2,
+    "kind": "photo"
+  },
+  {
+    "author": "Tiia Monto",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=42752995",
+    "title": "France - mountain panorama.jpg",
+    "src": "/views/42752995.webp",
+    "point": [
+      6.829411,
+      45.92208
+    ],
+    "metres": 10182.82,
+    "offset": 0.5,
+    "kind": "photo"
+  }
+]

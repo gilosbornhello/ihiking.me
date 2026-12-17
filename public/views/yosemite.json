@@ -1,0 +1,82 @@
+[
+  {
+    "author": "Brush1988",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "year": "2023",
+    "source": "https://commons.wikimedia.org/?curid=141461401",
+    "title": "String of Light.jpg",
+    "src": "/views/141461401.webp",
+    "point": [
+      -119.553977,
+      37.726476
+    ],
+    "metres": 1163.05,
+    "offset": 8.6,
+    "kind": "photo"
+  },
+  {
+    "author": "Supercarwaar",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=43376359",
+    "title": "Vernal Fall.jpg",
+    "src": "/views/43376359.webp",
+    "point": [
+      -119.545595,
+      37.726845
+    ],
+    "metres": 2025.25,
+    "offset": 0.9,
+    "kind": "photo"
+  },
+  {
+    "author": "M. Brogdon",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2012",
+    "source": "https://commons.wikimedia.org/?curid=21837597",
+    "title": "Nevada Falls, Yosemite.JPG",
+    "src": "/views/21837597.webp",
+    "point": [
+      -119.54333333,
+      37.72733333
+    ],
+    "metres": 2413.13,
+    "offset": 3.7,
+    "kind": "photo"
+  },
+  {
+    "author": "Richard Wood",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2007",
+    "source": "https://commons.wikimedia.org/?curid=50490653",
+    "title": "The Silver Apron, just above Emerald Pool and Vernal Falls along the Merced River. Looking east, Nevada Falls and then Little Yosemite Valley are beyond to the left. - panoramio.jpg",
+    "src": "/views/50490653.webp",
+    "point": [
+      -119.54078611,
+      37.72629167
+    ],
+    "metres": 2749.26,
+    "offset": 2.5,
+    "kind": "photo"
+  },
+  {
+    "author": "Lahti213",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2016",
+    "source": "https://commons.wikimedia.org/?curid=51896128",
+    "title": "Rocks in rock.jpg",
+    "src": "/views/51896128.webp",
+    "point": [
+      -119.530839,
+      37.726247
+    ],
+    "metres": 4164.26,
+    "offset": 0.9,
+    "kind": "photo"
+  }
+]

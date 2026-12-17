@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "lon": 175.622413,
+  "lat": -39.110603999999995,
+  "size": 19631.87755199934,
+  "samples": 512,
+  "step": 38.41854706849186,
+  "source": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
+  "zoom": 12,
+  "min": 498,
+  "max": 2267,
+  "sha256": "36bc216f1a71ebd6161a8afa61e547fec8dde3ad30d43d22f8883003fbf2bd05",
+  "sources": [
+    "nzlinz/lds-tile-il.tif",
+    "nzlinz/lds-tile-im.tif",
+    "srtm/S40E175.tif"
+  ],
+  "tiles": {
+    "12/4044/2530.png": "0a5d532172f0ae6e42e8e283e91e358f2614093bda0161d0cf728dd213f9f5b4",
+    "12/4045/2530.png": "58b650d16bba6ee439719f13bb2f09812109cf3a03ec9ef779ac18b771e5216e",
+    "12/4046/2530.png": "babc61ea011ea2cbdea287cb2f50e1b4dc4789c35faf176dc7487ac14ff47128",
+    "12/4047/2530.png": "9d42d24808fc5282636ba28a1b81207be7e939d40f52ddfe9a62770c27f98ee7",
+    "12/4044/2531.png": "a1cfdb50d01eca8f8f570e9fd27c7ae51f53e60ac79a719f11278f85b72d13ed",
+    "12/4045/2531.png": "3d202da3c61911d433a88df62bc72cfa97b5b3b0c0c7afcc73762b7d08bf4aa1",
+    "12/4046/2531.png": "6661f3be69f32212ec544388f5cb7d544ccbaa669a1b3780cb2bfce0724a2856",
+    "12/4047/2531.png": "3a382f53cd2e88d2b212a4aae9f9838e9945bd45836f8aca2ca1dce0780bef0e",
+    "12/4044/2532.png": "af85520302b3c46f5e0be316693affaff529f5934a438b592bc0abf7a8061dbb",
+    "12/4045/2532.png": "a4b6c249e300991bd4a3f75fbf48017009452107354955a9083a8e4606b3e2d0",
+    "12/4046/2532.png": "1d26d7959545fe24d25a488a55d8147b6bdc33f6eaf7158cf60493d71cdb04da",
+    "12/4047/2532.png": "ccaf215da1d301d2bd03a6cab30a342ff971bbca5a959dd5af8879117ada422e",
+    "12/4044/2533.png": "efa1ed16fd322517abbce7efd336d743c687ed4c23866acfb2b43cbd6fefab6a",
+    "12/4045/2533.png": "9af25750063aa06156060f1a9fba20c8d92cc3f99833fb991fc1c18b6dbeb89a",
+    "12/4046/2533.png": "57639fad876db3673945365fa6c365c5c4be6d0b7071cea192ce600e405bef0d",
+    "12/4047/2533.png": "794b34ee6c17aceb4bf9814b9ff8888765c8a6823ad40bafbd5e666c221ae942"
+  }
+}

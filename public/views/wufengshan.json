@@ -1,0 +1,34 @@
+[
+  {
+    "author": "song songroov",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=59837812",
+    "title": "Wuzhong, Suzhou, Jiangsu, China - panoramio (334).jpg",
+    "src": "/views/59837812.webp",
+    "point": [
+      120.463417,
+      31.284048
+    ],
+    "metres": 1033.94,
+    "offset": 4.4,
+    "kind": "photo"
+  },
+  {
+    "author": "song songroov",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=59837969",
+    "title": "Wuzhong, Suzhou, Jiangsu, China - panoramio (336).jpg",
+    "src": "/views/59837969.webp",
+    "point": [
+      120.460045,
+      31.280918
+    ],
+    "metres": 1510.25,
+    "offset": 20.2,
+    "kind": "photo"
+  }
+]

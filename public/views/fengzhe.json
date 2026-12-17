@@ -1,0 +1,82 @@
+[
+  {
+    "author": "zhiyin586@163.com",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2010",
+    "source": "https://commons.wikimedia.org/?curid=56047278",
+    "title": "登北高峰 - panoramio (1).jpg",
+    "src": "/views/56047278.webp",
+    "point": [
+      120.094557,
+      30.250504
+    ],
+    "metres": 415.35,
+    "offset": 3.3,
+    "kind": "photo"
+  },
+  {
+    "author": "·˙·ChinaUli2010·.·",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2010",
+    "source": "https://commons.wikimedia.org/?curid=53328939",
+    "title": "·˙·ChinaUli2010·.· Hangzhou - panoramio (211).jpg",
+    "src": "/views/53328939.webp",
+    "point": [
+      120.10016632,
+      30.25217819
+    ],
+    "metres": 1036.21,
+    "offset": 3.7,
+    "kind": "photo"
+  },
+  {
+    "author": "zhiyin586@163.com",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2010",
+    "source": "https://commons.wikimedia.org/?curid=56065108",
+    "title": "杭州.登十里龙脊...美女山. - panoramio.jpg",
+    "src": "/views/56065108.webp",
+    "point": [
+      120.106496,
+      30.26318
+    ],
+    "metres": 2653.42,
+    "offset": 12.6,
+    "kind": "photo"
+  },
+  {
+    "author": "zhiyin586@163.com",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2010",
+    "source": "https://commons.wikimedia.org/?curid=56065136",
+    "title": "杭州.登十里龙脊..秦亭山...老和山 - panoramio.jpg",
+    "src": "/views/56065136.webp",
+    "point": [
+      120.111573,
+      30.267833
+    ],
+    "metres": 3399.12,
+    "offset": 4.0,
+    "kind": "photo"
+  },
+  {
+    "author": "zhiyin586@163.com",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2010",
+    "source": "https://commons.wikimedia.org/?curid=56065169",
+    "title": "杭州.登十里龙脊.秦亭山..老和山 - panoramio.jpg",
+    "src": "/views/56065169.webp",
+    "point": [
+      120.11241,
+      30.268658
+    ],
+    "metres": 3521.79,
+    "offset": 10.2,
+    "kind": "photo"
+  }
+]

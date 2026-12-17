@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "lon": 119.3051775,
+  "lat": 31.8150925,
+  "size": 6000.0,
+  "samples": 512,
+  "step": 11.741682974559687,
+  "source": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
+  "zoom": 13,
+  "min": 24,
+  "max": 292,
+  "sha256": "098110c211c0250a88f64c5bc08911e868ebeab460849e4b8278c9e3c550af3a",
+  "sources": [
+    "gmted/30N090E_20101117_gmted_mea075.tif",
+    "srtm/N31E119.tif"
+  ],
+  "tiles": {
+    "13/6810/3330.png": "a8f93f45283902faaf643a36a1e2847b13b13195b96f8438fb23f5e620732f6a",
+    "13/6811/3330.png": "659ba34077af7c8212d4629f4dd48de5a70b6b0189af890bef7b1c073010b5c2",
+    "13/6810/3331.png": "c45fa414491a6cd3ccccf02b929cf0dcd8ff7f277b23085e0d36aeaba0fed599",
+    "13/6811/3331.png": "825b8e1720d770449b41eafc11934b84ff9537dacb096fbd16d2bc8dbc916d45",
+    "13/6810/3332.png": "d805c1fc7ed2d0fe95f3e1addad2ceb66b7388b2a7ea244f235485e5e4737a73",
+    "13/6811/3332.png": "390e62943969fd9ae48c4c75251da067925fed1fd5ffb450b7fee7805374a9d7"
+  }
+}

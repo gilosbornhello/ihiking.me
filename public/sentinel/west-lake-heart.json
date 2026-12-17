@@ -1,0 +1,12 @@
+{
+  "urls": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/R/TP/2025/9/S2A_51RTP_20250916_0_L2A/TCI.tif"
+  ],
+  "bounds": [
+    120.10669936341174,
+    30.233292369620937,
+    120.16917063658826,
+    30.287251630379064
+  ],
+  "coverage": 1.0
+}

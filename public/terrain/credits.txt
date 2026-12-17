@@ -1,0 +1,56 @@
+iHiking.me · 三维地形资料
+
+Terrain Tiles was accessed on 2026-12-17 (UTC) from https://registry.opendata.aws/terrain-tiles/
+Mapzen · Terrain Tiles on AWS, Terrarium PNG
+https://s3.amazonaws.com/elevation-tiles-prod/terrarium/
+https://github.com/tilezen/joerd/blob/master/docs/formats.md
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+安纳普尔纳、普陀山和九龙之巅达蓬山段采用 Copernicus DEM GLO-30。数据读取于 2026-12-17 (UTC)。
+https://registry.opendata.aws/copernicus-dem/
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+本地形根据路线周围的公开高程数据裁切、重投影、双线性插值和取整，以米为单位。
+部分远景经中位数滤波消除孤立尖峰和异常深坑。
+画面可能放大垂直起伏。海拔、高差及水陆交界有误差，模型只供观赏，不能用于导航。
+每个同名 .json 记录网格范围、瓦片地址和校验值。具体数据提供方见其中的 sources 字段。
+
+Changes by iHiking.me include cropping, local reprojection, bilinear interpolation,
+outlier filtering in distant terrain, and rounding to metres. Elevations are for
+visualisation only. No endorsement by the data providers is implied. Source terms
+apply by region.
+
+* ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
+  funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+* Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;
+* Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM)
+  Österreich;
+* Canada terrain data contains information licensed under the Open Government
+  Licence – Canada;
+* Europe terrain data produced using Copernicus data and information funded by the
+  European Union - EU-DEM layers;
+* Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration
+* Mexico terrain data source: INEGI, Continental relief, 2016;
+* New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New
+  Zealand and the New Zealand Government (All rights reserved);
+* Norway terrain data © Kartverket;
+* United Kingdom terrain data © Environment Agency copyright and/or database right
+  2015. All rights reserved;
+* United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
+  courtesy of the U.S. Geological Survey.
+
+Global ETOPO1 · DOC/NOAA/NESDIS/NCEI > National Centers for Environmental
+Information, NESDIS, NOAA, U.S. Department of Commerce
+U.S. Government materials in the public domain in the United States.
+
+Land Information New Zealand · CC BY 3.0 NZ
+https://creativecommons.org/licenses/by/3.0/nz/
+Australia and Norway · CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+Austria · CC BY 3.0 AT
+https://creativecommons.org/licenses/by/3.0/at/
+United Kingdom · Open Government Licence v3.0
+https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+Canada · Open Government Licence
+https://open.canada.ca/en/open-government-licence-canada

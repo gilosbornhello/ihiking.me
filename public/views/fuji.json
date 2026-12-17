@@ -1,0 +1,82 @@
+[
+  {
+    "author": "comachiangel",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2012",
+    "source": "https://commons.wikimedia.org/?curid=55187894",
+    "title": "富士登山 - panoramio (18).jpg",
+    "src": "/views/55187894.webp",
+    "point": [
+      138.74783333,
+      35.38516667
+    ],
+    "metres": 859.58,
+    "offset": 18.9,
+    "kind": "photo"
+  },
+  {
+    "author": "Fabio Achilli from Milano, Italy",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "year": "2018",
+    "source": "https://commons.wikimedia.org/?curid=109988068",
+    "title": "Taishikan, Yoshida Trail, Mount Fuji (29232993487).jpg",
+    "src": "/views/109988068.webp",
+    "point": [
+      138.7415,
+      35.37406111
+    ],
+    "metres": 3265.08,
+    "offset": 0.7,
+    "kind": "photo"
+  },
+  {
+    "author": "comachiangel",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=55187634",
+    "title": "Kamiyoshida, Fujiyoshida, Yamanashi Prefecture 403-0005, Japan - panoramio (5).jpg",
+    "src": "/views/55187634.webp",
+    "point": [
+      138.739667,
+      35.371667
+    ],
+    "metres": 3860.11,
+    "offset": 2.1,
+    "kind": "photo"
+  },
+  {
+    "author": "comachiangel",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=55187805",
+    "title": "富士登山 - panoramio (11).jpg",
+    "src": "/views/55187805.webp",
+    "point": [
+      138.739,
+      35.369
+    ],
+    "metres": 4530.45,
+    "offset": 1.8,
+    "kind": "photo"
+  },
+  {
+    "author": "Koichi Shibata",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2007",
+    "source": "https://commons.wikimedia.org/?curid=41755872",
+    "title": "Climbing Mt.Fuji,9'th Step - panoramio.jpg",
+    "src": "/views/41755872.webp",
+    "point": [
+      138.735744,
+      35.367267
+    ],
+    "metres": 5179.58,
+    "offset": 4.4,
+    "kind": "photo"
+  }
+]

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "lon": 6.1637675000000005,
+  "lat": 58.9894465,
+  "size": 21186.415680906677,
+  "samples": 256,
+  "step": 83.08398306237913,
+  "source": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
+  "zoom": 10,
+  "min": -1,
+  "max": 872,
+  "sha256": "29d13803582f99a7c8d25bc81b60026289db3b3c90d4795301442d6fbd0b4e78",
+  "sources": [
+    "kartverket/Terrengdata_6500_3_UTM33_10m_DEM.tif",
+    "kartverket/Terrengdata_6500_4_UTM33_10m_DEM.tif",
+    "kartverket/Terrengdata_65m1_1_UTM33_10m_DEM.tif"
+  ],
+  "tiles": {
+    "10/529/302.png": "b76b365a3739184ef6cebb1539983d9907ef9bca4699cca9d668e8ae491a461c",
+    "10/530/302.png": "5bf92d5f7d0213933f5ac8afcba3a25d86d06c7a314d69853da90829263754e5",
+    "10/529/303.png": "f9931795394081075c43781520c8c7dd83ad72a91e34cad684739ed4a9deccd9",
+    "10/530/303.png": "4064ec81bdb0c4e1b3147149ef73943bbeefe987bc8f03ae2ba84de5f8c4ff7f"
+  }
+}

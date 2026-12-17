@@ -1,0 +1,82 @@
+[
+  {
+    "author": "Yumeto",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2025",
+    "source": "https://commons.wikimedia.org/?curid=163738914",
+    "title": "20250418 Baoshi Shan Zaoxiang.jpg",
+    "src": "/views/163738914.webp",
+    "point": [
+      120.14473,
+      30.262516
+    ],
+    "metres": 14.04,
+    "offset": 2.0,
+    "kind": "photo"
+  },
+  {
+    "author": "Yumeto",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2025",
+    "source": "https://commons.wikimedia.org/?curid=170606569",
+    "title": "20250418 Baochu Ta.jpg",
+    "src": "/views/170606569.webp",
+    "point": [
+      120.142929,
+      30.263306
+    ],
+    "metres": 240.55,
+    "offset": 1.9,
+    "kind": "photo"
+  },
+  {
+    "author": "大家好64",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2022",
+    "source": "https://commons.wikimedia.org/?curid=121533999",
+    "title": "Turdus mandarinus in Hangzhou.jpg",
+    "src": "/views/121533999.webp",
+    "point": [
+      120.141199,
+      30.262514
+    ],
+    "metres": 445.32,
+    "offset": 26.1,
+    "kind": "photo"
+  },
+  {
+    "author": "Yumeto",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2025",
+    "source": "https://commons.wikimedia.org/?curid=190252684",
+    "title": "20250418 Cliff inscriptions at the south of the Baopu Taoist Monastery.jpg",
+    "src": "/views/190252684.webp",
+    "point": [
+      120.138329,
+      30.261883
+    ],
+    "metres": 754.8,
+    "offset": 17.2,
+    "kind": "photo"
+  },
+  {
+    "author": "松照庵",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2022",
+    "source": "https://commons.wikimedia.org/?curid=119671345",
+    "title": "葛嶺初陽台.jpg",
+    "src": "/views/119671345.webp",
+    "point": [
+      120.137062,
+      30.26132
+    ],
+    "metres": 1242.57,
+    "offset": 19.5,
+    "kind": "photo"
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "urls": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/47/R/PL/2025/3/S2B_47RPL_20250327_0_L2A/TCI.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/47/R/NL/2024/12/S2B_47RNL_20241227_1_L2A/TCI.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/47/R/NL/2024/12/S2B_47RNL_20241227_0_L2A/TCI.tif"
+  ],
+  "bounds": [
+    100.00233882590373,
+    27.116229899999997,
+    100.22710217409627,
+    27.316109100000002
+  ],
+  "coverage": 1.0
+}

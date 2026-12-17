@@ -1,0 +1,114 @@
+[
+  {
+    "author": "jetsun",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53649093",
+    "title": "Xiaojin, Aba, Sichuan, China - panoramio (39).jpg",
+    "src": "/views/53649093.webp",
+    "point": [
+      102.8728667,
+      31.0338733
+    ],
+    "metres": 0.0,
+    "offset": 9.6,
+    "kind": "photo"
+  },
+  {
+    "author": "jetsun",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53649126",
+    "title": "Xiaojin, Aba, Sichuan, China - panoramio (42).jpg",
+    "src": "/views/53649126.webp",
+    "point": [
+      102.87453,
+      31.0423467
+    ],
+    "metres": 1001.51,
+    "offset": 0.6,
+    "kind": "photo"
+  },
+  {
+    "author": "jetsun",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53649132",
+    "title": "Xiaojin, Aba, Sichuan, China - panoramio (43).jpg",
+    "src": "/views/53649132.webp",
+    "point": [
+      102.8748517,
+      31.0509083
+    ],
+    "metres": 2032.37,
+    "offset": 0.2,
+    "kind": "photo"
+  },
+  {
+    "author": "jetsun",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53649176",
+    "title": "Xiaojin, Aba, Sichuan, China - panoramio (47).jpg",
+    "src": "/views/53649176.webp",
+    "point": [
+      102.87509,
+      31.0559717
+    ],
+    "metres": 2636.64,
+    "offset": 4.5,
+    "kind": "photo"
+  },
+  {
+    "author": "jetsun",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53649257",
+    "title": "Xiaojin, Aba, Sichuan, China - panoramio (54).jpg",
+    "src": "/views/53649257.webp",
+    "point": [
+      102.87741,
+      31.0604367
+    ],
+    "metres": 3230.77,
+    "offset": 0.6,
+    "kind": "photo"
+  },
+  {
+    "author": "jetsun",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53649390",
+    "title": "Xiaojin, Aba, Sichuan, China - panoramio (62).jpg",
+    "src": "/views/53649390.webp",
+    "point": [
+      102.8766033,
+      31.071025
+    ],
+    "metres": 4577.08,
+    "offset": 1.3,
+    "kind": "photo"
+  },
+  {
+    "author": "jetsun",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=53649426",
+    "title": "Xiaojin, Aba, Sichuan, China - panoramio (68).jpg",
+    "src": "/views/53649426.webp",
+    "point": [
+      102.8733817,
+      31.0768233
+    ],
+    "metres": 5364.05,
+    "offset": 1.7,
+    "kind": "photo"
+  }
+]

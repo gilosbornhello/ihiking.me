@@ -1,0 +1,15 @@
+{
+  "urls": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/L/YL/2024/5/S2B_18LYL_20240523_0_L2A/TCI.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/L/YL/2024/9/S2B_18LYL_20240910_0_L2A/TCI.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/L/YL/2025/7/S2C_18LYL_20250722_0_L2A/TCI.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/L/YL/2024/6/S2A_18LYL_20240610_0_L2A/TCI.tif"
+  ],
+  "bounds": [
+    -72.58735344032792,
+    -13.2354119,
+    -72.4869615596721,
+    -13.1376671
+  ],
+  "coverage": 1.0
+}

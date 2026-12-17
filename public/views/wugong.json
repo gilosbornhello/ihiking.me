@@ -1,0 +1,34 @@
+[
+  {
+    "author": "龙歌谷",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=60112326",
+    "title": "爬行武功山-桂穿越 - panoramio.jpg",
+    "src": "/views/60112326.webp",
+    "point": [
+      114.19459,
+      27.512241
+    ],
+    "metres": 6785.5,
+    "offset": 2.1,
+    "kind": "photo"
+  },
+  {
+    "author": "Doctoroftcm",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2011",
+    "source": "https://commons.wikimedia.org/?curid=15283179",
+    "title": "Wugongshan 8350.jpg",
+    "src": "/views/15283179.webp",
+    "point": [
+      114.165436,
+      27.446106
+    ],
+    "metres": 16869.77,
+    "offset": 8.7,
+    "kind": "photo"
+  }
+]

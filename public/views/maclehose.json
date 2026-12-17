@@ -1,0 +1,82 @@
+[
+  {
+    "author": "rheins",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=59541986",
+    "title": "麦理浩径 - MacLehose Trail - 2015.01 - panoramio.jpg",
+    "src": "/views/59541986.webp",
+    "point": [
+      114.373903,
+      22.372586
+    ],
+    "metres": 108.55,
+    "offset": 3.4,
+    "kind": "photo"
+  },
+  {
+    "author": "Minghong",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2008",
+    "source": "https://commons.wikimedia.org/?curid=6096623",
+    "title": "Sai Wan Shan 3.jpg",
+    "src": "/views/6096623.webp",
+    "point": [
+      114.37996,
+      22.379067
+    ],
+    "metres": 1394.42,
+    "offset": 2.2,
+    "kind": "photo"
+  },
+  {
+    "author": "fading",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "year": "2010",
+    "source": "https://commons.wikimedia.org/?curid=54450112",
+    "title": "Sai Kung, Hong Kong - panoramio (3).jpg",
+    "src": "/views/54450112.webp",
+    "point": [
+      114.370338,
+      22.39604
+    ],
+    "metres": 5464.39,
+    "offset": 0.4,
+    "kind": "photo"
+  },
+  {
+    "author": "Smallpei",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2019",
+    "source": "https://commons.wikimedia.org/?curid=85350442",
+    "title": "Ham Tin Wan.jpg",
+    "src": "/views/85350442.webp",
+    "point": [
+      114.373694,
+      22.40615
+    ],
+    "metres": 7382.49,
+    "offset": 3.4,
+    "kind": "photo"
+  },
+  {
+    "author": "Smallpei",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2019",
+    "source": "https://commons.wikimedia.org/?curid=85350441",
+    "title": "Chek Keng.jpg",
+    "src": "/views/85350441.webp",
+    "point": [
+      114.351944,
+      22.422358
+    ],
+    "metres": 11547.32,
+    "offset": 2.1,
+    "kind": "photo"
+  }
+]

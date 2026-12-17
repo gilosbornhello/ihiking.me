@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "lon": 83.86268849999999,
+  "lat": 28.468692,
+  "size": 33281.10828000009,
+  "samples": 512,
+  "step": 65.12937041095907,
+  "source": "https://copernicus-dem-30m.s3.amazonaws.com/",
+  "min": 1065,
+  "max": 7959,
+  "sha256": "90b8a29748cb0adc2bfd42de60e61706b6f34008efe8b078fe9436c81eb5b565",
+  "sources": [
+    "Copernicus DEM GLO-30"
+  ],
+  "tiles": {
+    "Copernicus_DSM_COG_10_N28_00_E083_00_DEM/Copernicus_DSM_COG_10_N28_00_E083_00_DEM.tif": "964c1708a96bd8437de439b5eaf6e659eda85f6b70a3563de5fbd02d1fdf9bbe",
+    "Copernicus_DSM_COG_10_N28_00_E084_00_DEM/Copernicus_DSM_COG_10_N28_00_E084_00_DEM.tif": "4df89793d0dc6373deb9c27536a1d7039ec4a9962a699a2312f57c935fbbe6dc"
+  }
+}

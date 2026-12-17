@@ -1,0 +1,82 @@
+[
+  {
+    "author": "Zhangzhugang",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=44175433",
+    "title": "Tai Shan 2015.08.12 10-26-44.jpg",
+    "src": "/views/44175433.webp",
+    "point": [
+      117.108565,
+      36.24182167
+    ],
+    "metres": 162.07,
+    "offset": 2.1,
+    "kind": "photo"
+  },
+  {
+    "author": "Zhangzhugang",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=44175493",
+    "title": "Tai Shan 2015.08.12 10-30-44.jpg",
+    "src": "/views/44175493.webp",
+    "point": [
+      117.10801,
+      36.24348
+    ],
+    "metres": 392.05,
+    "offset": 0.7,
+    "kind": "photo"
+  },
+  {
+    "author": "Zhangzhugang",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=44283882",
+    "title": "Tai Shan 2015.08.12 11-16-55.jpg",
+    "src": "/views/44283882.webp",
+    "point": [
+      117.10489167,
+      36.24716
+    ],
+    "metres": 1039.72,
+    "offset": 0.1,
+    "kind": "photo"
+  },
+  {
+    "author": "Zhangzhugang",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "year": "2015",
+    "source": "https://commons.wikimedia.org/?curid=44269985",
+    "title": "Tai Shan 2015.08.12 11-45-46.jpg",
+    "src": "/views/44269985.webp",
+    "point": [
+      117.10249833,
+      36.25026667
+    ],
+    "metres": 1466.89,
+    "offset": 0.6,
+    "kind": "photo"
+  },
+  {
+    "author": "rheins",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "year": "2012",
+    "source": "https://commons.wikimedia.org/?curid=54919381",
+    "title": "泰山十八盘 - Eighteen Twistings - 2012.06 - panoramio.jpg",
+    "src": "/views/54919381.webp",
+    "point": [
+      117.100272,
+      36.252925
+    ],
+    "metres": 1832.54,
+    "offset": 7.2,
+    "kind": "photo"
+  }
+]
