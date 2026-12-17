@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0e1919">
+    <meta name="description" content="从全球地图出发，按省市挑选徒步路线。切换 3D 地形与第一视角，查看沿途实拍、360° 全景和海拔剖面。">
+    <link rel="icon" type="image/svg+xml" href="/mark.svg">
+    <link rel="preload" href="/catalog.json" as="fetch" crossorigin>
+    <title>iHiking.me · 3D 徒步地图</title>
+  </head>
+  <body>
+    <main id="app">
+      <section id="atlas" aria-label="徒步路线地形">
+        <canvas id="land" aria-hidden="true"></canvas>
+        <canvas id="track" tabindex="0" aria-label="山地模型，拖动旋转，滚轮缩放，方向键调整视角，Home 复位"></canvas>
+        <div class="veil"></div>
+        <div id="controls"></div>
+        <div id="route"></div>
+        <div id="profile"></div>
+        <div id="status" role="status">正在载入地形…</div>
+      </section>
+      <section id="earth" hidden aria-label="全球徒步地图"><div id="globe"></div><div id="places"></div></section>
+      <header></header>
+      <footer></footer>
+      <div class="toast" hidden role="status"></div>
+      <dialog></dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

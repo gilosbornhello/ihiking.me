@@ -1,0 +1,155 @@
+import { at, type Point, type Trail } from './model'
+
+export type Pixel = { x: number; y: number; visible: boolean }
+type Project = (p: Point) => Pixel
+const lime = '#d0fb62'
+
+export function drawPath(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: Trail,
+  path: Point[],
+  project: Project,
+  following: boolean,
+  progress: number,
+  hikerSize: number,
+) {
+  const phone = w <= 760,
+    thickness = phone ? 3.5 : 4.5
+  ctx.save()
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  const line = new Path2D(),
+    done = new Path2D()
+  let prev = false
+  for (const pt of path) {
+    const p = project(pt)
+    if (p.visible) {
+      if (prev) line.lineTo(p.x, p.y)
+      else line.moveTo(p.x, p.y)
+      if (pt.distance <= progress * t.length) {
+        if (prev) done.lineTo(p.x, p.y)
+        else done.moveTo(p.x, p.y)
+      }
+    }
+    prev = p.visible
+  }
+  ctx.shadowColor = '#0009'
+  ctx.shadowBlur = 5
+  ctx.lineWidth = thickness + 3.5
+  ctx.strokeStyle = '#132004a8'
+  ctx.stroke(line)
+  ctx.shadowBlur = 10
+  ctx.shadowColor = '#b1ff2480'
+  ctx.strokeStyle = lime
+  ctx.lineWidth = thickness
+  ctx.stroke(line)
+  ctx.shadowBlur = 0
+  ctx.strokeStyle = 'white'
+  if (following) ctx.stroke(done)
+
+  const node = (f: number) => {
+    const p = project(at(path, f))
+    return p.visible && p.x > 0 && p.x < w && p.y > 0 && p.y < h ? p : null
+  }
+  const dot = (p: Pixel, r: number, fill: string, line = 'transparent', stroke = 0) => {
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
+    ctx.fillStyle = fill
+    ctx.fill()
+    if (stroke) {
+      ctx.lineWidth = stroke
+      ctx.strokeStyle = line
+      ctx.stroke()
+    }
+  }
+  const start = node(0),
+    end = node(1)
+  if (!following) {
+    // Distance ticks are sampled on the source line, independent of screen zoom.
+    const step = t.length < 8000 ? 1000 : t.length < 20000 ? 2500 : 5000
+    let last = start
+    for (let d = step; d < t.length - step * 0.38; d += step) {
+      const p = node(d / t.length)
+      if (!p || (last && Math.hypot(last.x - p.x, last.y - p.y) < 36)) continue
+      dot(p, 3.2, '#263621', lime, 1.8)
+      last = p
+    }
+  }
+  function label(p: Pixel, title: string, finish: boolean) {
+    const height = phone ? 28 : 34
+    ctx.font = 'bold ' + (phone ? 12 : 13) + 'px Manrope, "PingFang SC", sans-serif'
+    const width = ctx.measureText(title).width + height + 12
+    const pos = p.y < (phone ? 145 : 125) || (!finish && p.y < h - 130) ? 1 : -1
+    const top = p.y + (pos < 0 ? -height - 26 : 26)
+    const left = Math.max(5, Math.min(w - width - 5, p.x - width / 2))
+    ctx.shadowColor = '#06140780'
+    ctx.shadowBlur = 8
+    ctx.beginPath()
+    ctx.moveTo(p.x, p.y)
+    ctx.lineTo(p.x, p.y + pos * 26)
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+    dot(p, 6.5, '#202c1a', 'white', 2.2)
+    dot(p, 3, finish ? 'white' : lime)
+    ctx.beginPath()
+    ctx.roundRect(left, top, width, height, 8)
+    ctx.fillStyle = 'rgba(13,25,23,.87)'
+    ctx.fill()
+    ctx.shadowBlur = 0
+    ctx.strokeStyle = '#ffffff55'
+    ctx.lineWidth = 1
+    ctx.stroke()
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#fff'
+    ctx.fillText(title, left + height + 1, top + height / 2 + 1)
+    ctx.save()
+    ctx.translate(left + height / 2 + 1, top + height / 2)
+    ctx.strokeStyle = lime
+    ctx.lineWidth = 1.5
+    if (finish) {
+      ctx.stroke(new Path2D('M-5 7V-6C-1 -9 2 -3 6 -6V2C2 5 -1 -1 -5 2'))
+    } else {
+      ctx.beginPath()
+      ctx.arc(0, 0, 5.8, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.fillStyle = lime
+      ctx.fill(new Path2D('M-1.6 -3.1L3.1 0L-1.6 3.1Z'))
+    }
+    ctx.restore()
+  }
+  const same = start && end && Math.hypot(start.x - end.x, start.y - end.y) < 90
+  const yubeng = t.id === 'yubeng'
+  if (start && (!following || progress > 0.08))
+    label(start, same ? '起终点' : yubeng ? '上雨崩村' : '起点', false)
+  if (end && !same && (!following || progress < 0.93)) label(end, yubeng ? '冰湖' : '终点', true)
+  if (progress > 0 || following) {
+    const current = node(progress)
+    if (current && following && hikerSize > 8) {
+      ctx.globalCompositeOperation = 'destination-out'
+      const mask = ctx.createRadialGradient(
+        current.x,
+        current.y - hikerSize * 0.5,
+        0,
+        current.x,
+        current.y - hikerSize * 0.5,
+        hikerSize * 0.65,
+      )
+      mask.addColorStop(0.73, 'black')
+      mask.addColorStop(1, 'transparent')
+      ctx.fillStyle = mask
+      ctx.fillRect(current.x - hikerSize, current.y - hikerSize * 1.2, hikerSize * 2, hikerSize * 1.5)
+      ctx.globalCompositeOperation = 'source-over'
+    } else if (current) {
+      ctx.shadowColor = '#0a1819aa'
+      ctx.shadowBlur = 12
+      dot(current, 17, '#ccff6336')
+      dot(current, 9, '#1a241c', '#fff', 2.4)
+      dot(current, 5, lime)
+    }
+  }
+  ctx.restore()
+}

@@ -1,0 +1,96 @@
+.hiking-planet {
+  position:absolute;
+  inset:0;
+  overflow:hidden;
+  isolation:isolate;
+  color:white;
+  background:radial-gradient(ellipse 68% 80% at 65% 52%,#123536 0%,#07191d 60%,#040e11 100%);
+  user-select:none;
+  -webkit-user-select:none;
+}
+.hiking-planet canvas,.hiking-planet .planet-pins {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.hiking-planet canvas[tabindex] { pointer-events:auto; touch-action:none; cursor:grab }
+.hiking-planet canvas[tabindex]:active { cursor:grabbing }
+.hiking-planet button {
+  display:grid;
+  place-items:center;
+  min-width:0;
+  padding:0;
+  border:0;
+  color:inherit;
+  font:inherit;
+  background:transparent;
+  pointer-events:auto;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.hiking-planet .planet-pins button {
+  position:absolute;
+  top:0;
+  left:0;
+  width:38px;
+  height:38px;
+  margin:-19px;
+  border-radius:50%;
+}
+.hiking-planet .planet-pins b {
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  box-sizing:border-box;
+  border:1px solid #ebffba;
+  background:#d0fb62;
+  width:24px;
+  height:24px;
+  color:#112010;
+  font-size:12px;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+  box-shadow:0 0 0 2px #0b2612a6,0 0 0 5px #c1ff5836,0 0 16px #c4ff5a9e;
+}
+.hiking-planet .planet-pins b:empty { width:10px; height:10px }
+.hiking-planet .planet-pins span {
+  position:absolute;
+  margin:19px;
+  font-size:12px;
+  font-weight:600;
+  line-height:22px;
+  white-space:nowrap;
+  text-shadow:0 1px 3px #071a1c,0 0 4px #071a1c,0 0 9px #071a1c;
+}
+.hiking-planet .planet-pins button:is(:hover,:focus-visible) b {
+  background:#f9ffe9;
+  transform:scale(1.16);
+  box-shadow:0 0 0 4px #cfff5c70,0 0 18px #cfff5ce0;
+}
+.hiking-planet .planet-tools {
+  position:absolute;
+  top:50%;
+  right:24px;
+  transform:translateY(-50%);
+  border-radius:14px;
+  border:1px solid #ffffff2e;
+  box-shadow:0 6px 16px #0002;
+  background:#091715cc;
+  backdrop-filter:blur(10px);
+  color:#f4faf6;
+}
+.hiking-planet .planet-tools button { width:44px; height:44px; border-radius:14px }
+.hiking-planet .planet-tools button+button { border-top:1px solid #fff2; border-radius:0 }
+.hiking-planet .planet-tools button:hover { color:#d0fb62 }
+.hiking-planet .planet-tools button:disabled { opacity:.4; cursor:default }
+.hiking-planet :focus-visible { outline:2px solid #d0fb62; outline-offset:2px }
+.hiking-planet canvas:focus-visible { outline-offset:-3px }
+.hiking-planet p { position:absolute; left:64%; top:65%; transform:translateX(-50%) }
+@media(max-width:760px) {
+  .hiking-planet { background:radial-gradient(ellipse 90% 55% at 50% 43%,#103233,#050f11) }
+  .hiking-planet .planet-tools { right:10px; top:51% }
+  .hiking-planet .planet-tools button { width:40px; height:42px }
+  .hiking-planet p { left:50%; min-width:240px }
+}

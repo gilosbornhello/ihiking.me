@@ -1,0 +1,72 @@
+import { clamp, type Point } from './model'
+
+// Fit the projected trail into the space between the title, tools and altitude plot.
+// Solve at the overview angle once per resize or route switch. User gestures remain free.
+export function framing(
+  w: number,
+  h: number,
+  path: Point[],
+  height: (p: Point) => number,
+  flat: boolean,
+) {
+  const ar = w / h,
+    phone = w <= 760,
+    vertical = ar < 0.9,
+    landscape = h < 530 && ar > 1
+  const first = path[0],
+    last = path.at(-1)!
+  const yaw = flat ? 0 : Math.atan2(first.z - last.z, last.x - first.x) - (vertical ? 1.15 : 0.66)
+  const pitch = flat ? Math.PI / 2 : 0.72
+  const sin = Math.sin(yaw),
+    cos = Math.cos(yaw)
+  const tan = flat ? 0 : 2 * ar * Math.tan(Math.PI / 12)
+  const projected = path.map((p) => {
+    const d = sin * p.x + cos * p.z,
+      y = height(p)
+    return {
+      x: cos * p.x - sin * p.z,
+      y: ar * (Math.sin(pitch) * d - Math.cos(pitch) * y),
+      front: tan * (Math.cos(pitch) * d + Math.sin(pitch) * y),
+    }
+  })
+  const bounds = (width: number) => {
+    let left = Infinity,
+      right = -Infinity,
+      top = Infinity,
+      bottom = -Infinity
+    for (const p of projected) {
+      if (width <= p.front) return null
+      const x = p.x / (width - p.front),
+        y = p.y / (width - p.front)
+      left = Math.min(x, left)
+      right = Math.max(x, right)
+      top = Math.min(y, top)
+      bottom = Math.max(y, bottom)
+    }
+    return { left, right, top, bottom }
+  }
+  const x1 = landscape ? 0.44 : phone ? 0.12 : w < 1150 ? 0.425 : 0.365
+  const x2 = phone ? 1 - 84 / w : Math.min(0.865, 1 - 119 / w)
+  const y1 = landscape ? 0.27 : phone ? Math.max(0.211, 167 / h) : Math.max(0.22, 137 / h)
+  const y2 = landscape
+    ? 0.75
+    : phone
+      ? clamp(1 - (h <= 690 ? 273 : 333) / h, 0.5, 0.61)
+      : Math.min(0.68, 1 - 208 / h)
+  let lo = 0.35,
+    hi = 4
+  for (let i = 0; i < 14; i++) {
+    const width = (lo + hi) / 2,
+      b = bounds(width)
+    if (!b || b.right - b.left > x2 - x1 || b.bottom - b.top > y2 - y1) lo = width
+    else hi = width
+  }
+  const b = bounds(hi)!
+  return {
+    width: hi,
+    yaw,
+    pitch,
+    cx: (x1 + x2 - b.left - b.right) * 0.5,
+    cy: (y1 + y2 - b.top - b.bottom) * 0.5,
+  }
+}
