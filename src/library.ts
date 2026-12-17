@@ -159,7 +159,8 @@ export function library(
 
   function refresh() {
     const regional = scope === '江浙沪'
-    const geographic = scope === '中国' || regional
+    const geographic =
+      scope === '中国' || regional || (scope === '地图选区' && matches?.every(china))
     el('.regions').hidden = !geographic
     el('.province-tabs').hidden = !regional
     provinceSelect.hidden = regional
