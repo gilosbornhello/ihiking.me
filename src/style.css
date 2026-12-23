@@ -58,7 +58,7 @@ kbd {margin-left:auto;padding:1px 6px;border:var(--edge);background:#ffffff0d;bo
 #needle svg {width:19px;margin-top:3px}
 .rack {display:flex;flex-direction:column;align-items:center;border-radius:24px;padding:2px 0}
 .rack .tool {position:relative}
-.rack .tool+.tool::before {content:'';position:absolute;top:0;height:1px;width:22px;background:#ffffff2b}
+.rack .tool+.tool::before {content:'';pointer-events:none;position:absolute;top:0;height:1px;width:22px;background:#ffffff2b}
 .flat {font-weight:800;font-size:15px}
 #controls [aria-pressed="true"],.saved {color:var(--accent)}
 .saved svg {fill:currentColor}
@@ -411,4 +411,150 @@ h2 {font-size:21px}
 @media(max-width:370px){
   .lens.has-tours button {font-size:11px}
   .lens.has-tours [data-act=real] svg {display:none}
+}
+
+/* Range, sources and link notices. */
+.place button {position:relative;font-size:11px;line-height:19px;gap:2px;border:var(--edge);border-radius:5px;background:#ffffff14;padding:0 4px 0 7px;margin-left:11px;letter-spacing:.3px;white-space:nowrap}
+.place button::after {content:'';position:absolute;inset:-13px -8px}
+.place button svg {width:13px;margin:0}
+.range {font-size:14px;font-weight:600;line-height:1.5;margin:0 0 8px;max-width:min(32em,31vw)}
+.range span {display:inline-block}
+.tour .range {display:none}
+.entry-title .ends {color:#eef5f1}
+.notice {position:absolute;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 20px));z-index:5;border-radius:14px;background:#1d2413f5;border:1px solid #ffdd9e80;padding:4px 16px;font-size:14px}
+.notice p {display:flex;align-items:center;gap:14px;justify-content:space-between;padding:6px 0;overflow-wrap:anywhere}
+.notice button {flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid #d0fb6270;color:var(--accent);font-weight:650;font-size:13px}
+.outside {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 6px;padding:4px 12px;border-radius:12px;border:1px solid #ffdd9e80;font-size:13px;line-height:1.5}
+.outside button {flex:none;min-height:44px;color:var(--accent);font-weight:650}
+.notice .linked {flex-wrap:wrap;justify-content:flex-start;gap:8px 12px}
+.notice a {display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:22px;background:var(--accent);color:#142216;font-weight:650;font-size:13px;text-decoration:none}
+.outlinks {list-style:none;margin:0 0 14px;padding:0}
+.outlinks li {padding:6px 0;border-top:1px solid #ffffff1c;overflow-wrap:anywhere;line-height:1.5}
+.outlinks a {display:flex;align-items:center;gap:5px;min-height:36px;font-weight:650}
+.outlinks small {display:block;font-size:12px;color:#afbfba}
+.origins ul {list-style:none;margin:0 0 14px;padding:0}
+.origins li {padding:8px 0;border-top:1px solid #ffffff1c;overflow-wrap:anywhere;line-height:1.5}
+.origins small {display:flex;flex-wrap:wrap;gap:0 14px;font-size:12px;color:#afbfba}
+.origins b {font-weight:600;color:#e2ede8}
+.caution {font-size:11px;color:#ffdd9e}
+@media(max-width:760px) {
+  .place button {line-height:17px;font-size:10px;margin-left:8px}
+  .range {font-size:12px;margin-bottom:4px;max-width:none}
+  article:has(.range) h1 {margin:4px 0 5px}
+  article:has(.range) .stats {margin:10px 0 14px}
+}
+@media(max-height:530px) and (orientation:landscape) {
+  .range {font-size:11px;margin-bottom:3px;max-width:none}
+  footer {display:flex;height:14px;font-size:9px;padding:0 var(--gutter)}
+  footer button {min-height:14px}
+  footer button:last-child {display:none}
+}
+@media(max-width:760px) and (max-height:690px) {
+  article:has(.range) h1 {margin:2px 0}
+  article:has(.range) .range {margin-bottom:0}
+  article:has(.range) .stats {margin:6px 0 9px}
+}
+
+/* Where pictures were taken along the profile, and the second route from one start. */
+.graph.with-lanes {margin:14px 0 58px}
+.lanes {position:absolute;left:0;right:0;top:calc(100% + 26px);color:#fff}
+.lanes div {position:relative;height:16px}
+.lanes b {position:absolute;right:calc(100% + 14px);font-weight:600;line-height:16px;white-space:nowrap}
+.lanes i {position:absolute;top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#65b8d0;box-shadow:0 0 0 1px #0c1919}
+.lanes [data-lane=全景] i {top:3px;width:10px;height:10px;margin-left:-5px;border-radius:2px;transform:rotate(45deg) scale(.8);background:transparent;border:2px solid #ffd27a;box-shadow:none}
+.lane-note {margin-top:26px;font-size:12px;line-height:1.5;color:#e2ede8}
+.with-lanes+.lane-note {margin-top:62px}
+#profile.fold .lane-note {display:none}
+.gap {font-size:13px;font-weight:600;line-height:1.5;margin:0 0 8px;color:#e2ede8}
+button.gap {position:relative;gap:5px;text-decoration:underline;text-underline-offset:3px}
+.pair {display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;font-size:13px;font-weight:600;line-height:1.5;margin:0 0 8px;max-width:min(36em,40vw)}
+.pair span {display:inline-flex;align-items:center;gap:6px}
+.pair i {width:22px;border-top:3.5px solid var(--accent)}
+.pair .dashed {border-top:2.5px dashed #f2f6f4}
+.pair button {position:relative;text-decoration:underline;text-underline-offset:3px;color:var(--accent)}
+.tour .gap,.tour .pair {display:none}
+.library .conditions {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 var(--picker-inset);font-size:12px;color:#e2ede8}
+.conditions span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conditions button {flex:none;color:var(--accent);font-weight:650}
+#copy-url {min-height:44px;padding:0 20px;border-radius:22px;border:1px solid #d0fb6270;color:var(--accent);font-weight:650}
+.real .share-spot,.hosted .share-spot {gap:5px;height:44px;padding:0 14px;font-size:13px;font-weight:650;color:var(--accent)}
+@media(max-width:760px) {
+  .gap,.pair {font-size:12px;margin-bottom:4px;max-width:none}
+}
+@media(max-width:760px) and (orientation:portrait) {
+  #atlas.tour:has(#profile:not(.fold) .lane-note) h1 {bottom:260px}
+  #atlas.tour:has(#profile:not(.fold) .with-lanes) h1 {bottom:290px}
+}
+@media(max-height:530px) and (orientation:landscape) {
+  .gap,.pair {font-size:11px;margin-bottom:3px;max-width:none}
+  .lane-note {font-size:11px}
+}
+
+/* Every control answers within at least 44 by 44 px. Those that look smaller get an
+   invisible margin, and the spacing keeps neighbouring margins from overlapping. */
+.switch button,.lens button,.profile-title button,.search,.help,.action,.primary,.speed,.exit,
+.heading .tool,.library .areas button,.library .province-tabs button {position:relative}
+.switch button::after,.lens button::after,.profile-title button::after,.search::after,.help::after,
+.action::after,.primary::after,.speed::after,.exit::after,.heading .tool::after,
+.library .areas button::after,.library .province-tabs button::after {
+  content:'';position:absolute;top:50%;left:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)
+}
+#controls .tool {width:44px;height:44px}
+#controls .rack {padding:0}
+.switch .tool {width:44px}
+.lens .share-eye,.walking .lens .share-eye {width:44px}
+button.gap::after,.pair button::after,.place button::after {
+  content:'';position:absolute;inset:auto;top:50%;left:50%;width:max(100% + 16px,44px);height:44px;transform:translate(-50%,-50%)
+}
+.place {width:fit-content}
+.outlinks a,.information .panorama-link,.empty button {min-height:44px}
+.library .search-line,.library .summary {min-height:44px}
+.library .summary {padding-block:0}
+.library .summary select,.library .conditions button {height:44px}
+@media(min-width:761px) and (max-height:750px) {
+  .compass {width:44px;height:44px;margin-bottom:0}
+  #controls {gap:6px}
+}
+@media(max-width:760px) {
+  nav button,.search,.help {width:44px;height:44px}
+  .compass {width:44px;height:44px}
+  #controls {gap:4px}
+}
+@media(max-width:365px) {
+  .right button,nav button {width:44px}
+  header {gap:0}
+  .switch .counter {margin:0 0 0 6px;padding-left:6px}
+}
+@media(max-width:340px) {
+  .brand {font-size:17px}
+  .brand img {width:26px;margin-right:3px}
+  .switch {padding-left:9px}
+  .switch button:first-child {gap:3px}
+  .switch button:first-child svg:first-child {display:none}
+  h1 {width:fit-content}
+}
+@media(max-height:530px) and (orientation:landscape) {
+  #controls {top:50px;gap:2px}
+  .lens {top:98px}
+}
+
+/* On short screens the open profile leaves the column of map tools free. */
+@media(max-width:760px) and (max-height:700px) and (orientation:portrait) {
+  #profile:not(.fold) {right:calc(var(--gutter) + 52px);padding-inline:12px}
+}
+/* The note then wraps to a second line. */
+@media(max-width:359px) and (max-height:700px) and (orientation:portrait) {
+  #atlas.tour:has(#profile:not(.fold) .lane-note) h1 {bottom:278px}
+  #atlas.tour:has(#profile:not(.fold) .with-lanes) h1 {bottom:308px}
+}
+/* Shown in a viewer that was opened from a link. */
+.facts {flex:none;margin:0;padding-left:14px;border-left:1px solid #ffffff40;font-size:13px;font-weight:600;line-height:1.5;color:#f3f7f4}
+.facts span {display:block;white-space:nowrap}
+@media(max-width:640px) and (orientation:portrait) {
+  :is(.real-top,.host-top):has(.facts) {flex-wrap:wrap;row-gap:6px}
+  .real-top:has(.facts) {row-gap:3px}
+  .real-top:has(.facts)::before {content:'';order:1;flex-basis:100%}
+  .facts {order:2;flex-basis:100%;padding:0;border:0;font-size:12px}
+  .real-top:has(.facts)>div,.host-top:has(.facts)>div {flex:1 1 0;min-width:0}
+  .real .facts {flex-basis:auto;padding:5px 12px;border-radius:12px;background:#071714a6}
 }

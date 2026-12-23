@@ -57,12 +57,26 @@ export function sample(data: Int16Array, n: number, x: number, z: number) {
   )
 }
 
-export function trace(points: LonLat[], t: Terrain, data: Int16Array) {
+// Height of the drawn relief: the detailed grid, then the coarser horizon data.
+export function surface(
+  data: Int16Array,
+  n: number,
+  horizon: Int16Array | undefined,
+  x: number,
+  z: number,
+) {
+  const height = sample(data, n, x, z)
+  const k = horizon ? clamp((Math.max(Math.abs(x), Math.abs(z)) - 0.475) * 40) : 0
+  return k > 0 ? lerp(height, sample(horizon!, 256, x / 3, z / 3), k) : height
+}
+
+// With horizon data, a second route may continue beyond the detailed grid.
+export function trace(points: LonLat[], t: Terrain, data: Int16Array, horizon?: Int16Array) {
   if (data.length !== t.samples ** 2 || points.length < 2) throw Error('地形或线路数据不完整')
   const path: Point[] = []
   for (const ll of points) {
     const { x, z } = project(ll, t)
-    if (!Number.isFinite(x + z) || Math.max(Math.abs(x), Math.abs(z)) > 0.5)
+    if (!Number.isFinite(x + z) || Math.max(Math.abs(x), Math.abs(z)) > (horizon ? 1.5 : 0.5))
       throw Error('线路在地形范围之外')
     const prev = path.at(-1)
     const dist = prev ? Math.hypot(x - prev.x, z - prev.z) * t.size : 0
@@ -76,7 +90,7 @@ export function trace(points: LonLat[], t: Terrain, data: Int16Array) {
         x: a,
         z: b,
         distance: (prev?.distance ?? 0) + (dist * k) / steps,
-        altitude: sample(data, t.samples, a, b),
+        altitude: surface(data, t.samples, horizon, a, b),
       })
     }
   }

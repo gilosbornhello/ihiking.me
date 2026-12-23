@@ -91,6 +91,5 @@
 @media(max-width:760px) {
   .hiking-planet { background:radial-gradient(ellipse 90% 55% at 50% 43%,#103233,#050f11) }
   .hiking-planet .planet-tools { right:10px; top:51% }
-  .hiking-planet .planet-tools button { width:40px; height:42px }
   .hiking-planet p { left:50%; min-width:240px }
 }

@@ -3,7 +3,8 @@ import { at, clamp, lerp, trace, type Trail, type Point } from './model'
 import { Landscape, type Pose } from './landscape'
 import { ground } from './footpath'
 import { framing } from './framing'
-import { drawPath, type Pixel } from './trace'
+import { drawCompanion, drawPath, type Pixel } from './trace'
+import { companionOf } from './directory'
 
 async function get(url: string) {
   const r = await fetch(url)
@@ -20,14 +21,51 @@ async function raster(id: string) {
   return image
 }
 
+// The satellite picture ends at the detailed grid. Shade the horizon heights already
+// loaded, so that a second route leaving the picture still crosses drawn ground.
+function shade(heights: Int16Array, size: number) {
+  const canvas = document.createElement('canvas')
+  const n = (canvas.width = canvas.height = Math.sqrt(heights.length))
+  const ctx = canvas.getContext('2d')!
+  const image = ctx.createImageData(n, n)
+  const cell = (3 * size) / n
+  for (let i = 0; i < heights.length; i++) {
+    const x = i % n
+    const y = (i - x) / n
+    const at = (a: number, b: number) =>
+      heights[clamp(a, 0, n - 1) + clamp(b, 0, n - 1) * n]
+    const east = (at(x + 1, y) - at(x - 1, y)) / (2 * cell)
+    const south = (at(x, y + 1) - at(x, y - 1)) / (2 * cell)
+    const light = (0.7 + 0.55 * east + 0.55 * south) / Math.hypot(east, south, 1)
+    image.data.set([light * 66, light * 98, light * 78, 255], i * 4)
+  }
+  ctx.putImageData(image, 0, 0)
+  return canvas
+}
+
+// Where the user was on the map, kept while a viewer is open or reloaded.
+export type Place = {
+  id: string
+  progress: number
+  yaw: number
+  pitch: number
+  zoom: number
+  offset: number[]
+  eye: boolean
+  following: boolean
+  flat: boolean
+}
+
 export class Stage {
   private renderer?: WebGLRenderer
   private scene?: Landscape
   private path: Point[] = []
+  private other?: { path: Point[]; name: string }
   private frame = 0
   private request = 0
   private touches = new Map<number, [number, number]>()
   private photo?: HTMLImageElement
+  private around?: HTMLCanvasElement
   private trail?: Trail
   private zoom = 1
   private yaw = 0
@@ -84,6 +122,10 @@ export class Stage {
   get speed() {
     return this.eye ? this.walkRate : this.playRate
   }
+  // Name of the second route drawn from the same start, if there is one.
+  get companion() {
+    return this.other?.name
+  }
   get ready() {
     return !!this.trail
   }
@@ -120,11 +162,16 @@ export class Stage {
   async load(t: Trail) {
     const seq = ++this.request
     this.reset()
-    const [track, data, broad, image] = await Promise.all([
+    const mate = companionOf(t.id)
+    const [track, data, broad, image, second] = await Promise.all([
       get('/tracks/' + t.id + '.json').then((r) => r.json()),
       heights('/terrain/' + t.id + '.bin'),
       heights('/horizon/' + t.id + '.bin').catch(() => undefined),
       t.imagery ? raster(t.id).catch(() => undefined) : undefined,
+      mate &&
+        get('/tracks/' + mate.id + '.json')
+          .then((r) => r.json())
+          .catch(() => undefined),
     ])
     if (seq !== this.request) return false
     const path = trace(track.points, t, data)
@@ -133,6 +180,12 @@ export class Stage {
     this.trail = t
     this.photo = image
     this.path = path
+    // Its own recorded points on this terrain, never moved to meet the current route.
+    this.other =
+      mate && second && broad
+        ? { path: trace(second.points, t, data, broad), name: mate.name }
+        : undefined
+    this.around = this.other && broad ? shade(broad, t.size) : undefined
     this.reset()
     this.render()
     return true
@@ -166,6 +219,35 @@ export class Stage {
     this.onTime(0, false)
     this.onMode()
     this.invalidate()
+  }
+  get place(): Place | undefined {
+    if (!this.trail) return
+    const { progress, yaw, pitch, zoom, eye, following, flat } = this
+    const offset = this.offset.toArray()
+    return { id: this.trail.id, progress, yaw, pitch, zoom, offset, eye, following, flat }
+  }
+  restore(p: Place) {
+    if (p.id !== this.trail?.id) return
+    this.setFlat(p.flat)
+    if (p.eye) this.setFirstPerson(true, false)
+    this.following = p.following
+    this.yaw = p.yaw
+    this.pitch = p.pitch
+    this.zoom = p.zoom
+    this.offset.fromArray(p.offset)
+    this.seek(p.progress)
+  }
+  // Move to a station on request and bring it into view.
+  locate(f: number) {
+    if (!this.eye) {
+      this.following = true
+      this.zoom = 1
+      this.offset.set(0, 0, 0)
+      this.yaw = 0
+      this.pitch = 0.84
+      this.tween = 1
+    }
+    this.seek(f)
   }
   changeZoom(factor: number) {
     this.zoom = clamp(this.zoom * factor, 0.65, this.eye ? 2.8 : 36)
@@ -352,7 +434,7 @@ export class Stage {
   }
   private camera(w: number, h: number): Pose {
     if (this.eye) return this.walkingCamera(w, h)
-    this.fit ??= framing(w, h, this.path, (p) => this.world(p).y, this.isFlat)
+    this.fit ??= framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path)
     this.initialYaw = this.fit.yaw
     const yaw = this.initialYaw + (this.isFlat ? 0 : this.yaw)
     const pitch = this.isFlat ? Math.PI / 2 : this.pitch
@@ -401,6 +483,14 @@ export class Stage {
       const size = w / width
       ctx.fillStyle = '#172628'
       ctx.fillRect(0, 0, w, h)
+      if (this.around)
+        ctx.drawImage(
+          this.around,
+          cx * w - (1.5 + focus.x) * size,
+          cy * h - (1.5 + focus.z) * size,
+          3 * size,
+          3 * size,
+        )
       if (this.photo)
         ctx.drawImage(
           this.photo,
@@ -442,6 +532,12 @@ export class Stage {
       if (bar.textContent !== text) bar.textContent = text
       bar.style.width = Math.round(metres / mpp) + 'px'
     }
+    // On a phone the buttons and text above and below the map leave little room.
+    const avoid =
+      w <= 760 && !this.following
+        ? [...document.querySelectorAll('.lens button, article')].map((e) => e.getBoundingClientRect())
+        : []
+    if (this.other) drawCompanion(ctx, w, h, this.other, this.path, project, this.following, avoid)
     drawPath(
       ctx,
       w,
@@ -452,6 +548,7 @@ export class Stage {
       this.following,
       this.mark ?? this.progress,
       this.isFlat ? 0 : ((height * w) / width) * Math.cos(this.pose.pitch),
+      avoid,
     )
   }
 }

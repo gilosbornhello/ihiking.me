@@ -8,6 +8,7 @@ export function framing(
   path: Point[],
   height: (p: Point) => number,
   flat: boolean,
+  other: Point[] = [],
 ) {
   const ar = w / h,
     phone = w <= 760,
@@ -20,7 +21,7 @@ export function framing(
   const sin = Math.sin(yaw),
     cos = Math.cos(yaw)
   const tan = flat ? 0 : 2 * ar * Math.tan(Math.PI / 12)
-  const projected = path.map((p) => {
+  const projected = [...path, ...other].map((p) => {
     const d = sin * p.x + cos * p.z,
       y = height(p)
     return {

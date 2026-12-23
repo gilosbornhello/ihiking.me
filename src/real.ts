@@ -11,6 +11,7 @@ import {
 } from 'three'
 import { icon, km, pad } from './icons'
 import type { Trail } from './model'
+import { indexOf, photoId, spotOf } from './stations'
 
 type Shot = {
   src: string
@@ -89,9 +90,11 @@ export function realViews(
   start: string | null,
   position: number,
   signal: AbortSignal,
-  change: (index: number, progress: number) => void,
-  close: () => void,
+  change: (spot: string, progress: number) => void,
+  close: (locate?: number) => void,
+  share: (button: HTMLButtonElement) => void,
   panoramas?: () => void,
+  facts = '',
 ) {
   if (!shots.length) throw Error('No views')
   const box = document.createElement('dialog')
@@ -105,13 +108,16 @@ export function realViews(
     <div class="shade"></div>
     <div class="real-top">
       <button class="leave" aria-label="返回地图" autofocus>${icon('X', 21)}</button>
-      <div><strong>${trail.name}</strong><span class="view-kind"></span></div>
+      <div><strong>${trail.name}</strong><span class="view-kind"></span><small class="caution">仅供预览，不能用于导航</small></div>
+      ${facts}
       ${panoramas ? '<button class="to-tours">360°</button>' : ''}
       <button class="fit"></button>
     </div>
     <span class="load-state" role="status"></span>
     <div class="real-bottom">
-      <div class="station" aria-live="polite"></div>
+      <div class="station-line"><div class="station" aria-live="polite"></div>
+        <button class="locate">${icon('MapPin', 15)}在地图上看这里</button>
+        <button class="share-spot">${icon('Share2', 15)}分享这一站</button></div>
       <div class="view-controls">
         <button class="prior" aria-label="上一站">${icon('ChevronLeft', 22)}</button>
         <div class="strip" aria-label="实景站点"></div>
@@ -181,7 +187,7 @@ export function realViews(
     buttons.forEach((b, n) => b.setAttribute('aria-current', String(n === i)))
     const button = buttons[i]
     strip.scrollLeft = button.offsetLeft - (strip.clientWidth - button.offsetWidth) / 2
-    change(i, clamp(shot.metres / trail.length, 0, 1))
+    change(spotOf(trail.id, photoId(shot.src), i), clamp(shot.metres / trail.length, 0, 1))
     source.href = shot.source
     source.textContent = `© ${shot.author} · ${shot.kind === 'sphere' ? 'Panoramax' : 'Wikimedia Commons'} ↗`
     source.title = shot.title
@@ -300,15 +306,25 @@ export function realViews(
     { once: true },
   )
   if (panoramas) get('.to-tours').onclick = panoramas
-  get('.leave').onclick = close
+  get('.leave').onclick = () => close()
+  const shareSpot = get<HTMLButtonElement>('.share-spot')
+  shareSpot.onclick = () => {
+    play(false)
+    share(shareSpot)
+  }
+  get('.locate').onclick = () => close(clamp(shots[index].metres / trail.length, 0, 1))
   box.oncancel = (e) => {
     e.preventDefault()
     close()
   }
   document.querySelector('#app')!.append(box)
   box.showModal()
-  const startAt = start === '360' ? shots.findIndex((s) => s.kind === 'sphere') : Number(start) - 1
+  const ids = shots.map((s) => photoId(s.src))
+  const startAt =
+    start === '360'
+      ? shots.findIndex((s) => s.kind === 'sphere')
+      : indexOf(trail.id, 'real', start, ids)
   const gap = (s: Shot) => Math.abs(s.metres - trail.length * position)
   const nearest = shots.reduce((best, s, i) => (gap(s) < gap(shots[best]) ? i : best), 0)
-  pick(Number.isInteger(startAt) && shots[startAt] ? startAt : nearest)
+  pick(shots[startAt] ? startAt : nearest)
 }

@@ -5,7 +5,6 @@ const site = new URL(process.env.SITE || 'http://127.0.0.1:5186/')
 const dialog = 'dialog.hosted[open]'
 const open = '[data-act=panoramas]'
 const google = 'Google 地图'
-const yun = '720云'
 
 function provider(url) {
   if (url.protocol !== 'https:') return
@@ -15,7 +14,6 @@ function provider(url) {
     url.searchParams.has('pb')
   )
     return google
-  if (url.hostname === 'www.720yun.com' && /^\/(t|vr)\//.test(url.pathname)) return yun
 }
 
 async function exercise(page, touch) {
@@ -54,7 +52,7 @@ async function exercise(page, touch) {
     const serial = embeds.length + 1
     await action()
     await page.waitForURL(({ searchParams: q }) =>
-      q.get('trail') === trail && q.get('view') === '360' && q.get('spot') === String(number),
+      q.get('trail') === trail && q.get('view') === '360' && q.get('spot') === 'g' + number,
     )
     const frame = dialog + ' iframe'
     const content = page.frameLocator(frame).locator(`body[data-frame="${serial}"]`)
@@ -65,67 +63,44 @@ async function exercise(page, touch) {
     assert.equal(await current.getAttribute('data-stop'), String(number))
     assert.ok((await page.innerText(dialog + ' .host-origin a')).includes(name))
     const distance = await page.innerText(dialog + ' .host-distance')
-    if (name === google) assert.match(distance, /[\d.]+ km/)
-    else assert.equal(distance, '周边')
+    assert.match(distance, /[\d.]+ km/)
     return embeds.at(-1)
   }
 
   for (const [trail, minimum, name] of [
     ['jiuxi', 2, google],
     ['xiongying', 5, google],
-    ['badu-wulong', 4, yun],
   ]) {
     const before = embeds.length
-    await routePage(trail, name === yun ? '&at=0.375' : '')
+    await routePage(trail)
     await page.locator(open).waitFor()
     assert.equal(embeds.length, before, trail + ' loaded a provider before opening panoramas')
     assert.equal(await page.locator('iframe').count(), 0)
     const start = await position()
-    if (name === yun) assert.equal(start, 375)
 
     const show = (number, action) => station(trail, name, number, action)
     const first = await show(1, () => hit(open))
     const firstPosition = await position()
-    if (name === yun) assert.equal(firstPosition, start)
     if (trail === 'jiuxi') assert.equal(firstPosition, 0)
     const total = await page.locator(dialog + ' [data-stop]').count()
-    assert.ok(total >= minimum, trail + ' station count')
-    const count = name === yun ? total : minimum
+    assert.equal(total, minimum, trail + ' station count')
+    const count = minimum
     const seen = new Set([first])
     for (let number = 2; number <= count; number++) {
-      const previous = await position()
       const url = await show(number, () => hit(dialog + ' .following'))
       assert.ok(!seen.has(url), trail + ' repeated station ' + number)
       seen.add(url)
-      if (name === google) {
-        assert.ok((await position()) > previous, trail + ' mileage did not advance')
-      } else {
-        assert.equal(await position(), start, 'Nearby views must not move the trail cursor')
-        assert.equal(Number(new URL(page.url()).searchParams.get('at')), start / 1000)
-      }
-    }
-    if (trail === 'jiuxi') assert.equal(await position(), 1000)
-    if (trail === 'jiuxi' && total > count) {
-      const last = await position()
-      await station(trail, yun, count + 1, () => hit(dialog + ' .following'))
-      assert.equal(await position(), last)
-      await show(count, () => hit(dialog + ' .prior'))
+      assert.equal(await position(), start, 'Browsing stations must not move the trail cursor')
     }
     await show(count - 1, () => hit(dialog + ' .prior'))
     if (count > 2) await show(1, () => hit(dialog + ' [data-stop="1"]'))
     assert.equal(embeds.at(-1), first)
     assert.equal(await position(), firstPosition)
-    if (name === yun) {
-      assert.equal(await show(1, () => hit(dialog + ' .retry')), first)
-      assert.equal(await position(), start)
-    }
+    assert.equal(await show(1, () => hit(dialog + ' .retry')), first)
     await hit(dialog + ' .leave')
     await page.locator('dialog.hosted iframe').waitFor({ state: 'detached' })
     assert.equal(new URL(page.url()).searchParams.get('view'), null)
-    if (name === yun) {
-      assert.equal(await position(), start)
-      continue
-    }
+    assert.equal(await position(), start, 'Closing must return to the starting place')
 
     const second = await show(2, () => routePage(trail, '&view=360&spot=2'))
     assert.equal(second, [...seen][1], 'Shared URL should open the same second station')
@@ -135,6 +110,17 @@ async function exercise(page, touch) {
     assert.equal(await page.locator('dialog.hosted iframe').count(), 0)
     assert.equal(new URL(page.url()).searchParams.get('view'), 'real')
     await hit('dialog.real[open] .leave')
+  }
+  // Routes whose works may only be opened elsewhere have no viewer of their own.
+  for (const trail of ['badu-wulong', 'badu-ginkgo']) {
+    const before = embeds.length
+    await routePage(trail, '&at=0.375')
+    assert.equal(await page.locator(open + ',[data-act=real]').count(), 0)
+    await hit('[data-act=outside]')
+    assert.equal(await page.locator('.outlinks a[target=_blank]').count(), 5)
+    await page.click('dialog [data-act=close]')
+    assert.equal(await position(), 375)
+    assert.equal(await page.locator('iframe').count() + embeds.length - before, 0)
   }
   assert.deepEqual(errors, [])
 }

@@ -52,8 +52,7 @@ dialog.real {
   .real-top .view-kind {font-size:11px;display:block;line-height:1.45}
   .real .fit {padding-inline:12px}
   .view-controls {gap:6px}
-  .real .strip button {width:55px;height:42px}
-  .real button {min-width:38px;height:40px}
+  .real .strip button {width:55px;height:44px}
   .real .station {font-size:12px}
   .real-bottom {bottom:calc(10px + env(safe-area-inset-bottom));gap:8px}
   .real .credit {font-size:10px;gap:2px 9px}
@@ -68,3 +67,6 @@ dialog.real {
   .real .to-tours {padding-inline:10px}
   .real-top:has(.to-tours) strong {font-size:14px}
 }
+.station-line {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 14px}
+.real .locate {gap:5px;padding:0 14px;font-size:13px;font-weight:650;color:var(--accent)}
+.real .caution {display:block;line-height:1.4}

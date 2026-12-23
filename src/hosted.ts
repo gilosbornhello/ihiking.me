@@ -1,20 +1,28 @@
 import './hosted.css'
 import { icon, pad } from './icons'
 import { clamp, type Trail } from './model'
-import { stopsFor } from './panoramas'
+import { outlinksFor, stopsFor } from './panoramas'
+import { indexOf, spotOf } from './stations'
 
 export function hostedViews(
   trail: Trail,
   start: string | null,
   position: number,
   signal: AbortSignal,
-  change: (index: number, progress?: number) => void,
-  close: () => void,
+  change: (spot: string, progress?: number) => void,
+  close: (locate?: number) => void,
   photos: () => void,
+  share: (button: HTMLButtonElement) => void,
+  facts = '',
 ) {
   const stops = stopsFor(trail.id)!
-  const valley = trail.id === 'badu-wulong' || trail.id === 'badu-ginkgo'
-  const wulong = trail.id === 'badu-wulong'
+  // One credit after each run of works by the same author.
+  const outlinks = outlinksFor(trail.id)
+  const works = outlinks.map((o, i) => {
+    const credit = '© ' + o.author + ' · ' + o.site
+    const last = outlinks[i + 1]?.author !== o.author
+    return `<a target="_blank" rel="noopener" href="${o.source}" title="${credit}">${o.title}${o.note} ${icon('ArrowUpRight', 14)}</a>${last ? `<span>${credit}</span>` : ''}`
+  })
   const box = document.createElement('dialog')
   box.className = 'hosted'
   box.setAttribute('aria-label', trail.name + ' · 360° 全景')
@@ -25,13 +33,13 @@ export function hostedViews(
         <strong></strong>
         <a target="_blank" rel="noopener"></a>
       </div>
+      ${facts}
       ${trail.photoCount ? `<button class="switch-photos">${icon('Camera', 17)}照片</button>` : ''}
     </div>
     <div class="host-player"></div>
     ${
-      valley
-        ? `<div class="host-valley">
-    <a target="_blank" rel="noopener" href="https://www.360cities.net/image/changxing-ancient-ginkgo-corridor-${wulong ? '283' : '109'}-zhejiang-province">${wulong ? '许家村山脚公路 · 距起点约 300 m' : '方一村 · 杏林小径'} ${icon('ArrowUpRight', 14)}</a><span>© Dxinwei · 360Cities</span></div>`
+      works.length
+        ? `<div class="host-valley"><span>周边画面在原网站看，会离开本站，许可不明</span>${works.join('')}</div>`
         : ''
     }
     <div class="host-panel">
@@ -39,6 +47,8 @@ export function hostedViews(
         <span class="host-counter"></span>
         <span class="host-title"></span>
         <span class="host-distance"></span>
+        <button class="locate" hidden>${icon('MapPin', 15)}在地图上看这里</button>
+        <button class="share-spot">${icon('Share2', 15)}分享这一站</button>
       </div>
       <div class="host-controls">
         <button class="prior" aria-label="上一站">${icon('ChevronLeft', 21)}</button>
@@ -48,6 +58,7 @@ export function hostedViews(
       <div class="host-meta">
         <span role="status"></span>
         <button class="provider" hidden>切换至 720云</button>
+        <span class="caution">仅供预览，不能用于导航</span>
         <button class="retry">${icon('RotateCcw', 13)}重载</button>
       </div>
     </div>`
@@ -55,6 +66,10 @@ export function hostedViews(
   const origin = get<HTMLAnchorElement>('.host-origin a')
   const previous = get<HTMLButtonElement>('.prior'),
     next = get<HTMLButtonElement>('.following')
+  const locate = get<HTMLButtonElement>('.locate')
+  locate.onclick = () => close(clamp(stops[current].metres! / trail.length))
+  const shareSpot = get<HTMLButtonElement>('.share-spot')
+  shareSpot.onclick = () => share(shareSpot)
   const strip = get('.host-stops'),
     status = get('.host-meta span')
   const player = get('.host-player')
@@ -82,6 +97,7 @@ export function hostedViews(
       : url.origin === 'https://www.google.com' && url.pathname === '/maps/embed'
     if (!permitted) throw Error('Unknown panorama provider')
     current = index
+    locate.hidden = nearby
     clearTimeout(timer)
     otherProvider.hidden = nearby || alternate < 0
     previous.disabled = !index
@@ -120,10 +136,10 @@ export function hostedViews(
     frame.loading = 'lazy'
     frame.src = s.embed
     const hint = trail.photoCount
-      ? '加载慢？可切换照片或点作者链接查看原作'
-      : '加载慢？点作者链接查看原作'
+      ? '可看照片，或点作者链接查看原作'
+      : '点作者链接查看原作'
     const slow = () => {
-      status.textContent = nearby ? hint + ' · ' + note : '未能显示？试试其他来源'
+      status.textContent = nearby ? '加载慢？' + hint + ' · ' + note : '未能显示？' + hint
     }
     timer = window.setTimeout(slow, 9000)
     frame.onload = () => {
@@ -136,11 +152,11 @@ export function hostedViews(
     }
     // Replace the element to avoid adding an iframe navigation to browser history.
     player.replaceChildren(frame)
-    change(index, s.metres == null ? undefined : clamp(s.metres / trail.length))
+    change(spotOf(trail.id, s.id, index), s.metres == null ? undefined : clamp(s.metres / trail.length))
   }
   previous.onclick = () => show(current - 1)
   next.onclick = () => show(current + 1)
-  get('.leave').onclick = close
+  get('.leave').onclick = () => close()
   if (trail.photoCount) get('.switch-photos').onclick = photos
   get('.retry').onclick = () => show(current)
   box.oncancel = (e) => {
@@ -166,8 +182,9 @@ export function hostedViews(
   )
   document.querySelector('#app')!.append(box)
   box.showModal()
-  const wanted = Number(start) - 1
+  const ids = stops.map((s) => s.id)
+  const wanted = indexOf(trail.id, '360', start, ids)
   const distance = (i: number) => Math.abs((stops[i].metres ?? Infinity) - position * trail.length)
   const nearest = stops.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0)
-  show(Number.isInteger(wanted) && stops[wanted] ? wanted : nearest)
+  show(stops[wanted] ? wanted : nearest)
 }

@@ -1,23 +1,27 @@
-import { stopLabel, stopsFor } from './panoramas'
+import { outlinksFor, stopLabel, stopsFor } from './panoramas'
 import './regions.css'
 import { Camera, createElement } from 'lucide'
 import {
   cityOf,
   coverageOf,
   directory,
+  explicitMatch,
   domestic as china,
   hasMedia,
   listingCity,
   placeOf,
   provinceOf,
   provinces,
+  rankListing,
   regional,
   searchListing,
+  walkOf,
   type Listing,
   type Scope,
 } from './directory'
-import { el, icon, km, pad, tool } from './icons'
+import { el, icon, km, meters, pad, tool } from './icons'
 import type { Trail } from './model'
+import { origins, type Origin } from './sources'
 
 const dialog = el<HTMLDialogElement>('dialog')
 const close = tool('close', '关闭', 'X')
@@ -26,6 +30,21 @@ function where(t: Trail) {
   if (!china(t)) return t.country + ' · ' + t.region
   return t.region + ' · ' + placeOf(t)
 }
+
+// What the route list showed, so that returning to it changes nothing.
+export type ListState = {
+  scope: Scope
+  q: string
+  province: string
+  city: string
+  filter: string
+  sort: string
+  scenic: boolean
+  scroll: number
+  matches?: string[]
+}
+let snapshot: (() => ListState) | undefined
+export const listState = () => (dialog.className === 'library' ? snapshot?.() : undefined)
 
 function open(variant: string, title: string, body: string) {
   dialog.className = variant
@@ -86,11 +105,13 @@ function entry(
   const specific = coverage !== t.coverage
   const alternate = c && c.name !== t.name && (!t.name.includes(c.name) || specific)
   const viewed = current.id === t.id
+  const walk = walkOf(t.id)
   const label = classic && c ? c.name : t.name
   const other = alternate && c ? (classic ? '展示 ' + t.name : '清单 · ' + c.name) : ''
   const badge = hasMedia(t)
     ? `<span class="media-tag">${camera}${stopLabel(t.id) || (t.panorama ? '360° 全景' : '实景')}</span>`
     : ''
+  const linked = !hasMedia(t) && outlinksFor(t.id).length > 0
   return `<button class="entry" data-id="${t.id}" ${c ? 'data-classic' : ''}
       data-local="${local}" data-province="${province}" data-city="${city}" data-coverage="${coverage}"
       data-region="${t.region}" data-place="${cityOf(t)}"
@@ -99,7 +120,9 @@ function entry(
     <img src="/covers/${t.id}.jpg" loading="lazy" alt="" width="78" height="56">
     <span class="entry-title">${label} ${saved.has(t.id) ? icon('Bookmark', 14, true) : ''}
       ${badge}
-      <small>${where(t)} · ${km(t.length)} km · <span class="coverage">${specific ? '' : '3D '}${coverage}</span></small>
+      ${walk ? `<small class="ends">${walk.from} → ${walk.to === '未知' ? '终点未知' : walk.to}</small>` : ''}
+      <small>本段 ${km(t.length)} km · 估算爬升${t.peak - t.low < 50 ? '未知' : ' ' + meters(t.ascent) + ' m'} · <span class="coverage">${coverage}</span></small>
+      <small>${where(t)}${walk ? ' · ' + walk.back : ''}${linked ? ' · 没有站内实景' : ''}</small>
       ${other ? `<small class="also">${other}</small>` : ''}</span>
     ${viewed ? icon('Check', 18) : icon('ChevronRight', 17)}
   </button>`
@@ -114,13 +137,14 @@ export function library(
   classicsOnly = false,
   province = '',
   city = '',
+  back?: ListState,
 ) {
   const choices: Scope[] = ['全部', '中国', '江浙沪', '海外', '收藏']
   if (matches) choices.push('地图选区')
   const scoped = directory(trails, saved, matches)
   const pending = scoped('全部').some((row) => !row.trail)
   const classicCount = scoped('江浙沪').filter((row) => row.classic).length
-  const autofocus = scope === '全部' ? 'autofocus' : ''
+  const autofocus = scope === '全部' && !back ? 'autofocus' : ''
   open(
     'library',
     '徒步路线',
@@ -144,6 +168,7 @@ export function library(
       <span role="status"></span><select id="sort" aria-label="排序">
       <option value="default">精选顺序</option><option value="short">里程从短到长</option><option value="high">海拔从高到低</option></select>
     </div>
+    <div class="conditions" hidden><span></span><button id="reset">清除条件</button></div>
     <div class="results"></div>
     <small class="note">里程仅计图示部分。相关段与接驳段不代表全程。</small>`,
   )
@@ -157,6 +182,33 @@ export function library(
   const tabs = dialog.querySelectorAll<HTMLButtonElement>('[data-scope]')
   const regions = dialog.querySelectorAll<HTMLButtonElement>('.province-tabs button')
   if (classicsOnly) filter.value = 'classic'
+  if (back) {
+    q.value = back.q
+    filter.value = back.filter
+    sort.value = back.sort
+    scenic.ariaPressed = String(back.scenic)
+  }
+  const chosen = (select: HTMLSelectElement) => select.selectedOptions[0]?.text ?? ''
+  // A closed dialog has no layout, so its scroll position has to be noted earlier.
+  let scroll = 0
+  results.onscroll = () => {
+    if (dialog.open) scroll = results.scrollTop
+  }
+  snapshot = () => ({
+    scope,
+    q: q.value,
+    province,
+    city,
+    filter: filter.value,
+    sort: sort.value,
+    scenic: scenic.ariaPressed === 'true',
+    scroll: dialog.open ? results.scrollTop : scroll,
+    matches: matches?.map((t) => t.id),
+  })
+  let items: Listing[] = []
+  // Every route the words match, and those the current list leaves out.
+  let all: Listing[] = []
+  let outside: Listing[] = []
 
   function refresh() {
     const regional = scope === '江浙沪'
@@ -201,22 +253,41 @@ export function library(
       } else provinceSelect.innerHTML = options('全部省区', total, province)
       citySelect.innerHTML = options('全部城市', cities, city)
     }
-    const items = inRegion.filter((row) => !city || listingCity(row) === city)
+    items = inRegion.filter((row) => !city || listingCity(row) === city)
+    const ids = new Set(items.map((row) => row.trail ?? row.classic))
+    all = q.value.trim() ? scoped('全部').filter((row) => searchListing(row, terms)) : []
+    outside = all.filter((row) => !ids.has(row.trail ?? row.classic))
+    // Nothing to add when the words name one route and it is already listed.
+    const named = explicitMatch(all, q.value)
+    if (named && ids.has(named)) outside = []
+    outside.sort((a, b) => rankListing(b, q.value) - rankListing(a, q.value))
+    if (sort.value === 'default' && q.value.trim())
+      items.sort((a, b) => rankListing(b, q.value) - rankListing(a, q.value))
     if (sort.value === 'short')
       items.sort((a, b) => (a.trail?.length ?? Infinity) - (b.trail?.length ?? Infinity))
     if (sort.value === 'high')
       items.sort((a, b) => (b.trail?.peak ?? -Infinity) - (a.trail?.peak ?? -Infinity))
     el('.summary span').textContent = (scope === '收藏' ? '本机收藏 · ' : '') + items.length + ' 条'
     const classic = filter.value === 'classic'
+    const names = outside.slice(0, 3).map((row) => row.trail?.name ?? row.classic?.name)
     results.innerHTML =
-      items
+      (outside.length
+        ? `<p class="outside"><span>当前清单外还有 ${outside.length} 条匹配：${names.join('、')}${outside.length > 3 ? ' 等' : ''}</span><button id="widen">查看全部 ${all.length} 条</button></p>`
+        : '') +
+      (items
         .map((row, index) =>
           entry(row, index, current, saved, regional || classic, classic, province, city),
         )
         .join('') ||
-      `<div class="empty">${icon(scope === '收藏' ? 'Bookmark' : 'Search', 32)}
-      ${scope === '收藏' && !saved.size ? '还没有收藏的路线。点击路线旁的书签即可收藏。' : '没有匹配的路线，试试其他地名或筛选条件。'}
-      <button id="clear">浏览全部路线</button></div>`
+        `<div class="empty">${icon(scope === '收藏' ? 'Bookmark' : 'Search', 32)}
+      ${scope === '收藏' && !saved.size ? '还没有收藏的路线。点击路线旁的书签即可收藏。' : `${outside.length ? '当前清单' : ''}没有匹配的路线，试试其他地名或筛选条件。`}
+      <button id="clear">浏览全部路线</button></div>`)
+    const widen = results.querySelector<HTMLButtonElement>('#widen')
+    if (widen)
+      widen.onclick = () => {
+        selectScope('全部')
+        q.focus()
+      }
     const clear = results.querySelector<HTMLButtonElement>('#clear')
     if (clear)
       clear.onclick = () => {
@@ -224,7 +295,17 @@ export function library(
         selectScope('全部')
         q.focus()
       }
-    results.scrollTop = 0
+    const conditions = [
+      q.value.trim() && `搜索“${q.value.trim()}”`,
+      province,
+      city,
+      filter.value !== 'all' && chosen(filter),
+      scenic.ariaPressed === 'true' && '可看实景',
+      sort.value !== 'default' && chosen(sort),
+    ].filter(Boolean)
+    el('.conditions').hidden = !conditions.length
+    el('.conditions span').textContent = conditions.join(' · ')
+    results.scrollTop = scroll = 0
   }
 
   function selectScope(area: Scope, initial = false) {
@@ -261,12 +342,24 @@ export function library(
     scenic.ariaPressed = String(scenic.ariaPressed !== 'true')
     refresh()
   }
+  el('#reset').onclick = () => {
+    q.value = ''
+    sort.value = 'default'
+    selectScope(scope)
+  }
   q.oninput = sort.onchange = filter.onchange = refresh
   q.onkeydown = (e) => {
-    if (e.key === 'Enter' && !e.isComposing)
-      results.querySelector<HTMLButtonElement>('[data-id]')?.click()
+    if (e.key !== 'Enter' || e.isComposing) return
+    // Closing returns focus to the opener, which this same key would press again.
+    e.preventDefault()
+    // Judged against every route: a filter must not make a shared name look unique.
+    const match = explicitMatch(all, q.value)
+    if (match && items.some((row) => row.trail === match))
+      results.querySelector<HTMLButtonElement>(`[data-id="${match.id}"]`)?.click()
+    else if (all.length) el('.summary span').textContent = all.length + ' 条候选，请点选'
   }
   selectScope(scope, true)
+  if (back) results.scrollTop = scroll = back.scroll
 }
 export function locations(trails: Trail[]) {
   const places = el('#places')
@@ -282,11 +375,81 @@ export function locations(trails: Trail[]) {
     </div>`
 }
 
+const field = (name: string, key: string, value: string) =>
+  `<span>${name} <b data-field="${key}">${value}</b></span>`
+function originRow(o: Origin) {
+  const license = o.licenseUrl
+    ? `<a href="${o.licenseUrl}" target="_blank" rel="noopener">${o.license}</a>`
+    : o.license
+  return `<li class="origin" data-group="${o.group}">
+    <a href="${o.link}" target="_blank" rel="noopener">${o.title}</a>
+    <small>${field('作者', 'author', o.author)}${field('年份', 'year', o.year)}${field('许可', 'license', license)}</small></li>`
+}
+export async function sources(t: Trail) {
+  const walk = walkOf(t.id)
+  open(
+    'information',
+    '范围与来源',
+    `<div class="reading">
+      <h3>${t.name} · ${coverageOf(t)}</h3>
+      ${walk ? `<p>起点 ${walk.from}<br>终点 ${walk.to}<br>本段里程 ${km(t.length)} km<br>返程 ${walk.back === '返程未知' ? '未知' : '首尾相接，本段回到起点'}</p>` : `<p>本段里程 ${km(t.length)} km，返程未计。</p>`}
+      <p class="warning">仅供预览，不能用于导航。</p>
+      <div class="origins" role="status">正在读取来源…</div>
+      <p><a href="/credits.txt" target="_blank" rel="noopener">完整署名与许可</a></p>
+    </div>`,
+  )
+  const box = dialog.querySelector('.origins')!
+  try {
+    const get = async (path: string) => {
+      const r = await fetch(path + t.id + '.json')
+      if (!r.ok) throw Error(path)
+      return r.json()
+    }
+    const list = origins(
+      t,
+      ...(await Promise.all([
+        get('/terrain/'),
+        get('/horizon/'),
+        get('/sentinel/'),
+        t.photoCount ? get('/views/') : [],
+      ])),
+    )
+    box.innerHTML = (['轨迹', '高程', '影像', '照片', '全景'] as const)
+      .map((group) => {
+        const rows = list.filter((o) => o.group === group)
+        return `<h3>${group}${rows.length > 1 ? ' · ' + rows.length + ' 项' : ''}</h3>${rows.length ? `<ul>${rows.map(originRow).join('')}</ul>` : '<p>本线未收录。</p>'}`
+      })
+      .join('')
+  } catch {
+    box.textContent = '来源读取失败，请关闭后重试。'
+  }
+}
+
+// Works this site may not display. Each opens on its own site in a new window.
+export function outside(t: Trail) {
+  open(
+    'information',
+    '原网站上的画面',
+    `<div class="reading">
+      <h3>${t.name}${hasMedia(t) ? '' : ' · 没有站内实景'}</h3>
+      <p>下列周边画面的许可不明，本站不展示。点击后在新窗口打开原作品页，会离开本站。</p>
+      <ul class="outlinks">${outlinksFor(t.id)
+        .map(
+          (o) =>
+            `<li><a href="${o.source}" target="_blank" rel="noopener">${o.title} ${icon('ArrowUpRight', 15)}</a><small>© ${o.author} · ${o.site} · 许可不明${o.note}</small></li>`,
+        )
+        .join('')}</ul>
+      <p class="warning">仅供预览，不能用于导航。</p>
+    </div>`,
+  )
+}
+
 export function information(t: Trail) {
+  const works = outlinksFor(t.id)
   const views = t.photoCount
     ? `本线${t.photoCount ? '有 ' + t.photoCount + ' 个实拍站点' : '可看全景'}。<a href="/views/${t.id}.json" target="_blank" rel="noopener">查看站点数据</a>`
-    : t.id === 'badu-wulong'
-      ? '目前可看八都岕谷地和古银杏公园，古道上山段尚无实拍。'
+    : works.length
+      ? '本线没有站内实景，周边画面只能在原网站看。'
       : '本线暂未收录沿途实拍。'
   open(
     'information',
@@ -295,12 +458,14 @@ export function information(t: Trail) {
     <div class="reading">
       <h3>${t.name} · ${coverageOf(t)}</h3>
       <p>${t.description}</p>
-      <p class="warning">仅供观赏，不能用于导航或判断通行条件。请遵守当地最新公告，勿擅入管控区域。</p>
+      <p><button data-act="sources" class="panorama-link">查看本线范围与来源 ${icon('ChevronRight', 16)}</button></p>
+      <p class="warning">仅供预览，不能用于导航或判断通行条件。请遵守当地最新公告，勿擅入管控区域。</p>
       <h3>沿途实景</h3>
       ${stopsFor(t.id) ? `<p><a class="panorama-link" href="?trail=${t.id}&amp;view=360">${camera} ${stopLabel(t.id)} ${icon('ChevronRight', 16)}</a></p>` : ''}
+      ${works.length ? `<p><button data-act="outside" class="panorama-link">原网站上的画面 · ${works.length} 个 ${icon('ChevronRight', 16)}</button></p>` : ''}
       <p>${views}<br>在路线清单中点「可看实景」，可筛选有照片或全景的路线。</p>
       <p><a class="panorama-link" href="?trail=plan-aiguille&amp;view=real">${camera} 体验霞慕尼蓝湖沿途全景 ${icon('ChevronRight', 16)}</a></p>
-      <p>站内照片可查看全图或自动播放。打开 360° 全景后，拖动环顾，点击站名或左右箭头切换。沿线站点按里程排列。若 Google 地图无法加载，可切换到 720云查看周边，部分作品限时试看。</p>
+      <p>站内照片可查看全图或自动播放。打开 360° 全景后，拖动环顾，点击站名或左右箭头切换。关闭后回到打开前的里程和视角，点「在地图上看这里」才会移到该站。沿线站点按里程排列。若 Google 地图无法加载，可看站内照片。许可不明的画面只给原网站链接，打开后会离开本站，部分作品可能有广告或收费。</p>
       <h3>探索与漫游</h3>
       <p>从「中国索引」按省市找路线，也可直接搜索地名。收藏只保存在当前浏览器。</p>
       <p>拖动旋转地形，双指或滚轮缩放，双指拖动或按住 Shift 拖动可平移。点击指南针朝北，双击画面复位。点按海拔图可跳到相应里程。</p>
@@ -310,7 +475,7 @@ export function information(t: Trail) {
       <p>本线取自 <a href="${t.source}" target="_blank" rel="noopener">OpenStreetMap ${icon('ArrowUpRight', 14)}</a>，采集于 ${t.retrievedAt}（UTC）。清单按地域和地貌精选，序号与客流量无关。路线未经实地核验。</p>
       <p>「全线」覆盖所选主线，「选段」只展示其中一段。「相关段」展示同一山域的关联路线，「接驳段」只展示入口附近的道路。里程按图示范围估算，未另计返程。</p>
       <p>地形起伏经过适度放大。比例尺表示画面中心附近的水平距离。海拔和爬升为估算值，在林冠、建筑、陡崖和水边误差较大。海拔起伏不足 50 米时省略爬升。</p>
-      <p>站内照片与全景来自 Wikimedia Commons 和 Panoramax。打开外部全景时才载入 Google 地图或 720云，受网络和原作者设置影响。周边画面不参与步道里程定位。每张图可查看作者、来源和许可。站点里程和拍摄点距路线的距离为估算值。实拍与卫星影像均有拍摄时差。</p>
+      <p>站内照片与全景来自 Wikimedia Commons 和 Panoramax。打开外部全景时才载入 Google 地图，受网络和原作者设置影响。720云和 360Cities 的作品只给链接，本站不载入。周边画面不参与步道里程定位。每张图可查看作者、来源和许可。站点里程和拍摄点距路线的距离为估算值。实拍与卫星影像均有拍摄时差。</p>
       <p>线路 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a> · <a href="/tracks/${t.id}.json" download>来源数据</a></p>
       <p>地形 <a href="/terrain/credits.txt" target="_blank" rel="noopener">Mapzen Terrain Tiles · Copernicus DEM</a><br>
       ${t.imagery ? `<a href="/sentinel/${t.id}.json" target="_blank" rel="noopener">Contains modified Copernicus Sentinel data 2024–2026</a><br>` : ''}
@@ -318,13 +483,21 @@ export function information(t: Trail) {
     </div>`,
   )
 }
-export function manualShare(url: string) {
+export function manualShare(url: string, station = false) {
   open(
     'information',
-    '分享路线',
-    `<div class="reading"><p>复制下方链接，分享当前路线。</p><input id="share-url" readonly></div>`,
+    station ? '分享这一站' : '分享路线',
+    `<div class="reading"><p>复制下方链接，分享${station ? '这一站' : '当前路线'}。</p><input id="share-url" aria-label="分享链接" readonly>
+      <p><button id="copy-url">复制链接</button></p></div>`,
   )
   const field = el<HTMLInputElement>('#share-url')
   field.value = url
   field.select()
+  const copy = el('#copy-url')
+  copy.onclick = () => {
+    field.focus()
+    field.setSelectionRange(0, url.length)
+    // Works without the clipboard permission, which plain http pages never get.
+    copy.textContent = document.execCommand('copy') ? '已复制' : '请长按上面的链接复制'
+  }
 }

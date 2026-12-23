@@ -13,7 +13,7 @@ import {
   WebGLRenderer,
   type Texture,
 } from 'three'
-import { clamp, lerp, sample, type Point, type Trail } from './model'
+import { clamp, surface, type Point, type Trail } from './model'
 
 import { Footpath } from './footpath'
 import { createHiker } from './hiker'
@@ -136,11 +136,7 @@ function relief(
         b = row - margin
       const x = axis(a),
         z = axis(b)
-      let height = sample(elevations, n, x, z)
-      if (horizon) {
-        const k = clamp((Math.max(Math.abs(x), Math.abs(z)) - 0.475) * 40)
-        if (k > 0) height = lerp(height, sample(horizon, 256, x / 3, z / 3), k)
-      }
+      const height = surface(elevations, n, horizon, x, z)
       coords[3 * i] = x
       coords[3 * i + 1] = y(height)
       coords[3 * i + 2] = z

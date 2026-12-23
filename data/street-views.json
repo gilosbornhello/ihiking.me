@@ -1,6 +1,7 @@
 {
   "jiuxi": [
     {
+      "id": "g1",
       "title": "九溪烟树 · 林荫路",
       "author": "Jim Y",
       "date": "2016年8月",
@@ -14,6 +15,7 @@
       "offset": 12.7
     },
     {
+      "id": "g2",
       "title": "龙井村 · 茶农之家",
       "author": "Tai-I Hsu",
       "date": "2017年3月",
@@ -29,6 +31,7 @@
   ],
   "xiongying": [
     {
+      "id": "g1",
       "title": "虞山西坡 · 巨石夹道",
       "author": "John W. Gorsuch",
       "date": "2017年11月",
@@ -42,6 +45,7 @@
       "offset": 12.9
     },
     {
+      "id": "g2",
       "title": "剑门西侧 · 林间石径",
       "author": "John W. Gorsuch",
       "date": "2017年11月",
@@ -55,6 +59,7 @@
       "offset": 21.1
     },
     {
+      "id": "g3",
       "title": "藏海寺 · 大雄宝殿前",
       "author": "John W. Gorsuch",
       "date": "2017年11月",
@@ -68,6 +73,7 @@
       "offset": 26.0
     },
     {
+      "id": "g4",
       "title": "藏海寺 · 山门外",
       "author": "John W. Gorsuch",
       "date": "2017年11月",
@@ -81,6 +87,7 @@
       "offset": 12.3
     },
     {
+      "id": "g5",
       "title": "剑门景区 · 剑阁前",
       "author": "John W. Gorsuch",
       "date": "2017年11月",

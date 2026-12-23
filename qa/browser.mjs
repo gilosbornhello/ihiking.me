@@ -9,7 +9,11 @@ import { preview } from 'vite'
 const scratch = process.env.OSSTACK_SCRATCH_ROOT || join(tmpdir(), 'osstack')
 await mkdir(scratch, { recursive: true })
 const dir = await mkdtemp(join(scratch, 'ihiking-qa-'))
-const server = await preview({ preview: { port: 0, host: '127.0.0.1', open: false } })
+// DIST lets the same checks run against a build kept outside this directory.
+const server = await preview({
+  build: { outDir: process.env.DIST || 'dist' },
+  preview: { port: 0, host: '127.0.0.1', open: false },
+})
 const site = server.resolvedUrls.local[0]
 const errors = []
 let browser

@@ -45,7 +45,7 @@ dialog.library {
 .library .regions select {
   min-width: 0;
   flex: 1;
-  height: 40px;
+  height: 44px;
   cursor: pointer;
   padding: 0 8px;
   text-overflow: ellipsis;
@@ -129,16 +129,19 @@ dialog.library {
   .collections button {font-size:12px;gap:4px}
 }
 @media (max-height: 530px) {
-  dialog.library {--picker-inset:14px;height:96dvh;max-height:96dvh}
+  dialog.library {--picker-inset:14px;height:calc(100dvh - 16px);max-height:none}
   .library .heading {position:absolute;right:10px;top:12px;z-index:1;padding:0}
   .library .heading h2,.library .note {display:none}
   .library .search-line {margin:10px 56px 0 var(--picker-inset)}
   .library .search-line .input {padding-block:6px}
-  .library .regions {padding-bottom:0}
-  .library .regions select,.library .areas button {height:32px;min-height:32px}
+  .library .regions {padding-bottom:0;margin-block:2px}
+  .library .areas button {height:32px;min-height:32px}
   .library .areas {padding-block:6px}
   .library .results {min-height:0}
   .library .summary {padding-block:0;min-height:28px}
   .library .empty {gap:6px;padding:10px}
   .library .empty svg {display:none}
+}
+@media (max-width: 340px) {
+  .library .province-tabs {flex:none;width:184px}
 }

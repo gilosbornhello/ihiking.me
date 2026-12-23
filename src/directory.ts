@@ -78,12 +78,34 @@ const related = new Set([
 export const coverageOf = (t: Trail) =>
   t.approach ? '接驳段' : related.has(t.id) ? '相关段' : t.coverage
 
-const aliases: Record<string, string> = {
-  wufengshan: '木渎 白象湾',
-  'badu-wulong': '银杏 银杏长廊 八都岕乌龙古道',
-  'badu-ginkgo': '乌龙古道 八都岕乌龙古道',
-  dayangrabbit: '太阳山兔子线',
+// Other names for the same route. A name of a neighbouring route or a shared
+// place never belongs here, or a search would open the wrong one.
+const aliases: Record<string, string[]> = {
+  jiuxi: ['九溪', '十八涧', '九溪烟树'],
+  xiongying: ['雄鹰线', '虞山雄鹰', '常熟雄鹰线'],
+  'badu-wulong': ['乌龙古道', '长兴乌龙古道', '八都岕古道'],
+  'badu-ginkgo': [
+    '银杏长廊',
+    '古银杏长廊',
+    '八都岕古银杏长廊',
+    '长兴银杏长廊',
+    '十里银杏长廊',
+    '八都岕十里古银杏长廊',
+  ],
+  dayangrabbit: ['太阳山兔子线'],
 }
+const nearbyPlaces: Record<string, string> = { wufengshan: '木渎 白象湾' }
+
+// Ends of the drawn track, taken from its description and source notes. Values
+// the sources do not name stay unknown.
+type Walk = { from: string; to: string; back: '返程未知' | '首尾相接' }
+const walks: Record<string, Walk> = {
+  jiuxi: { from: '九溪烟树旁', to: '上龙井路口', back: '返程未知' },
+  xiongying: { from: '龙殿', to: '龙殿', back: '首尾相接' },
+  'badu-wulong': { from: '乌龙古道山脚', to: '未知', back: '返程未知' },
+  'badu-ginkgo': { from: '乌龙古道山脚', to: '杏福方一站附近（未到园门）', back: '返程未知' },
+}
+export const walkOf = (id: string): Walk | undefined => walks[id]
 export function localRoutes(trails: Trail[]) {
   const order = (t: Trail) =>
     priorities.includes(t.id) ? priorities.indexOf(t.id) : priorities.length
@@ -128,14 +150,46 @@ export function searchListing({ trail: t, classic: c }: Listing, terms: string[]
     c?.region,
     c || (t && regional(t)) ? '中国 江浙沪' : '',
     t ? '3D' : '待补 3D',
-    t && aliases[t.id],
+    ...(t ? (aliases[t.id] ?? []) : []),
+    t && nearbyPlaces[t.id],
     t && coverageOf(t),
     t && t.region + placeOf(t),
     hasMedia(t) ? '实景' : '',
     t && (t.panorama || stopsFor(t.id)) ? '全景 360°' : '',
     t?.photoCount ? '照片' : '',
   ]
-    .join(' ')
+    .join('|')
     .toLowerCase()
-  return terms.every((term) => words.includes(term))
+  const bare = words.split('|').map(plain).join('|')
+  return terms.every((term) => words.includes(term) || bare.includes(plain(term)))
 }
+
+const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s·・,，.。()_—–-]/g, '')
+// 4 full title, 3 full alias, 2 part of the title, 1 part of an alias, 0 other text.
+export function rankListing({ trail: t, classic: c }: Listing, query: string) {
+  const whole = plain(query)
+  if (!whole) return 0
+  const title = plain(t?.name ?? c?.name ?? '')
+  const others = [...(t ? (aliases[t.id] ?? []) : []), c?.name ?? ''].map(plain)
+  if (title === whole) return 4
+  if (others.includes(whole)) return 3
+  const terms = query.trim().split(/\s+/).map(plain)
+  if (terms.every((term) => title.includes(term))) return 2
+  return terms.every((term) => [title, ...others].some((name) => name.includes(term))) ? 1 : 0
+}
+// The one route a query names beyond doubt. Otherwise the user picks from the list.
+export function explicitMatch(rows: Listing[], query: string): Trail | undefined {
+  const ranks = rows.map((row) => rankListing(row, query))
+  const best = Math.max(0, ...ranks)
+  const top = rows.filter((_, i) => ranks[i] === best)
+  if (best >= 3 && top.length === 1) return top[0].trail
+  return best > 0 && rows.length === 1 ? rows[0].trail : undefined
+}
+
+// Two routes from one start, shown together: the current one bright, the other dashed.
+const pair = [
+  { id: 'badu-wulong', name: '乌龙古道' },
+  { id: 'badu-ginkgo', name: '银杏长廊' },
+]
+export const companionOf = (id: string) =>
+  pair.some((r) => r.id === id) ? pair.find((r) => r.id !== id) : undefined

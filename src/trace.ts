@@ -1,8 +1,69 @@
+import { companionOf } from './directory'
 import { at, type Point, type Trail } from './model'
 
 export type Pixel = { x: number; y: number; visible: boolean }
 type Project = (p: Point) => Pixel
 const lime = '#d0fb62'
+type Box = { left: number; right: number; top: number; bottom: number }
+const hits = (a: Box, list: Box[]) =>
+  list.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+
+// The other route from the same start: thinner, pale and dashed, under the current one.
+export function drawCompanion(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  other: { path: Point[]; name: string },
+  path: Point[],
+  project: Project,
+  following: boolean,
+  avoid: Box[],
+) {
+  const line = new Path2D()
+  let prev = false
+  for (const pt of other.path) {
+    const p = project(pt)
+    if (p.visible) {
+      if (prev) line.lineTo(p.x, p.y)
+      else line.moveTo(p.x, p.y)
+    }
+    prev = p.visible
+  }
+  ctx.save()
+  ctx.lineJoin = 'round'
+  ctx.setLineDash([8, 6])
+  ctx.lineWidth = 5
+  ctx.strokeStyle = '#10201cb0'
+  ctx.stroke(line)
+  ctx.lineWidth = 2.4
+  ctx.strokeStyle = '#f2f6f4'
+  ctx.stroke(line)
+  ctx.setLineDash([])
+  if (!following) {
+    ctx.font = '600 12px Manrope, "PingFang SC", sans-serif'
+    const text = '另一条 · ' + other.name
+    const width = ctx.measureText(text).width + 16
+    const ends = [project(path[0]), project(path.at(-1)!)]
+    for (const f of [0.7, 0.55, 0.85, 0.4, 1, 0.25]) {
+      const p = project(at(other.path, f))
+      const box = { left: p.x + 10, right: p.x + 10 + width, top: p.y - 12, bottom: p.y + 12 }
+      if (!p.visible || box.left < 5 || box.right > w - 70 || box.top < 100 || box.bottom > h - 60)
+        continue
+      if (hits(box, avoid)) continue
+      if (ends.some((e) => Math.abs(e.x - (p.x + width / 2)) < width && Math.abs(e.y - p.y) < 70))
+        continue
+      ctx.beginPath()
+      ctx.roundRect(box.left, box.top, width, 24, 7)
+      ctx.fillStyle = 'rgba(13,25,23,.8)'
+      ctx.fill()
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = '#f2f6f4'
+      ctx.fillText(text, box.left + 8, p.y + 1)
+      break
+    }
+  }
+  ctx.restore()
+}
 
 export function drawPath(
   ctx: CanvasRenderingContext2D,
@@ -14,6 +75,7 @@ export function drawPath(
   following: boolean,
   progress: number,
   hikerSize: number,
+  avoid: Box[],
 ) {
   const phone = w <= 760,
     thickness = phone ? 3.5 : 4.5
@@ -81,9 +143,17 @@ export function drawPath(
     const height = phone ? 28 : 34
     ctx.font = 'bold ' + (phone ? 12 : 13) + 'px Manrope, "PingFang SC", sans-serif'
     const width = ctx.measureText(title).width + height + 12
-    const pos = p.y < (phone ? 145 : 125) || (!finish && p.y < h - 130) ? 1 : -1
-    const top = p.y + (pos < 0 ? -height - 26 : 26)
-    const left = Math.max(5, Math.min(w - width - 5, p.x - width / 2))
+    // Keep clear of the tools along the right edge of a phone.
+    const side = phone && p.x < w - 62 ? 62 : 5
+    const left = Math.max(5, Math.min(w - width - side, p.x - width / 2))
+    const place = (side: number): Box => {
+      const top = p.y + (side < 0 ? -height - 26 : 26)
+      return { left, right: left + width, top, bottom: top + height }
+    }
+    let pos = p.y < (phone ? 145 : 125) || (!finish && p.y < h - 130) ? 1 : -1
+    if (hits(place(pos), avoid) && !hits(place(-pos), avoid)) pos = -pos
+    const { top } = place(pos)
+    avoid.push(place(pos))
     ctx.shadowColor = '#06140780'
     ctx.shadowBlur = 8
     ctx.beginPath()
@@ -121,7 +191,8 @@ export function drawPath(
     }
     ctx.restore()
   }
-  const same = start && end && Math.hypot(start.x - end.x, start.y - end.y) < 90
+  // Drawn with a second route, the ends may look close without being one place.
+  const same = !companionOf(t.id) && start && end && Math.hypot(start.x - end.x, start.y - end.y) < 90
   const yubeng = t.id === 'yubeng'
   if (start && (!following || progress > 0.08))
     label(start, same ? '起终点' : yubeng ? '上雨崩村' : '起点', false)

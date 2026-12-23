@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { stopsFor, stopLabel } from '../src/panoramas.ts'
+import { allStops, outlinksFor, stopsFor, stopLabel } from '../src/panoramas.ts'
 import { project, clamp } from '../src/model.ts'
 import { hasMedia, searchListing } from '../src/directory.ts'
 
@@ -17,9 +17,17 @@ for (const [id, minimum] of [
   test(id + ' · hosted panoramas correspond to their route and attribution', () => {
     const t = catalog.find((t) => t.id === id)
     const path = read('public/tracks/' + id + '.json').points.map((ll) => project(ll, t))
-    const stops = stopsFor(t.id)
-    assert.ok(stops.length >= 2 && hasMedia(t) && searchListing({ trail: t }, ['360']))
-    assert.equal(stopLabel(id), minimum ? '360° 全景' : '周边 360°')
+    // Every work stays registered under its shared number, shown here or not.
+    const stops = allStops(t.id)
+    assert.ok(stops.length >= 2)
+    const shown = stopsFor(t.id) ?? []
+    assert.deepEqual(shown, stops.slice(0, minimum), 'In-site stations keep their numbers')
+    assert.equal(hasMedia(t), minimum > 0)
+    assert.equal(searchListing({ trail: t }, ['360']), minimum > 0)
+    assert.equal(stopLabel(id), minimum ? '360° 全景' : '')
+    const linked = outlinksFor(id).filter((o) => o.site === '720云')
+    assert.deepEqual(linked.map((o) => [o.number, o.source]), stops.map((s, i) => [i + 1, s.source]).slice(minimum))
+    assert.ok(linked.length && shown.every((s) => !s.embed.includes('720yun')))
     assert.equal(stops.filter((s) => s.metres != null).length, minimum)
     assert.equal(new Set(stops.map((s) => s.embed)).size, stops.length)
     let last = -1
