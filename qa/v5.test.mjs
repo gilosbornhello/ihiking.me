@@ -528,6 +528,31 @@ test('矮横屏页脚说明：在分享和剖面按钮之间，往上够 44', ()
     assert.ok(px('#profile:not(.fold)', 'bottom') >= 45, at + '碰到展开的剖面')
   }
 })
+test('极矮横屏：双轨剖面展开后整块在顶栏之下，说明不截断，收起按钮和里程滑杆仍够 44', () => {
+  const notes = pictured.map((t) => plain(drawProfile(t).split('<p class="lane-note">')[1]))
+  for (const [w, h] of [[533, 320], [568, 320], [568, 331], [568, 345], [640, 320], [667, 345], [740, 320]]) {
+    const px = measure(w, h)
+    const at = `${w}×${h} `
+    // 双轨专用的写法优先，没有就用通用的。
+    const graph = parseFloat(px.get('.graph.with-lanes', 'height') ?? px.get('.graph', 'height'))
+    const [above, side, below] = sides(px.get('#profile:not(.fold)', 'padding'))
+    const under = parseFloat(px.get('#profile:not(.fold):has(.with-lanes)', 'padding-bottom') ?? below)
+    const [over] = sides(px.get('.graph.with-lanes', 'margin'))
+    const title = px('.profile-title', 'line-height')
+    const size = px('.lane-note', 'font-size')
+    const inner = px('#profile:not(.fold)', 'width') - 2 * side - 2
+    // 说明最多两行，折行处最多空出一个字。
+    for (const note of notes) assert.ok(wide(note, size) <= 2 * inner - size, `${at}「${note}」两行放不下`)
+    // 568×320 原来算出 218 高、上边 37，与浏览器实测一致。
+    const height = 2 + above + title + over + graph + px('.with-lanes+.lane-note', 'margin-top') + 2 * size * px('.lane-note', 'line-height') + under
+    const top = h - px('#profile:not(.fold)', 'bottom') - height
+    assert.ok(top >= px('header', 'height'), `${at}剖面高 ${height}，上边 ${top}，顶栏到 ${px('header', 'height')}`)
+    // 滑杆比图上下各多 4 像素，盖在收起按钮的热区之上，两者不能相交。
+    assert.ok(title + over - 4 >= title / 2 + 22, at + '滑杆压住收起按钮')
+    assert.ok(graph + 8 >= 44, at + '滑杆太矮')
+    assert.ok(under >= 8, at + '说明贴着下边')
+  }
+})
 test('宽屏页脚两个按钮：上下都够 44，不出屏，也不碰操作按钮和剖面', () => {
   for (const [w, h] of [[761, 531], [761, 590], [1000, 531], [1000, 700], [1024, 768], [1280, 800], [1920, 1080]]) {
     const px = measure(w, h)

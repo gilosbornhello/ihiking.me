@@ -717,6 +717,10 @@ button.gap::after,.pair button::after,.place button::after {
 /* The line of words must not push the open profile up into the route switch. */
 @media(max-height:345px) and (orientation:landscape) {
   .graph:not(.with-lanes):has(+.lane-note) {margin-top:8px;height:48px}
+  /* With the two lanes it must stay below the header. The space above the graph remains, as
+     the margin of the button that folds it reaches down there. */
+  .graph.with-lanes {height:48px}
+  #profile:not(.fold):has(.with-lanes) {padding-bottom:10px}
 }
 /* Pictures that could not be read. The message stands in the free middle of the map: below
    the view buttons, above or beside the words of the route, left of the map tools. Nothing

@@ -1098,6 +1098,9 @@ async function foot() {
   }
   const run = (small) => async (page, [w, h]) => {
     await page.setViewportSize({ width: w, height: h })
+    // 触屏的新 Chrome 有系统分享。与 http 局域网一样去掉它，走复制，不弹原生面板。
+    // 每次跳转都重新生效；同一页面做下一个尺寸时会再登记一次，所以要能重复定义。
+    await page.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }))
     const press = (x, y) => (small ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
     // 点最上和最下一行，而不是正中：旧版这里点不到。
     const opens = async (check, name, t) => {
@@ -1143,9 +1146,13 @@ async function foot() {
           await page.click('[data-act=fold]')
         }
         step = '分享'
+        // 只认这一次点击复制的内容。
+        await page.evaluate(() => { window.copied = undefined })
         await page.click('#route [data-act=share]')
         await page.waitForFunction(() => window.copied || document.querySelector('.share-panel[open]'))
         check('分享点得到', true)
+        const sent = String(await page.evaluate(() => window.copied ?? '')).split('\n').at(-1)
+        check('复制的是这条路线的地址', URL.canParse(sent) && new URL(sent).pathname === `/r/${id}/`, sent || '没有复制')
       }, () => step)
     }
     const check = job(rows, `${w}×${h} 标志和全球页`)
