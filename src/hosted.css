@@ -14,7 +14,7 @@ dialog.hosted {
 .hosted .switch-photos svg,.host-origin a:hover {color:var(--accent)}
 .host-player {min-height:0;flex:1;background:#060c0b}
 .host-player iframe {width:100%;height:100%;display:block;border:0}
-.host-panel {padding:16px var(--side) calc(12px + env(safe-area-inset-bottom));margin:auto;width:min(100%,850px)}
+.host-panel {padding:16px var(--side) calc(12px + env(safe-area-inset-bottom));margin:auto;width:min(100%,900px + 2*var(--side))}
 .host-place {justify-content:center;gap:12px;font-variant-numeric:tabular-nums}
 .host-counter {color:var(--accent);font-size:13px;font-weight:750}
 .host-title {font-size:17px;font-weight:700}
