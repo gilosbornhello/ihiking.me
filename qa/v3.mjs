@@ -1,5 +1,6 @@
 // V3 浏览器验收：静态分享页、地址同步、带数字的分享、一键回话。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v3.mjs [page gap place old share reply layout replies]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v3.mjs [page gap place old share reply layout replies contrast]
+// 单独点名 contrast-src 时，把 src/style.css 的回话样式临时加进页面再验，不必先构建。
 // 不给 SITE 时直接读取 dist，并带上线上的 CSP。外部请求、系统分享和剪贴板一律用替身。
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -646,11 +647,96 @@ async function replies() {
   report('回话等宽', rows)
 }
 
-const jobs = { page, gap, place, old, share, reply, layout, replies }
+// 7. 触屏点选后，选中的回话在悬停、聚焦和按住时都是深字浅底，其余三项仍是浅字深底。
+async function contrast(source = false) {
+  const rows = []
+  const p = await open(at(390, 844), 'shared')
+  await guard(job(rows, '全程'), async () => {
+    await arrive(p, 'r/xiongying/?view=360&spot=g3')
+    if (source) {
+      const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+      await p.addStyleTag({ content: css.split('\n').filter((l) => /^\.(replies|send) /.test(l)).join('\n') })
+    }
+    await p.locator(replyButton).last().tap()
+    const panel = p.locator('.share-panel')
+    await panel.waitFor()
+    await settle(p)
+    // 透明的底色一层层叠到父元素上，再算亮度。
+    const read = (which = '.replies button') => panel.locator(which).evaluateAll((all) => all.map((e) => {
+      const parse = (c) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g).map(Number); return [r, g, b, a] }
+      const light = (c) => c.slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0)
+      const layers = []
+      for (let x = e; x; x = x.parentElement) layers.unshift(parse(getComputedStyle(x).backgroundColor))
+      const under = layers.reduce((b, c) => b.map((v, i) => c[i] * c[3] + v * (1 - c[3])), [0, 0, 0])
+      const style = getComputedStyle(e)
+      const text = light(parse(style.color)), back = light(under)
+      const ratio = (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05)
+      return { name: e.textContent, on: e.getAttribute('aria-pressed') === 'true', text, back, ratio, told: `${e.textContent} 字 ${style.color} 底 ${style.backgroundColor} 对比 ${ratio.toFixed(1)}` }
+    }))
+    for (const choice of ['去', '不去', '换一条', '还不确定']) {
+      const button = panel.getByRole('button', { name: choice, exact: true })
+      const verify = async (state, wait, pseudo) => {
+        const check = job(rows, `${choice} ${state}`)
+        await p.waitForTimeout(wait)
+        if (pseudo) check('状态已生效', await button.evaluate((e, s) => e.matches(s), pseudo))
+        const all = await read()
+        const told = all.map((b) => b.told).join('、')
+        const [mine, ...more] = all.filter((b) => b.on)
+        check('只选中这一项', mine?.name === choice && !more.length, told)
+        check('选中项深字浅底', mine && mine.text < 0.05 && mine.back > 0.6 && mine.ratio >= 7, mine?.told)
+        check('其余三项浅字深底', all.filter((b) => !b.on && b.text > 0.6 && b.back < 0.05 && b.ratio >= 7).length === 3, told)
+      }
+      await button.tap()
+      await verify('点选后', 660)
+      await button.hover()
+      await verify('悬停', 300, ':hover')
+      await p.keyboard.press('Tab')
+      await p.keyboard.press('Shift+Tab')
+      await verify('聚焦', 300, ':focus-visible')
+      await p.mouse.down()
+      await verify('按住', 300, ':active')
+      // 移到旁边一项再松开，不算点击。
+      const other = await panel.locator('.replies [aria-pressed=false]').first().boundingBox()
+      await p.mouse.move(other.x + other.width / 2, other.y + other.height / 2)
+      await p.mouse.up()
+      await verify('移开后', 300)
+    }
+    await p.screenshot({ path: join(out, '模拟390×844-回话选中.jpg'), type: 'jpeg', quality: 86 })
+    // “分享”按钮同样量，旁边的复制按钮仍是浅字深底；全程不松手点它，不调用分享。
+    const sheet = panel.locator('.system')
+    const inspect = async (state, pseudo) => {
+      const check = job(rows, `分享 ${state}`)
+      await p.waitForTimeout(300)
+      if (pseudo) check('状态已生效', await sheet.evaluate((e, s) => e.matches(s), pseudo))
+      const [mine] = await read('.send .system')
+      const [copy] = await read('#copy-text')
+      check('深字浅底', mine && mine.text < 0.05 && mine.back > 0.6 && mine.ratio >= 7, mine?.told)
+      check('复制按钮浅字深底', copy && copy.text > 0.6 && copy.back < 0.05 && copy.ratio >= 7, copy?.told)
+    }
+    await inspect('未碰时')
+    await sheet.hover()
+    await inspect('悬停', ':hover')
+    await sheet.focus()
+    await p.keyboard.press('Tab')
+    await p.keyboard.press('Shift+Tab')
+    await inspect('聚焦', ':focus-visible')
+    await p.mouse.down()
+    await inspect('按住', ':active')
+    const copy = await panel.locator('#copy-text').boundingBox()
+    await p.mouse.move(copy.x + copy.width / 2, copy.y + copy.height / 2)
+    await p.mouse.up()
+    await inspect('移开后')
+    job(rows, '分享')('没有调用分享或复制', !(await p.evaluate(() => window.shared.length + window.copied.length)))
+  })
+  await p.context().close()
+  report('回话对比度', rows)
+}
+
+const jobs = { page, gap, place, old, share, reply, layout, replies, contrast }
 const chosen = process.argv.slice(2)
 try {
   for (const name of chosen.length ? chosen : Object.keys(jobs))
-    await jobs[name]().catch((e) => failures.push(name + ' 中断 ' + e.stack.split('\n').slice(0, 3).join(' ')))
+    await (name === 'contrast-src' ? contrast(true) : jobs[name]()).catch((e) => failures.push(name + ' 中断 ' + e.stack.split('\n').slice(0, 3).join(' ')))
 } finally {
   await browser.close()
 }

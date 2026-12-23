@@ -593,14 +593,14 @@ button.gap::after,.pair button::after,.place button::after {
 .real .reply-spot,.hosted .reply-spot {height:44px;min-width:44px;padding:0 13px;font-size:13px}
 .replies {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
 .replies button {min-width:44px;height:48px;padding:0;border:1px solid #d0fb6290;border-radius:14px;color:var(--accent);font-size:15px;font-weight:700;white-space:nowrap}
-.replies [aria-pressed=true] {background:var(--accent);color:#101a0d}
+.replies button[aria-pressed=true]:not(:disabled) {background:var(--accent);color:#101a0d}
 .share-panel {max-height:96dvh}
 .share-panel textarea {height:122px;margin-bottom:10px}
 .share-panel p {margin:8px 0 10px;font-size:13px}
 .share-panel input {margin:10px 0 8px;font-size:16px}
 .send {display:flex;gap:8px}
 .send button {flex:1;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid #d0fb6270;color:var(--accent);font-weight:650}
-.send .system {background:var(--accent);color:#101a0d}
+.send button.system:not(:disabled) {background:var(--accent);color:#101a0d}
 @media(max-width:760px) {
   .actions .reply {min-width:46px;padding:0 4px;font-size:12px}
 }
