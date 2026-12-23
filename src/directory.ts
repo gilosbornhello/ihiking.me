@@ -193,3 +193,6 @@ const pair = [
 ]
 export const companionOf = (id: string) =>
   pair.some((r) => r.id === id) ? pair.find((r) => r.id !== id) : undefined
+// Around the satellite picture, the flat map of these two draws shaded heights.
+export const surroundOf = (id: string) =>
+  companionOf(id) ? '外围为按高程绘制的地形示意，不是卫星影像' : ''

@@ -6,15 +6,17 @@ import {
   library,
   listState,
   locations,
+  manualReport,
   manualShare,
   outside,
   sources,
   type ListState,
 } from './library'
 import { checkLink, type Note } from './links'
-import { cityOf, companionOf, coverageOf, domestic as local, hasMedia, localRoutes, regional, walkOf } from './directory'
+import { cityOf, companionOf, coverageOf, domestic as local, hasMedia, localRoutes, regional, surroundOf, walkOf } from './directory'
 import { Stage, type Place } from './stage'
 import { compact, profile } from './profile'
+import { copyText, reportText } from './report'
 import { facts, figures } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
 import type { Trail } from './model'
@@ -173,7 +175,7 @@ function paint(t: Trail) {
       <h1 class="${t.name.length > 7 ? 'long' : ''}">${t.name}</h1>
       ${walk ? `<p class="range"><span>${walk.from} → ${walk.to === '未知' ? '终点未知' : walk.to}</span> <span>· ${walk.back}</span></p>` : ''}
       ${gap ? (compact() ? `<button class="gap" data-act="gap">没有实拍最长一段 ${gap} ${icon('ChartArea', 14)}</button>` : `<p class="gap">没有实拍最长一段 ${gap}</p>`) : ''}
-      ${mate ? `<p class="pair"><span><i></i>当前 ${companionOf(mate.id)!.name}</span><span><i class="dashed"></i>同起点 ${mate.name}</span><button aria-label="换到${mate.name}" data-id="${mate.id}" data-local="${inRegion}" data-province="${province}" data-city="${city}">换过去</button></p>` : ''}
+      ${mate ? `<p class="pair"><span><i></i>当前 ${companionOf(mate.id)!.name}</span><span><i class="dashed"></i>同起点 ${mate.name}</span><button aria-label="换到${mate.name}" data-id="${mate.id}" data-local="${inRegion}" data-province="${province}" data-city="${city}">换过去</button></p><p class="ground">${surroundOf(t.id)}</p>` : ''}
       <p class="intro ${t.description.includes('管控') ? 'restricted' : ''}">${t.description}</p>
       <div class="stats">
         <div><small>${icon('Route', 16)}本段里程</small><strong>${length}</strong> km</div>
@@ -285,7 +287,8 @@ async function start() {
     if (params.get('view') === 'walk')
       stage.setFirstPerson(
         true,
-        !matchMedia('(prefers-reduced-motion:reduce)').matches && !(at > 0),
+        // A link that names a place, even the start, stays there.
+        !matchMedia('(prefers-reduced-motion:reduce)').matches && !params.has('at'),
       )
     if (params.get('view') === 'globe') await view(true)
     else if (hasView(params)) await reopen(params)
@@ -350,6 +353,7 @@ async function navigate(
 ) {
   closeReal?.()
   warn([])
+  document.querySelector<HTMLDialogElement>('.report-copy')?.close()
   dialog.close()
   if (globe && !earth) await view(false)
   const changed = inRegion !== region || province !== nextProvince || city !== nextCity
@@ -454,19 +458,18 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
     history.replaceState(null, '', url)
   }
   // The link carries the route, station and distance only. Nothing here changes.
-  async function shareSpot(button: HTMLButtonElement) {
+  function spotLink() {
     const url = new URL(location.pathname, location.origin)
     url.searchParams.set('trail', trail.id)
     url.searchParams.set('view', hosted ? '360' : 'real')
     url.searchParams.set('spot', station.spot)
     if (station.position != null) url.searchParams.set('at', station.position.toFixed(6))
-    // The page toast is hidden behind this window, so the button itself answers.
-    if (!(await send(url.href, true))) return
-    if (button.textContent === '链接已复制') return
-    const label = button.innerHTML
-    button.textContent = '链接已复制'
-    setTimeout(() => (button.innerHTML = label), 2600)
+    return url.href
   }
+  async function shareSpot(button: HTMLButtonElement) {
+    if (await send(spotLink(), true)) answer(button, '链接已复制')
+  }
+  const reportSpot = (button: HTMLButtonElement) => void copyReport(button, spotLink())
   function switchView() {
     closeReal?.()
     void showReal(null, !hosted, false, linked)
@@ -477,7 +480,7 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
       const { hostedViews } = await import('./hosted')
       if (signal.aborted) return
       stage.setHidden(true)
-      hostedViews(trail, spot, stage.position, signal, change, leave, switchView, shareSpot, heading)
+      hostedViews(trail, spot, stage.position, signal, change, leave, switchView, shareSpot, reportSpot, heading)
     } else {
       const { realViews } = await import('./real')
       const views = await fetch('/views/' + trail.id + '.json', { signal }).then((r) => r.json())
@@ -492,6 +495,7 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
         change,
         leave,
         shareSpot,
+        reportSpot,
         stopsFor(trail.id) ? switchView : undefined,
         heading,
       )
@@ -521,13 +525,42 @@ async function send(url: string, station = false) {
     return false
   }
 }
-async function share() {
+// The map as it is now. The address bar does not follow every step or drag.
+function pageLink(digits = stage.firstPerson ? 6 : 4) {
   const link = new URL(urlFor(current))
-  if (stage.position > 0)
-    link.searchParams.set('at', stage.position.toFixed(stage.firstPerson ? 6 : 4))
+  if (stage.position > 0) link.searchParams.set('at', stage.position.toFixed(digits))
   if (stage.firstPerson) link.searchParams.set('view', 'walk')
   if (stage.isFlat) link.searchParams.set('flat', '1')
-  if (await send(link.href)) toast('路线链接已复制')
+  return link
+}
+async function share() {
+  if (await send(pageLink().href)) toast('路线链接已复制')
+}
+// The page toast is hidden behind an open window, so the button itself answers.
+function answer(button: HTMLButtonElement, message: string) {
+  if (button.textContent === message) return
+  const label = button.innerHTML
+  button.textContent = message
+  setTimeout(() => (button.innerHTML = label), 2600)
+}
+// Copied on this device only. Nothing is sent or handed to the share sheet.
+async function copyReport(button: HTMLButtonElement, link: string) {
+  const text = reportText({
+    version: __VERSION__,
+    link,
+    agent: navigator.userAgent,
+    screen,
+    view: !stage.supports3D ? '不可用' : stage.isFlat ? '关（平面图）' : '开',
+    time: new Date(),
+  })
+  if (await copyText(text, navigator.clipboard)) answer(button, '已复制')
+  else manualReport(text)
+}
+function reportPage() {
+  const link = globe ? new URL(urlFor(current, true)) : pageLink(6)
+  // Without a place, a first-person link starts walking as soon as it opens.
+  if (link.searchParams.get('view') === 'walk' && !stage.position) link.searchParams.set('at', '0')
+  void copyReport(act('report'), link.href)
 }
 async function fullscreen() {
   try {
@@ -582,6 +615,8 @@ function action(name: string) {
       )
     case 'info':
       return information(current)
+    case 'report':
+      return reportPage()
     case 'sources':
       return void sources(current)
     case 'outside':

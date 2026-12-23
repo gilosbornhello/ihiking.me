@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { surroundOf } from '../src/directory.ts'
 import { checkLink } from '../src/links.ts'
 import { allStops, outlinksFor, stopsFor } from '../src/panoramas.ts'
 import { trace } from '../src/model.ts'
@@ -98,6 +99,11 @@ test('实拍空白由站点里程算出', () => {
   assert.equal(of('badu-wulong').empty, true)
   assert.equal(of('badu-ginkgo').empty, true)
   assert.equal(of('yubeng'), undefined)
+})
+test('平面图外围的说明只给画出外围地形的两条线', () => {
+  const noted = trails.filter((t) => surroundOf(t.id))
+  assert.deepEqual(noted.map((t) => t.id).sort(), ['badu-ginkgo', 'badu-wulong'])
+  for (const t of noted) assert.equal(surroundOf(t.id), '外围为按高程绘制的地形示意，不是卫星影像')
 })
 test('八都岕两条线起点相同，对照线保留全部原始点', () => {
   const ids = ['badu-wulong', 'badu-ginkgo']

@@ -61,6 +61,17 @@ dialog.hosted {
 }
 .hosted .locate {gap:5px;padding:0 14px;font-size:13px;font-weight:650;color:var(--accent)}
 @media(max-width:640px) {.host-meta {flex-wrap:wrap;gap:2px 8px}}
+@media(max-width:359px) {
+ .host-place {column-gap:4px}
+ .hosted .locate,.hosted .share-spot {padding:0 6px;font-size:12px}
+}
+/* The left column is as wide as the station line, which leaves no room there.
+   The line below it has some to spare. */
+@media(max-height:500px) and (orientation:landscape) {
+ .host-panel {position:relative}
+ .host-meta {padding-left:56px}
+ .hosted .report-spot {position:absolute;left:var(--side);bottom:4px}
+}
 
 /* Links are 44 px tall and stand right on top of each other without overlapping. */
 .host-valley {row-gap:0;padding-block:2px}

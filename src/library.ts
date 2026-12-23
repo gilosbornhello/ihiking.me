@@ -460,6 +460,9 @@ export function information(t: Trail) {
       <p>${t.description}</p>
       <p><button data-act="sources" class="panorama-link">查看本线范围与来源 ${icon('ChevronRight', 16)}</button></p>
       <p class="warning">仅供预览，不能用于导航或判断通行条件。请遵守当地最新公告，勿擅入管控区域。</p>
+      <p class="build">版本 ${__VERSION__} · 构建于 ${__BUILD_DATE__}</p>
+      <p>画面不对时，点一下复制现场，再发给我们。只含版本、当前画面的链接、浏览器、屏幕尺寸、3D 开关和时间，不会自动发送。</p>
+      <p><button data-act="report" class="panorama-link">报告问题</button></p>
       <h3>沿途实景</h3>
       ${stopsFor(t.id) ? `<p><a class="panorama-link" href="?trail=${t.id}&amp;view=360">${camera} ${stopLabel(t.id)} ${icon('ChevronRight', 16)}</a></p>` : ''}
       ${works.length ? `<p><button data-act="outside" class="panorama-link">原网站上的画面 · ${works.length} 个 ${icon('ChevronRight', 16)}</button></p>` : ''}
@@ -482,6 +485,32 @@ export function information(t: Trail) {
       地球影像 NASA Earth Observatory · <a href="/credits.txt" target="_blank" rel="noopener">完整署名与许可</a></p>
     </div>`,
   )
+}
+// A window of its own on top, so that closing it uncovers the one it came from.
+export function manualReport(text: string) {
+  const box = document.createElement('dialog')
+  box.className = 'information report-copy'
+  box.setAttribute('aria-label', '复制现场')
+  box.innerHTML = `<div class="heading"><h2>复制现场</h2>${close}</div>
+    <div class="reading"><p>浏览器没有允许自动复制。请复制下面的文字，再发给我们。</p>
+      <textarea aria-label="现场信息" readonly></textarea>
+      <p><button class="copy">复制文字</button></p></div>`
+  const field = box.querySelector('textarea')!
+  const copy = box.querySelector<HTMLButtonElement>('.copy')!
+  const select = () => {
+    field.focus()
+    field.setSelectionRange(0, text.length)
+  }
+  field.value = text
+  copy.onclick = () => {
+    select()
+    copy.textContent = document.execCommand('copy') ? '已复制' : '请长按上面的文字复制'
+  }
+  box.querySelector<HTMLButtonElement>('.tool')!.onclick = () => box.close()
+  box.onclose = () => box.remove()
+  el('#app').append(box)
+  box.showModal()
+  select()
 }
 export function manualShare(url: string, station = false) {
   open(

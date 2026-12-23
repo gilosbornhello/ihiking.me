@@ -93,6 +93,7 @@ export function realViews(
   change: (spot: string, progress: number) => void,
   close: (locate?: number) => void,
   share: (button: HTMLButtonElement) => void,
+  report: (button: HTMLButtonElement) => void,
   panoramas?: () => void,
   facts = '',
 ) {
@@ -116,6 +117,7 @@ export function realViews(
     <span class="load-state" role="status"></span>
     <div class="real-bottom">
       <div class="station-line"><div class="station" aria-live="polite"></div>
+        <button class="report-spot">报告问题</button>
         <button class="locate">${icon('MapPin', 15)}在地图上看这里</button>
         <button class="share-spot">${icon('Share2', 15)}分享这一站</button></div>
       <div class="view-controls">
@@ -311,6 +313,11 @@ export function realViews(
   shareSpot.onclick = () => {
     play(false)
     share(shareSpot)
+  }
+  const reportSpot = get<HTMLButtonElement>('.report-spot')
+  reportSpot.onclick = () => {
+    play(false)
+    report(reportSpot)
   }
   get('.locate').onclick = () => close(clamp(shots[index].metres / trail.length, 0, 1))
   box.oncancel = (e) => {

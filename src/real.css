@@ -70,3 +70,10 @@ dialog.real {
 .station-line {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 14px}
 .real .locate {gap:5px;padding:0 14px;font-size:13px;font-weight:650;color:var(--accent)}
 .real .caution {display:block;line-height:1.4}
+/* Stands on the line of the station text and reaches up over the picture, so it
+   answers within 44 px without making that line any taller. */
+.real .report-spot {margin-top:-25px;align-items:flex-end}
+@media(max-width:359px),(max-height:450px) {
+  .station-line {column-gap:6px}
+  .real .station {letter-spacing:0}
+}

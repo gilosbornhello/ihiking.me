@@ -473,11 +473,18 @@ button.gap {position:relative;gap:5px;text-decoration:underline;text-underline-o
 .pair .dashed {border-top:2.5px dashed #f2f6f4}
 .pair button {position:relative;text-decoration:underline;text-underline-offset:3px;color:var(--accent)}
 .tour .gap,.tour .pair {display:none}
+.ground {display:none;font-size:12px;line-height:1.5;margin:0 0 8px;color:#e2ede8}
+.flat-mode .ground {display:block}
 .library .conditions {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 var(--picker-inset);font-size:12px;color:#e2ede8}
 .conditions span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .conditions button {flex:none;color:var(--accent);font-weight:650}
-#copy-url {min-height:44px;padding:0 20px;border-radius:22px;border:1px solid #d0fb6270;color:var(--accent);font-weight:650}
+.reading textarea {display:block;width:100%;resize:none;background:#ffffff10;color:inherit;border:var(--edge);padding:10px;border-radius:9px;margin-bottom:12px;font:inherit;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+.report-copy {max-height:96dvh}
+.report-copy textarea {height:clamp(72px,28dvh,212px)}
+#copy-url,.report-copy .copy {min-height:44px;padding:0 20px;border-radius:22px;border:1px solid #d0fb6270;color:var(--accent);font-weight:650}
 .real .share-spot,.hosted .share-spot {gap:5px;height:44px;padding:0 14px;font-size:13px;font-weight:650;color:var(--accent)}
+/* Plain words, so that the buttons beside it keep their size and place. */
+.real .report-spot,.hosted .report-spot {min-width:48px;height:44px;border:0;background:none;backdrop-filter:none;font-size:12px;font-weight:600;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:760px) {
   .gap,.pair {font-size:12px;margin-bottom:4px;max-width:none}
 }
@@ -488,6 +495,8 @@ button.gap {position:relative;gap:5px;text-decoration:underline;text-underline-o
 @media(max-height:530px) and (orientation:landscape) {
   .gap,.pair {font-size:11px;margin-bottom:3px;max-width:none}
   .lane-note {font-size:11px}
+  /* No height to spare here, but there is width beside the text. */
+  .ground {position:absolute;left:calc(100% + 16px);bottom:0;width:140px;margin:0;font-size:11px}
 }
 
 /* Every control answers within at least 44 by 44 px. Those that look smaller get an
