@@ -83,8 +83,40 @@ export function square(source: CanvasImageSource, w: number, h: number, crop: Cr
   ctx.drawImage(source, left, top, size, size, 0, 0, portraitSize, portraitSize)
   return canvas
 }
+const jpeg = 'data:image/jpeg;base64,'
+// WebKit writes an Exif block of its own into every JPEG it encodes. This drops APP1
+// (Exif, XMP) and comments from the segments ahead of the image data. Everything else,
+// colour profiles included, is copied as it is. Anything unexpected returns unchanged.
+function bare(data: string) {
+  if (!data.startsWith(jpeg)) return data
+  try {
+    const raw = atob(data.slice(jpeg.length))
+    if (!raw.startsWith('\xff\xd8')) return data
+    let kept = '\xff\xd8'
+    for (let at = 2; ; ) {
+      const start = at
+      if (raw.charCodeAt(at) !== 0xff) return data
+      // A marker may follow any number of fill bytes.
+      while (raw.charCodeAt(at) === 0xff) at++
+      const marker = raw.charCodeAt(at)
+      const length = raw.charCodeAt(at + 1) * 256 + raw.charCodeAt(at + 2)
+      // Markers below C0 and D0 to D9 carry no length and do not belong here.
+      if (!(marker >= 0xc0) || (marker >= 0xd0 && marker <= 0xd9)) return data
+      at += 1 + length
+      if (!(length >= 2 && at <= raw.length)) return data
+      // The image data starts here and is never searched for segments.
+      if (marker === 0xda) {
+        if (!raw.includes('\xff\xd9', at) || kept.length === start) return data
+        return jpeg + btoa(kept + raw.slice(start))
+      }
+      if (marker !== 0xe1 && marker !== 0xfe) kept += raw.slice(start, at)
+    }
+  } catch {
+    return data
+  }
+}
 // Drawing the pixels again leaves camera, place and time behind.
-export const encode = (portrait: Portrait) => portrait.toDataURL('image/jpeg', 0.86)
+export const encode = (portrait: Portrait) => bare(portrait.toDataURL('image/jpeg', 0.86))
 export async function decode(data: string): Promise<Portrait | undefined> {
   try {
     const bytes = Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), (c) => c.charCodeAt(0))

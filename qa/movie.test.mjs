@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import sharp from 'sharp'
 import { Vector3 } from 'three'
 import { build } from 'vite'
-import { avatarKey, clear, cropBox, limits, load, parse, refusal, save } from '../src/avatar.ts'
+import { avatarKey, clear, cropBox, encode, limits, load, parse, refusal, save } from '../src/avatar.ts'
 import { direct, footing, reliefOf, script, tall } from '../src/director.ts'
 import { Finish } from '../src/finish.ts'
 import { createHiker, faceGeometry } from '../src/hiker.ts'
@@ -180,6 +181,75 @@ test('头像只存小图和选择，坏数据、私密模式和清除都有结�
       const b = cropBox(400, 300, { zoom, x, y: x })
       assert.ok(b.left >= 0 && b.top >= 0 && b.left + b.size <= 400 && b.top + b.size <= 300)
     }
+})
+
+// 模拟浏览器编码器给出的 JPEG：标记、两字节长度、内容。
+const segment = (marker, body) => {
+  const data = Buffer.from(body, 'latin1')
+  return Buffer.concat([Buffer.from([0xff, marker, (data.length + 2) >> 8, (data.length + 2) & 255]), data])
+}
+const soi = Buffer.from([0xff, 0xd8])
+const jfif = segment(0xe0, 'JFIF\0\x01\x01\0\0\x01\0\x01\0\0')
+// WebKit 自己加的那一段，长度正好是 FF E1 00 4C。
+const exif = segment(0xe1, 'Exif\0\0MM\0*'.padEnd(0x4a, '\0'))
+const xmp = segment(0xe1, 'http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>')
+const icc = segment(0xe2, 'ICC_PROFILE\0\x01\x01profile')
+const adobe = segment(0xee, 'Adobe\0d\0\0\0\0\x01')
+const comment = segment(0xfe, 'made by a browser')
+// 量化表和压缩数据里也放上长得像标记和 Exif 的字节，它们都不能动。
+const table = segment(0xdb, '\0' + '\xff\xe1\0\x04Exif'.repeat(8))
+const pixels = Buffer.concat([segment(0xda, '\x01\x01\0\0\x3f\0'), Buffer.from('\x12\xff\0\xe1Exif\0\0\xff\xd0\x34\xff\xe1\0\x04ab\xff\xfe\0\x04cd\xff\xd9', 'latin1')])
+const url = (bytes, type = 'jpeg') => `data:image/${type};base64,${Buffer.from(bytes).toString('base64')}`
+const encoded = (data) => encode({ toDataURL: () => data })
+const bytesOf = (data) => Buffer.from(data.slice(data.indexOf(',') + 1), 'base64')
+
+test('头像小图去掉浏览器自己加的 Exif、XMP 和注释，其余字节一个不动', () => {
+  assert.equal(exif.subarray(0, 4).toString('hex'), 'ffe1004c')
+  const one = Buffer.concat([soi, jfif, exif, table, pixels])
+  assert.equal(one.indexOf('Exif'), 24)
+  assert.equal(encoded(url(one)), url(Buffer.concat([soi, jfif, table, pixels])))
+  // 多个应用段：色彩用的 ICC 和 Adobe 段留下，标记前的填充字节也合法。
+  const fill = Buffer.from([0xff, 0xff])
+  const many = Buffer.concat([soi, exif, jfif, xmp, icc, fill, exif, comment, adobe, table, comment, pixels])
+  assert.equal(encoded(url(many)), url(Buffer.concat([soi, jfif, icc, adobe, table, pixels])))
+})
+
+test('头像小图没有 Exif、不是 JPEG 或结构不对时原样返回', () => {
+  const asked = []
+  const clean = url(Buffer.concat([soi, jfif, icc, table, pixels]))
+  assert.equal(encode({ toDataURL: (...a) => (asked.push(a), clean) }), clean)
+  assert.deepEqual(asked, [['image/jpeg', 0.86]])
+  const head = Buffer.concat([soi, jfif, exif])
+  for (const [name, data] of [
+    ['浏览器改给 PNG', url(Buffer.concat([head, table, pixels]), 'png')],
+    ['空画布', 'data:,'],
+    ['内容不是 JPEG', url(Buffer.from('not a picture'))],
+    ['不是 base64', 'data:image/jpeg;base64,***'],
+    ['没有图像数据', url(head)],
+    ['段长超出文件', url(Buffer.concat([head, Buffer.from([0xff, 0xdb, 0xff, 0xff, 1, 2])]))],
+    ['段长小于 2', url(Buffer.concat([head, Buffer.from([0xff, 0xdb, 0, 1]), pixels]))],
+    ['段之间有杂字节', url(Buffer.concat([head, Buffer.from([0]), table, pixels]))],
+    ['还没到图像就结束', url(Buffer.concat([head, Buffer.from([0xff, 0xd9]), pixels]))],
+    ['缺结尾', url(Buffer.concat([head, table, pixels]).subarray(0, -2))],
+  ])
+    assert.equal(encoded(data), data, name)
+})
+
+test('去掉 Exif 后的头像仍是有效 JPEG，尺寸和每个像素都不变', async () => {
+  const size = 256
+  const rgb = Buffer.alloc(size * size * 3)
+  for (let i = 0; i < rgb.length; i++) rgb[i] = (i * 7 + (i >> 8) * 13) & 255
+  const plainJpeg = await sharp(rgb, { raw: { width: size, height: size, channels: 3 } }).jpeg({ quality: 86 }).toBuffer()
+  const marked = Buffer.concat([soi, exif, comment, plainJpeg.subarray(2)])
+  const kept = bytesOf(encoded(url(marked)))
+  assert.ok(!kept.includes('Exif'))
+  assert.deepEqual(kept, plainJpeg)
+  const { data, info } = await sharp(kept, { failOn: 'warning' }).raw().toBuffer({ resolveWithObject: true })
+  assert.deepEqual([info.width, info.height], [size, size])
+  assert.deepEqual(data, await sharp(marked).raw().toBuffer())
+  // 存进去还能读回来，格式和以前一样。
+  const picture = encoded(url(marked))
+  assert.equal(parse(JSON.stringify({ ...plain, picture })).picture, picture)
 })
 
 test('片尾和选镜理由只说本段，没有爬升数据就写未知', () => {
