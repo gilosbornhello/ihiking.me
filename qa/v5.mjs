@@ -1,5 +1,5 @@
 // V5 浏览器验收：25 条 129 站逐站往返、缺站提示、实景回原处、搜索、来源体检、矮屏和无脚本。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing offline return search sources layout bare absence returns doubts tight tablet]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing offline return search sources layout bare absence returns doubts tight tablet foot]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。
 // 外部请求一律用替身并记为失败，不联网。同时最多开两个页面。
 import assert from 'node:assert/strict'
@@ -1050,7 +1050,127 @@ async function reading(page, check) {
   check('动态里程写明本段，没有截断或撑高', /^本段 [\d.]+ km · /.test(seen.text) && seen.inside && seen.tall <= 27, JSON.stringify(seen))
 }
 
-const jobs = { stations, missing, offline, return: back, search, sources, layout, bare, absence, returns, doubts, tight, tablet }
+// 页脚说明和首页标志：真实命中范围、文字可读、不抢旁边按钮，再点热区边缘看窗口真的打开。
+const feet = (page) => page.evaluate(() => {
+  const seen = (e) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 0
+  const words = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }
+  const name = (e) => (e.ariaLabel || e.innerText.trim() || e.className).replace(/\s+/g, ' ')
+  const own = (e, x, y) => { const h = document.elementFromPoint(x, y); return !!h && e.contains(h) }
+  const targets = [...document.querySelectorAll('header .brand,footer button')].filter(seen).map((e) => {
+    const b = e.getBoundingClientRect(), x = Math.floor(b.x + b.width / 2) + 0.5, y = Math.floor(b.y + b.height / 2) + 0.5
+    const go = (dx, dy) => { let n = 0; while (n < 900 && own(e, x + dx * (n + 1), y + dy * (n + 1))) n++; return n }
+    const [left, right, up, down] = own(e, x, y) ? [go(-1, 0), go(1, 0), go(0, -1), go(0, 1)] : [0, 0, 0, 0]
+    const hit = own(e, x, y)
+    const t = words(e)
+    return {
+      name: name(e), brand: e.matches('.brand'), text: e.innerText.trim(), x, top: y - up, bottom: y + down,
+      width: hit ? left + right + 1 : 0, height: hit ? up + down + 1 : 0,
+      inside: t.left >= 0 && t.right <= innerWidth && t.top >= -0.5 && t.bottom <= innerHeight + 0.5,
+      font: parseFloat(getComputedStyle(e).fontSize),
+      box: [t.left, t.top, t.right, t.bottom],
+    }
+  })
+  // 页脚的字不和任何文字、按钮叠在一起。
+  const buttons = [...document.querySelectorAll('.actions button,#profile,#controls,.collections button,.planet-tools,.lens button,.switch')]
+  const texts = [...document.querySelectorAll('.place,#route h1,.range,.gap,.pair,.ground,.no-views,.intro,.stats,.gestures,#places h1,#places p')]
+  const others = [...buttons.map((e) => [e, e.getBoundingClientRect()]), ...texts.map((e) => [e, words(e)])].filter(([e, r]) => seen(e) && r.width && r.height)
+  const over = targets.filter((t) => !t.brand).flatMap(({ box: [l, t, r, b] }) => others.filter(([, o]) => l < o.right - 0.5 && r > o.left + 0.5 && t < o.bottom - 1 && b - 1 > o.top).map(([e]) => name(e)))
+  // 旁边的按钮：看得见的那一块，四边中点都还归自己。
+  const lost = [...document.querySelectorAll('nav button,.right button,.switch button,.actions button,[data-act=fold],.collections button')].filter((e) => seen(e) && !e.disabled).filter((e) => {
+    const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2
+    return ![[x, y], [x, b.top + 2], [x, b.bottom - 2], [b.left + 2, y], [b.right - 2, y]].every(([x, y]) => own(e, x, y))
+  }).map(name)
+  return { targets, over, lost }
+})
+async function foot() {
+  const rows = []
+  const look = async (page, check, small) => {
+    await settle(page)
+    const { targets, over, lost } = await feet(page)
+    const notes = targets.filter((t) => t.text.includes('仅供预览，不能用于导航'))
+    check('标志和说明都在', targets.filter((t) => t.brand).length === 1 && notes.length === 1 && targets.length === (small ? 2 : 3), targets.map((t) => t.name).join('、'))
+    const bad = targets.filter((t) => t.width < 44 || t.height < 44)
+    check('热区够 44', !bad.length, bad.map((t) => `${t.name} ${t.width}×${t.height}`).join('、'))
+    check('文字完整、不缩小', targets.every((t) => t.inside && t.font >= 9), JSON.stringify(targets.map((t) => [t.name, t.font, t.box])))
+    check('文字不叠在一起', !over.length, over.join('、'))
+    check('不抢旁边的按钮', !lost.length, lost.join('、'))
+    return targets
+  }
+  const run = (small) => async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    const press = (x, y) => (small ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+    // 点最上和最下一行，而不是正中：旧版这里点不到。
+    const opens = async (check, name, t) => {
+      for (const y of [t.top + 1, t.bottom - 1]) {
+        await press(t.x, y)
+        const box = page.locator('dialog.information[open]')
+        await box.waitFor()
+        check(name + ' 打开说明窗口', (await box.innerText()).includes('仅供预览，不能用于导航'))
+        await box.locator('[data-act=close]').click()
+        await page.locator('dialog[open]').waitFor({ state: 'detached' })
+      }
+    }
+    for (const id of ['jiuxi', 'badu-wulong']) {
+      const check = job(rows, `${w}×${h} ${id}`)
+      let step = '路线页'
+      const at = (name) => (what, ...rest) => check(name + ' ' + what, ...rest)
+      const shot = (name) => page.screenshot({ path: join(out, `页脚-${w}×${h}-${id}-${name}.jpg`), type: 'jpeg', quality: 80 })
+      await guard(check, async () => {
+        await visit(page, `r/${id}/`)
+        const seen = await look(page, at(step), small)
+        // 320 只要求可用，360 起其他按钮也不能因此变小。
+        const bad = w >= 360 ? await reach(page) : []
+        check('其他按钮仍够 44', !bad.length, bad.join('、'))
+        await shot(step)
+        for (const t of seen.filter((t) => !t.brand)) await opens(check, t.name, t)
+        step = '换一下剖面'
+        await page.click('[data-act=fold]')
+        await look(page, at(step), small)
+        await shot(step)
+        step = '漫游'
+        await page.click('[data-act=play]')
+        await page.locator('#atlas.tour').waitFor()
+        await look(page, at(step), small)
+        await shot(step)
+        await page.click('.exit')
+        await page.locator('#atlas:not(.tour)').waitFor()
+        step = '平面图'
+        await page.click('[data-act=flat]')
+        await page.locator('#atlas.flat-mode').waitFor()
+        for (const name of [step, step + '再换剖面']) {
+          await look(page, at(name), small)
+          await shot(name)
+          await page.click('[data-act=fold]')
+        }
+        step = '分享'
+        await page.click('#route [data-act=share]')
+        await page.waitForFunction(() => window.copied || document.querySelector('.share-panel[open]'))
+        check('分享点得到', true)
+      }, () => step)
+    }
+    const check = job(rows, `${w}×${h} 标志和全球页`)
+    let step = '点标志上边缘'
+    await guard(check, async () => {
+      await visit(page, 'r/jiuxi/')
+      const brand = (await feet(page)).targets.find((t) => t.brand)
+      await Promise.all([page.waitForURL((url) => url.pathname === '/', { waitUntil: 'commit' }), press(brand.x, brand.top + 1)])
+      check('回到首页', true)
+      step = '全球页'
+      await visit(page, '')
+      await page.click('[data-act=earth]')
+      await page.locator('.hiking-planet').waitFor()
+      const seen = await look(page, (what, ...rest) => check('全球页 ' + what, ...rest), small)
+      await page.screenshot({ path: join(out, `页脚-${w}×${h}-全球.jpg`), type: 'jpeg', quality: 80 })
+      await opens(check, '全球页说明', seen.find((t) => !t.brand))
+    }, () => step)
+  }
+  await share([[320, 568], [360, 568], [360, 640], [375, 667], [390, 844], [568, 320], [667, 375], [740, 360]], run(true), phone(360, 640))
+  await share([[844, 390], [932, 430]], run(true), phone(844, 390))
+  await share([[761, 590], [1000, 531], [1280, 800]], run(false))
+  report('页脚', rows)
+}
+
+const jobs = { stations, missing, offline, return: back, search, sources, layout, bare, absence, returns, doubts, tight, tablet, foot }
 const chosen = process.argv.slice(2)
 try {
   for (const name of chosen.length ? chosen : Object.keys(jobs)) await jobs[name]()

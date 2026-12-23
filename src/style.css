@@ -179,7 +179,8 @@ h2 {font-size:21px}
 .collections b {margin-left:auto;color:var(--accent)}
 .global footer .gestures,.immersive header,.immersive footer,.immersive #route,.immersive #profile {display:none}
 @media(max-width:760px) {
-  :root {--margin:20px;--gutter:14px;--bottom:max(34px,env(safe-area-inset-bottom))}
+  /* The words at the bottom answer within 44 px. The buttons above start one pixel higher. */
+  :root {--margin:20px;--gutter:14px;--bottom:calc(45px + max(0px,env(safe-area-inset-bottom) - 10px))}
   header {height:calc(60px + env(safe-area-inset-top));gap:8px}
   .brand {font-size:21px;letter-spacing:-1.1px}
   .brand img {width:33px;height:auto;margin-right:5px}
@@ -229,9 +230,10 @@ h2 {font-size:21px}
   #profile.fold button {width:42px;height:42px;transform:none;margin:0;vertical-align:top;color:var(--accent)}
   .tour .exit {font-size:13px}
   .tour article h1 {font-size:23px}
-  footer {left:0;right:0;justify-content:center;bottom:0;font-size:10px;padding:0 0 max(3px,calc(env(safe-area-inset-bottom) - 10px))}
+  footer {left:0;right:0;justify-content:center;bottom:0;font-size:10px;padding:0;padding-bottom:max(0px,env(safe-area-inset-bottom) - 10px)}
+  footer button {min-height:44px}
   .global nav .active {display:none}
-  #places {top:auto;bottom:calc(32px + env(safe-area-inset-bottom));width:auto;right:var(--margin);transform:none}
+  #places {top:auto;bottom:var(--bottom);width:auto;right:var(--margin);transform:none}
   #places h1 {text-align:center;font-size:26px;margin:0 0 4px}
   #places p {font-size:12px;text-align:center}
   .eyebrow {display:none}
@@ -298,7 +300,9 @@ h2 {font-size:21px}
 }
 .profile-title button svg+svg {display:none}
 #atlas:not(.flat-mode) #track {z-index:1}
-#route,#controls,#profile,#status,header,footer,.toast {z-index:2}
+#route,#controls,#profile,#status,header,.toast {z-index:2}
+/* Below all of these, so that its margins never take a click from them. */
+footer {z-index:1}
 #route {position:relative;pointer-events:none}
 .switch {pointer-events:auto}
 #route {height:100%}
@@ -509,8 +513,8 @@ button.gap {position:relative;gap:5px;text-decoration:underline;text-underline-o
 /* Every control answers within at least 44 by 44 px. Those that look smaller get an
    invisible margin, and the spacing keeps neighbouring margins from overlapping. */
 .switch button,.lens button,.profile-title button,.search,.help,.action,.primary,.speed,.exit,
-.heading .tool,.library .areas button,.library .province-tabs button {position:relative}
-.switch button::after,.lens button::after,.profile-title button::after,.search::after,.help::after,
+.heading .tool,.library .areas button,.library .province-tabs button,.brand,footer button {position:relative}
+.brand::after,footer button::after,.switch button::after,.lens button::after,.profile-title button::after,.search::after,.help::after,
 .action::after,.primary::after,.speed::after,.exit::after,.heading .tool::after,
 .library .areas button::after,.library .province-tabs button::after {
   content:'';position:absolute;top:50%;left:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)
@@ -573,7 +577,7 @@ button.gap::after,.pair button::after,.place button::after {
 /* The title starts beside the map tools there. A long place name wraps before them, and
    the source button keeps its margin clear of them. That margin lies within the box, in
    addition to the width of the words. */
-@media(max-width:760px) and (max-height:690px) and (orientation:portrait) {
+@media(max-width:760px) and (max-height:710px) and (orientation:portrait) {
   .place {box-sizing:content-box;max-width:calc(100% - 50px);padding-right:8px}
 }
 /* Room for the line about missing pictures on the smallest screens. */
@@ -795,4 +799,22 @@ button.gap::after,.pair button::after,.place button::after {
 @media(max-width:640px) and (max-height:530px) and (orientation:landscape) {
   .profile-title>svg {display:none}
   #sample {font-size:11px}
+}
+/* What the words at the bottom need on short screens comes from between the figures and the
+   buttons, so the title and the place stay where they are. */
+@media(max-width:760px) and (max-height:690px) and (orientation:portrait) {
+  .primary {height:44px}
+  .stats small {margin-bottom:4px}
+  article:has(.range) .stats {margin:4px 0 7px}
+}
+/* The title of the tour above the open profile would reach the scale here. */
+@media(max-width:400px) and (max-height:560px) and (orientation:portrait) {
+  #atlas.tour:has(#profile:not(.fold)) #mapScale {display:none}
+}
+/* Low screens: the words at the bottom keep their line, but between the share button and the
+   profile button, where nothing is above them and their margin can reach upwards. Below
+   480 px of width there is no such gap. On the narrowest ones they take two lines. */
+@media(min-width:480px) and (max-height:530px) and (orientation:landscape) {
+  footer {left:290px;right:108px;padding:0;align-items:flex-end}
+  footer button::after {top:auto;bottom:0;transform:translateX(-50%)}
 }

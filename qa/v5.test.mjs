@@ -292,12 +292,13 @@ test('剖面读数最多折成两行，标题行不增高', () => {
     assert.equal(px.get('#sample', 'white-space'), 'normal')
   }
 })
-// 把 calc、clamp、vw、vh 和变量算成像素。安全区按 0。
-function measure(width, height) {
+// 把 calc、clamp、vw、vh 和变量算成像素。安全区不写就按 0。
+function measure(width, height, inset = 0) {
   const { get } = style(width, height)
   const pixels = (value) => {
-    let text = value.replace(/env\([^)]*\)/g, '0px')
+    let text = value
     while (text.includes('var(')) text = text.replace(/var\((--[\w-]+)\)/g, (_, name) => `(${get(':root', name)})`)
+    text = text.replace(/env\([^)]*\)/g, inset + 'px')
     text = text.replace(/([\d.]+)(px|vw|vh)/g, (_, n, unit) => String(n * { px: 1, vw: width / 100, vh: height / 100 }[unit]))
     text = text.replace(/([\d.]+)%/g, (_, n) => String((n * height) / 100)).replace(/calc/g, '')
     return Function('min', 'max', 'clamp', 'return ' + text)(Math.min, Math.max, (a, b, c) => Math.max(a, Math.min(b, c)))
@@ -464,6 +465,80 @@ test('矮横屏两条提示都在：地形提示让开地名、标题、来源�
       assert.ok(w - right - 242 >= 330, at + '碰到视角按钮')
     }
   }
+})
+const caution = '仅供预览，不能用于导航'
+const grown = 'max(100%,44px)'
+test('首页标志：各尺寸热区都够 44，在顶栏之内，不碰下面的路线切换', () => {
+  for (const [w, h] of [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [844, 390], [761, 531], [761, 590], [1000, 531], [1280, 800]]) {
+    const px = measure(w, h)
+    assert.equal(px.get('.brand::after', 'height'), grown, `${w}×${h}`)
+    assert.equal(px.get('.brand', 'position'), 'relative')
+    const middle = px('header', 'height') / 2
+    assert.ok(middle >= 22 && middle + 22 <= px('.switch', 'top') + px('.switch', 'height') / 2 - 22, `${w}×${h} 标志到 ${middle + 22}`)
+  }
+})
+test('竖屏页脚说明：整条 44 像素在操作按钮之下，有安全区时也一样', () => {
+  for (const [w, h] of [[320, 568], [360, 568], [360, 640], [375, 667], [390, 844], [430, 932], [700, 600], [760, 1024]])
+    for (const inset of [0, 20, 34]) {
+      const px = measure(w, h, inset)
+      const at = `${w}×${h} 安全区 ${inset}`
+      assert.ok(px('footer button', 'min-height') >= 44, `${at} 说明只有 ${px('footer button', 'min-height')}`)
+      const top = px('footer', 'padding-bottom') + px('footer button', 'min-height')
+      assert.ok(px('article', 'bottom') >= top + 1, `${at} 操作按钮到 ${px('article', 'bottom')}，说明从 ${top}`)
+      assert.ok(px('#profile.fold', 'bottom') >= top + 1, at + ' 剖面按钮')
+      assert.ok(px('#places', 'bottom') >= top + 1, at + ' 全球页的清单按钮')
+    }
+})
+test('短竖屏：给页脚让出的高度从数字和按钮之间省回，上面的文字最多上移 2 像素', () => {
+  for (const [w, h] of [[320, 568], [360, 568], [360, 640], [375, 667], [390, 690]]) {
+    const px = measure(w, h)
+    const [over, , under] = sides(px.get('article:has(.range) .stats', 'margin'))
+    const below = px('article', 'bottom') + px('.primary', 'height') + over + under + px('.stats small', 'margin-bottom')
+    // 原来是 34 + 46 + 6 + 9 + 7。
+    assert.ok(below <= 102 + 2, `${w}×${h} 共 ${below}`)
+    assert.ok(px('.primary', 'height') >= 44)
+  }
+})
+test('短竖屏展开剖面漫游：标题仍在视角按钮和比例尺之下', () => {
+  for (const [w, h] of [[320, 568], [360, 540], [360, 568], [360, 600], [375, 568], [390, 568]]) {
+    const px = measure(w, h)
+    // 标题一行 23 像素字，下边距 2，中文笔画上下各多出约 3。
+    const title = h - px('article', 'bottom') - px('#atlas.tour:has(#profile:not(.fold) .with-lanes) h1', 'bottom') - 2 - 23 * 1.18 - 3
+    const scale = '#atlas.tour:has(#profile:not(.fold)) #mapScale'
+    const lens = px('.lens', 'top') + 12 * 1.55 + 18 + (px.get(scale, 'display') === 'none' ? 0 : 10 + px(scale, 'margin-top') + 10)
+    assert.ok(title >= lens, `${w}×${h} 标题从 ${title}，视角按钮到 ${lens}`)
+  }
+})
+test('矮横屏页脚说明：在分享和剖面按钮之间，往上够 44', () => {
+  for (const [w, h] of [[480, 320], [533, 320], [568, 320], [667, 375], [740, 360], [761, 345], [844, 390], [932, 430], [1000, 530], [1200, 500]]) {
+    const px = measure(w, h)
+    const at = `${w}×${h} `
+    assert.equal(px.get('footer button::after', 'height'), grown, at)
+    assert.equal(px('footer button::after', 'bottom'), 0, at + '热区从屏幕底边算起')
+    const reply = Math.max(px('.actions .reply', 'min-width'), 3 * px('.actions .reply', 'font-size') + 2 * sides(px.get('.actions .reply', 'padding'))[1] + 2)
+    const share = px('article', 'left') + px('.primary', 'min-width') + reply + px('.action', 'width') * 2 + 3 * px('.actions', 'gap') + (44 - px('.action', 'width')) / 2
+    const left = px('footer', 'left')
+    assert.ok(left >= share + 1, `${at}说明从 ${left}，分享热区到 ${share}`)
+    const words = wide(caution, 9) + 18
+    // 收起的剖面在手机上是 44 的圆钮，宽屏上带文字，宽 157。
+    if (w <= 760) assert.ok(px('footer', 'right') >= px('#profile.fold', 'right') + 44 + 1, at + '碰到剖面按钮')
+    else assert.ok(left + words + 8 <= w - px('#profile.fold', 'right') - 157, at + '碰到剖面按钮')
+    // 最窄的折成两行，每行至少六个字。
+    assert.ok(w - left - px('footer', 'right') >= (w < 533 ? 18 + 6 * 9.2 : words), at + '文字放不下')
+    assert.ok(px('#profile:not(.fold)', 'bottom') >= 45, at + '碰到展开的剖面')
+  }
+})
+test('宽屏页脚两个按钮：上下都够 44，不出屏，也不碰操作按钮和剖面', () => {
+  for (const [w, h] of [[761, 531], [761, 590], [1000, 531], [1000, 700], [1024, 768], [1280, 800], [1920, 1080]]) {
+    const px = measure(w, h)
+    assert.equal(px.get('footer button::after', 'height'), grown, `${w}×${h}`)
+    const middle = Number(/max\((\d+)px,env/.exec(px.get('footer', 'padding'))[1]) + px('footer button', 'min-height') / 2
+    assert.ok(middle >= 22 && middle + 22 < px('article', 'bottom') && middle + 22 < px('#profile', 'bottom'), `${w}×${h} 到 ${middle + 22}`)
+  }
+})
+test('页脚的热区垫在路线按钮、剖面和地图按钮之下，万一相碰也不抢点击', () => {
+  const px = measure(360, 640)
+  for (const s of ['#route', '#profile', '#controls', 'header']) assert.ok(px('footer', 'z-index') < px(s, 'z-index'), s)
 })
 test('写成峰顶或山脚的终点，与剖面的高低相符', () => {
   for (const t of trails) {
