@@ -4,7 +4,10 @@ import { at, clamp, lerp, type Point, type Trail } from './model'
 export type Pixel = { x: number; y: number; visible: boolean }
 type Project = (p: Point) => Pixel
 const lime = '#d0fb62'
-type Box = { left: number; right: number; top: number; bottom: number }
+// A box marked as line is a piece of the dashed route, not a control or some text.
+type Box = { left: number; right: number; top: number; bottom: number; line?: boolean }
+// Below 360 px the usual places around an end may all be taken.
+const narrow = (w: number) => w < 360
 const hits = (a: Box, list: Box[]) =>
   list.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
 
@@ -20,14 +23,24 @@ export function drawCompanion(
   avoid: Box[],
 ) {
   const line = new Path2D()
-  let prev = false
+  const dashes: Box[] = []
+  let prev: Pixel | undefined
   for (const pt of other.path) {
     const p = project(pt)
     if (p.visible) {
+      if (!following && narrow(w)) {
+        const from = prev ?? p
+        const steps = Math.min(200, Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / 4)) || 1
+        for (let k = 1; k <= steps; k++) {
+          const x = lerp(from.x, p.x, k / steps),
+            y = lerp(from.y, p.y, k / steps)
+          dashes.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3, line: true })
+        }
+      }
       if (prev) line.lineTo(p.x, p.y)
       else line.moveTo(p.x, p.y)
     }
-    prev = p.visible
+    prev = p.visible ? p : undefined
   }
   ctx.save()
   ctx.lineJoin = 'round'
@@ -59,9 +72,11 @@ export function drawCompanion(
       ctx.textBaseline = 'middle'
       ctx.fillStyle = '#f2f6f4'
       ctx.fillText(text, box.left + 8, p.y + 1)
+      if (narrow(w)) avoid.push(box)
       break
     }
   }
+  avoid.push(...dashes)
   ctx.restore()
 }
 
@@ -147,7 +162,10 @@ export function drawPath(
       last = p
     }
   }
+  const dashes = avoid.filter((b) => b.line)
+  const taken = avoid.filter((b) => !b.line)
   const crossed = (b: Box) =>
+    hits(b, dashes) ||
     drawn.some((p) => p.x > b.left - 3 && p.x < b.right + 3 && p.y > b.top - 3 && p.y < b.bottom + 3)
   function label(p: Pixel, title: string, finish: boolean) {
     const height = phone ? 28 : 34
@@ -162,14 +180,14 @@ export function drawPath(
       return { left: home, right: home + width, top, bottom: top + height }
     }
     let pos = p.y < (phone ? 145 : 125) || (!finish && p.y < h - 130) ? 1 : -1
-    if (hits(place(pos), avoid) && !hits(place(-pos), avoid)) pos = -pos
+    if (hits(place(pos), taken) && !hits(place(-pos), taken)) pos = -pos
     let box = place(pos)
     // Off the line as well, a little to the side or further away if need be. While
     // walking the map moves all the time, and a label must not jump about.
     if (!following) {
       const cost = (b: Box) =>
         (b.left < 5 || b.right > w - 5 || b.top < 5 || b.bottom > h - 5 ? 8 : 0) +
-        (hits(b, avoid) ? 4 : 0) +
+        (hits(b, taken) ? 4 : 0) +
         (crossed(b) ? 2 : 0)
       let least = cost(box)
       for (const far of [26, 44, 66, 90])
@@ -182,10 +200,22 @@ export function drawPath(
             const c = cost(next)
             if (c < least) [box, least] = [next, c]
           }
+      // Still no free place on a very narrow screen: the nearest one in any direction.
+      if (least && narrow(w)) {
+        const panel = document.querySelector('#profile')?.getBoundingClientRect()
+        let nearest = 140
+        for (let y = 5; y <= h - 5 - height; y += 3)
+          for (let x = 5; x <= w - 5 - width; x += 3) {
+            const next = { left: x, right: x + width, top: y, bottom: y + height }
+            const far = Math.hypot(p.x - clamp(p.x, x, next.right), p.y - clamp(p.y, y, next.bottom))
+            if (far < 14 || far >= nearest || (panel && hits(next, [panel])) || cost(next)) continue
+            ;[box, nearest] = [next, far]
+          }
+      }
     }
     const { top } = box
     left = box.left
-    avoid.push(box)
+    taken.push(box)
     ctx.shadowColor = '#06140780'
     ctx.shadowBlur = 8
     ctx.beginPath()

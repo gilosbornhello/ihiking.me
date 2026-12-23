@@ -100,3 +100,9 @@ dialog.hosted {
  .host-valley span {font-size:10px}
  .host-valley a {font-size:12px}
 }
+/* 568 by 320: the first two stations fit side by side, further ones scroll. */
+@media(max-width:640px) and (max-height:500px) and (orientation:landscape) {
+ .host-panel .host-controls {gap:2px}
+ .host-controls .host-stops {gap:4px}
+ .host-controls .host-stops button {padding-inline:5px}
+}

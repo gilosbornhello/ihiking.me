@@ -672,3 +672,12 @@ button.gap::after,.pair button::after,.place button::after {
   /* The words about the ground stand above the button of the folded profile. */
   #atlas:has(#profile.fold) .ground {bottom:52px}
 }
+/* The open profile reaches up to the row of view buttons here. The own figure and the
+   film step aside until it is folded, and the rest keeps to words to stay clear of it. */
+@media(max-width:1000px) and (max-height:440px) and (orientation:landscape) {
+  #atlas:has(#profile:not(.fold)) .mine {display:none}
+  #atlas:has(#profile:not(.fold)) .lens>button:not(.share-eye) svg {display:none}
+}
+@media(max-width:640px) and (max-height:440px) and (orientation:landscape) {
+  #atlas:has(#profile:not(.fold)) .lens .share-eye {display:none}
+}
