@@ -292,6 +292,95 @@ test('剖面读数最多折成两行，标题行不增高', () => {
     assert.equal(px.get('#sample', 'white-space'), 'normal')
   }
 })
+// 把 calc、clamp、vw、vh 和变量算成像素。安全区按 0。
+function measure(width, height) {
+  const { get } = style(width, height)
+  const pixels = (value) => {
+    let text = value.replace(/env\([^)]*\)/g, '0px')
+    while (text.includes('var(')) text = text.replace(/var\((--[\w-]+)\)/g, (_, name) => `(${get(':root', name)})`)
+    text = text.replace(/([\d.]+)(px|vw|vh)/g, (_, n, unit) => String(n * { px: 1, vw: width / 100, vh: height / 100 }[unit]))
+    text = text.replace(/([\d.]+)%/g, (_, n) => String((n * height) / 100)).replace(/calc/g, '')
+    return Function('min', 'max', 'clamp', 'return ' + text)(Math.min, Math.max, (a, b, c) => Math.max(a, Math.min(b, c)))
+  }
+  return Object.assign((selector, property) => pixels(get(selector, property)), { get })
+}
+test('中等高度的宽屏：展开的剖面不碰地图按钮，也不碰左侧文字', () => {
+  const sizes = [[761, 531], [761, 590], [820, 600], [1000, 531], [1000, 600], [1000, 650], [1000, 700], [1024, 540], [1024, 750], [1024, 751], [1024, 768], [1051, 700], [1280, 800], [1366, 768], [1440, 830], [1440, 831], [1920, 900]]
+  for (const [w, h] of sizes) {
+    const px = measure(w, h)
+    const gap = px('#controls', 'gap')
+    const tool = px('#controls .tool', 'height')
+    // 指北针、两格一组、三格一组、全屏，组外各有 1 像素边框。
+    const bottom = px('#controls', 'top') + px('.compass', 'height') + px('.compass', 'margin-bottom') + 6 * tool + 4 + 3 * gap
+    const column = w - px('#controls', 'right') - Math.max(px('.compass', 'width'), tool + 2)
+    const right = w - px('#profile', 'right')
+    const left = right - px('#profile', 'width')
+    // 实景双轨加两行说明：内边距和边框 35，标题 26，图上 14，图下 62，说明 36。
+    const top = h - px('#profile', 'bottom') - (35 + 26 + 14 + px('.graph', 'height') + 62 + 36)
+    assert.ok(right + 6 <= column || bottom + 6 <= top, `${w}×${h} 剖面右边 ${right}、上边 ${top}，按钮左边 ${column}、下边 ${bottom}`)
+    const words = px('article', 'left') + px('article', 'max-width')
+    assert.ok(left >= words + 8, `${w}×${h} 剖面左边 ${left}，文字到 ${words}`)
+    assert.ok(right - left >= 300, `${w}×${h} 剖面只剩 ${right - left}`)
+  }
+})
+const apart = '#app:has(.notice:not([hidden]) [data-act=again])'
+const twice = apart + ':has(#status:not([hidden]) [data-act=retry])'
+// 地形和清单都读不到时生效的写法：专用的优先，其次是两条提示同时在的。
+const broken = (w, h) => {
+  const px = measure(w, h)
+  const pick = (selectors, property) => px(selectors.find((s) => px.get(s, property) !== undefined), property)
+  return Object.assign(px, {
+    status: (property) => pick([twice + ' #status', apart + ' #status', '#status'], property),
+    notice: (property) => pick([twice + ' .notice', '.notice:has([data-act=again])'], property),
+  })
+}
+test('地形和实景清单都读不到：不再说地图完整，两个重试都够 44', () => {
+  for (const [w, h] of [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [740, 360], [844, 390], [1000, 700]]) {
+    const px = measure(w, h)
+    assert.equal(px.get('#app:has(#status:not([hidden])) .notice .more', 'display'), 'none', `${w}×${h}`)
+    assert.ok(px('#status button', 'min-width') >= 44 && px('#status button', 'min-height') >= 44)
+    assert.ok(px('.notice button', 'min-height') >= 44)
+  }
+})
+test('竖屏两条提示都在：都在视角按钮之下、地名热区之上', () => {
+  for (const [w, h] of [[320, 568], [360, 568], [360, 640], [375, 667]]) {
+    const px = broken(w, h)
+    const at = `${w}×${h} `
+    assert.equal(px.get(twice + ' .mine', 'display'), 'none', at)
+    // 只剩一排视角按钮，高 37，热区再往下 4。
+    assert.ok(px.notice('top') >= px('.lens', 'top') + 41, at + '实景提示碰到视角按钮')
+    // 实景提示一行字和按钮共 62，地形提示 50。
+    assert.ok(px.status('top') >= px.notice('top') + 62, at + '两条提示相碰')
+    // 地名和起终点各折两行时，文字共高 233，地名按钮的热区再高出 3。
+    const words = h - px(':root', '--bottom') - 236
+    assert.ok(px.status('top') + 50 <= words, `${at}地形提示到 ${px.status('top') + 50}，地名热区从 ${words}`)
+  }
+})
+test('矮横屏两条提示都在：地形提示让开地名、标题、来源和所有按钮', () => {
+  for (const [w, h] of [[533, 320], [568, 320], [667, 375], [740, 360], [800, 360], [844, 390], [932, 430]]) {
+    const px = broken(w, h)
+    const at = `${w}×${h} `
+    const tall = 44 + 2 * parseFloat(px.get(apart + ' #status', 'padding'))
+    const top = px.status('top')
+    assert.ok(top + tall <= px.notice('top'), `${at}地形提示到 ${top + tall}，实景提示从 ${px.notice('top')}`)
+    assert.equal(px.get(apart + ' #status', 'left'), 'auto', at + '左侧是地名和标题')
+    const right = px.status('right')
+    if (w <= 760) {
+      // 顶栏中部：左边是 157 以内的站名，右边是四个 44 的按钮和 8 的间隔。
+      assert.ok(top >= 0 && top + tall <= px('header', 'height'), at + '伸出顶栏')
+      assert.ok(right >= px(':root', '--gutter') + 184, at + '碰到顶栏按钮')
+      assert.ok(w - right - px.status('width') >= 157, at + '碰到站名')
+      // 一行七个字，加上按钮和左右留白。
+      assert.ok(px.status('width') >= 7 * px.status('font-size') + 51 + 14, at + '文字超过两行')
+    } else {
+      assert.ok(top >= px('header', 'height'), at + '碰到顶栏')
+      assert.ok(right >= px('#controls', 'right') + 46, at + '碰到地图按钮')
+      assert.equal(px.get(twice + ' .mine', 'display'), 'none', at)
+      // 三个视角按钮到 330 为止，提示宽 242。
+      assert.ok(w - right - 242 >= 330, at + '碰到视角按钮')
+    }
+  }
+})
 test('写成峰顶或山脚的终点，与剖面的高低相符', () => {
   for (const t of trails) {
     const { from, to } = walkOf(t.id)

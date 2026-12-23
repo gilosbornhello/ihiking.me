@@ -431,7 +431,7 @@ async function offline() {
   }, phone(360, 640))
 
   // 地形也读不到：两条提示同时在，都看得见，不联网也能关闭。
-  await share(sizes, async (page, [w, h]) => {
+  await share([...sizes, [740, 360]], async (page, [w, h]) => {
     await page.setViewportSize({ width: w, height: h })
     const check = job(rows, `${w}×${h} 地形也断网`)
     return guard(check, async () => {
@@ -445,6 +445,27 @@ async function offline() {
       await settle(page)
       const hit = await clashes(page, ['.notice', '#status', '.switch', '.lens button', '#controls'])
       check('两条提示和入口不重叠', !hit.length, hit.join('、'))
+      const over = await page.evaluate(() => {
+        // 文字按实际笔画所在的范围量，不算右边的空白。
+        const box = (e) => {
+          if (e.matches('button,#controls,#profile,#status,.notice')) return e.getBoundingClientRect()
+          const range = document.createRange()
+          range.selectNodeContents(e)
+          return range.getBoundingClientRect()
+        }
+        const others = ['.brand', 'nav button', '.right button', '.place', '.place button', '#route h1', '.range', '.gap', '.stats', '.actions button', '#controls', '#profile']
+        return ['.notice', '#status'].flatMap((s) => {
+          const a = box(document.querySelector(s))
+          return others.filter((o) => [...document.querySelectorAll(o)].map(box).some((b) => b.width && b.height && a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 1 && a.bottom - 1 > b.top)).map((o) => s + '×' + o)
+        })
+      })
+      check('两条提示不挡顶栏、地名、标题和说明', !over.length, over.join('、'))
+      const hidden = await covered(page)
+      check('没有按钮被挡住', !hidden.length, hidden.join('、'))
+      const bad = w >= 360 ? await reach(page) : []
+      check('按钮够大', !bad.length, bad.join('、'))
+      const words = await page.locator('.notice').innerText()
+      check('不说地图完整', words.includes('实景读取失败') && !words.includes('仍完整'), words)
       await page.screenshot({ path: join(out, `地形也断网-${w}×${h}.jpg`), type: 'jpeg', quality: 80 })
       await press(page, quit(page))
       await page.locator('.notice').waitFor({ state: 'hidden' })
@@ -940,10 +961,27 @@ async function tight() {
       await reading(page, check)
     })
   }, phone(360, 640))
+  // 中等高度的宽屏默认展开剖面：有双轨的、按钮最多的和没有实景的各一条。只量剖面与别处。
+  await share([[761, 590], [1000, 531], [1000, 650], [1024, 768], [1280, 800], [1366, 768]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const id of ['fuji', 'jiuxi', 'yubeng']) {
+      const check = job(rows, `${w}×${h} 剖面 ${id}`)
+      await guard(check, async () => {
+        await visit(page, `r/${id}/?at=0.25`)
+        check('默认展开', !(await page.locator('#profile.fold').count()))
+        const hit = (await clashes(page, [...routeParts, '.no-views'])).filter((s) => s.includes('#profile'))
+        check('剖面不碰按钮和文字', !hit.length, hit.join('、'))
+        const bad = (await reach(page)).filter((s) => /海拔剖面|朝向|放大|缩小|切换至|等高线|恢复全景|全屏/.test(s))
+        check('剖面和地图按钮够大', !bad.length, bad.join('、'))
+        await reading(page, check)
+        await page.screenshot({ path: join(out, `剖面-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 80 })
+      })
+    }
+  })
   report('边界', rows)
 }
 async function reading(page, check) {
-  await page.click('[data-act=fold]')
+  if (await page.locator('#profile.fold').count()) await page.click('[data-act=fold]')
   await settle(page)
   const seen = await page.evaluate(() => {
     const e = document.querySelector('#sample'), title = document.querySelector('.profile-title')
