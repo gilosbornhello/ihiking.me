@@ -6,6 +6,8 @@ import { framing } from './framing'
 import { drawCompanion, drawPath, type Pixel } from './trace'
 import { companionOf } from './directory'
 import { light, unpack, type Detail } from './routes'
+import { Finish } from './finish'
+import type { Look, Portrait } from './look'
 
 async function get(url: string, signal?: AbortSignal) {
   const r = await fetch(url, { signal })
@@ -128,6 +130,10 @@ export class Stage {
     return this.eye
   }
   private hidden = false
+  private finish = new Finish()
+  private style?: { look: Look; portrait?: Portrait }
+  // A 3D route was played from its start to its end.
+  onFinish = () => {}
   private contours = false
   onTime = (progress: number, playing: boolean) => {
     void progress
@@ -193,6 +199,7 @@ export class Stage {
       if (!context) return false
       this.renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: false })
       this.scene = new Landscape(this.renderer)
+      if (this.style) this.scene.dress(this.style.look, this.style.portrait)
     } catch {
       this.renderer = this.scene = undefined
       return false
@@ -240,6 +247,20 @@ export class Stage {
     this.onMode()
     this.onLost()
     return false
+  }
+  dress(look?: Look, portrait?: Portrait) {
+    this.style = look && { look, portrait }
+    this.scene?.dress(look, portrait)
+    this.invalidate()
+  }
+  // Detailed terrain, picture and track of the route on screen, for the film.
+  async scenery() {
+    const { route } = this
+    if (this.coarse && !this.refining) await this.refine()
+    for (let i = 0; this.refining && i < 150; i++) await wait(200)
+    const { ground, path } = this
+    if (!ground || this.coarse || !route || route !== this.route) return
+    return { ...ground, path }
   }
   private install() {
     const g = this.ground
@@ -404,6 +425,7 @@ export class Stage {
     this.fit = undefined
     this.eye = this.following = this.animating = false
     this.mark = undefined
+    this.finish.jump()
     this.progress = 0
     this.offset.set(0, 0, 0)
     this.zoom = 1
@@ -542,6 +564,7 @@ export class Stage {
       this.progress = 0
       this.heading = undefined
     }
+    if (active) this.finish.play(this.progress)
     this.animating = active
     this.previous = performance.now()
     this.mark = undefined
@@ -570,6 +593,7 @@ export class Stage {
   }
   seek(f: number) {
     this.animating = false
+    this.finish.jump()
     this.heading = undefined
     this.progress = clamp(f)
     this.mark = undefined
@@ -605,6 +629,7 @@ export class Stage {
     }
     this.render()
     if (this.animating || this.tween < 1) this.invalidate()
+    else if (this.finish.reached(this.progress) && !this.isFlat) this.onFinish()
   }
 
   // Under 25 frames a second on average over 30 frames: draw the relief more simply.
@@ -699,7 +724,9 @@ export class Stage {
       this.scene!.draw(w, h, this.pose, this.contours)
       return
     }
-    const height = (0.021 * this.tween) / Math.max(1, this.zoom)
+    // With a picture the figure is a little larger, so that it can be recognised.
+    const portrait = this.style?.portrait
+    const height = ((portrait ? 0.029 : 0.021) * this.tween) / Math.max(1, this.zoom)
     if (this.isFlat) {
       const size = w / width
       ctx.fillStyle = '#172628'
@@ -752,11 +779,14 @@ export class Stage {
       if (bar.textContent !== text) bar.textContent = text
       bar.style.width = Math.round(metres / mpp) + 'px'
     }
-    // On a phone the buttons and text above and below the map leave little room.
+    // On phones and tablets the buttons and text around the map leave little room.
     const avoid =
-      w <= 760 && !this.following
+      w <= 1050 && !this.following
         ? [...document.querySelectorAll('.lens button, article, #controls, .switch, header')].map((e) => e.getBoundingClientRect())
         : []
+    // The words of the scale stand above its bar and may be wider than it.
+    const rule = avoid.length ? bar?.getBoundingClientRect() : undefined
+    if (rule?.width) avoid.push(new DOMRect(rule.x - 6, rule.y - 10, rule.width + 12, rule.height + 14))
     if (this.other) drawCompanion(ctx, w, h, this.other, this.path, project, this.following, avoid)
     drawPath(
       ctx,
@@ -770,5 +800,19 @@ export class Stage {
       this.isFlat ? 0 : ((height * w) / width) * Math.cos(this.pose.pitch),
       avoid,
     )
+    // From above the hat hides the face, so the same picture also stands over the head.
+    if (portrait && this.following && this.tween >= 1) {
+      const p = project(at(this.path, this.mark ?? this.progress))
+      const y = p.y - (this.isFlat ? 38 : ((height * w) / width) * Math.cos(this.pose.pitch) * 1.15 + 22)
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(p.x, y, 17, 0, Math.PI * 2)
+      ctx.lineWidth = 5
+      ctx.strokeStyle = '#fff'
+      ctx.stroke()
+      ctx.clip()
+      ctx.drawImage(portrait, p.x - 17, y - 17, 34, 34)
+      ctx.restore()
+    }
   }
 }

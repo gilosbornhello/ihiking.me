@@ -396,10 +396,15 @@ h2 {font-size:21px}
 }
 
 .lens.has-photos {gap:10px}
+/* The own figure and the film stand together. They take a second line where the first is full. */
+.mine {display:flex;gap:6px}
+.lens {flex-wrap:wrap;row-gap:10px;max-width:calc(100vw - var(--margin) - var(--gutter) - 66px)}
+@media(max-width:760px) {.lens {max-width:calc(100vw - var(--gutter)*2 - 50px)}}
 @media (max-width:760px) {
   .has-photos #mapScale {position:absolute;left:0;top:calc(100% + 7px)}
   .has-photos .simulation {position:absolute;left:4px;top:calc(100% + 5px)}
-  .lens.has-photos {gap:6px}
+  .lens.has-photos {gap:10px 6px}
+  .lens .mine button {gap:5px;padding-inline:10px}
   .lens.has-photos button {gap:5px;padding-inline:10px}
 }
 .lens.has-tours [data-act=panoramas] {border-color:#d0fb6270}
@@ -642,6 +647,14 @@ button.gap::after,.pair button::after,.place button::after {
 #status button {min-width:44px;min-height:44px;font-weight:650}
 #status {max-width:calc(100vw - 24px)}
 .lens button {white-space:nowrap}
+@media(max-width:760px) and (orientation:portrait) {
+  .has-photos #mapScale {position:relative;left:auto;top:auto;margin-left:4px}
+}
+@media(max-width:400px) and (orientation:portrait) {.lens .mine button {padding-inline:9px}.lens .mine svg {display:none}}
+@media(max-height:530px) and (orientation:landscape) {
+  .lens {flex-wrap:nowrap;max-width:none}
+  .lens .mine svg {display:none}
+}
 /* 568 by 320: the figures share one line, and the tools use every pixel. */
 @media(max-height:345px) and (orientation:landscape) {
   #controls {top:49px;gap:0}
@@ -656,4 +669,6 @@ button.gap::after,.pair button::after,.place button::after {
   h1,h1.long,article:has(.gap) h1,article:has(.range) h1 {font-size:21px;margin:0}
   .range,.gap,.pair {margin-bottom:1px}
   .pair {gap:0 8px;font-size:10px;margin-bottom:4px}
+  /* The words about the ground stand above the button of the folded profile. */
+  #atlas:has(#profile.fold) .ground {bottom:52px}
 }

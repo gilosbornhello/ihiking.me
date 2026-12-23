@@ -20,6 +20,7 @@ import { copyText, reportText, systemShare } from './report'
 import { coverage, facts, figures, headline, shareText } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
 import type { Trail } from './model'
+import type { Look, Portrait } from './look'
 import type { Detail } from './routes'
 
 const header = el('header'),
@@ -179,6 +180,7 @@ function paint(t: Trail) {
       ${t.photoCount ? `<button data-act="real" title="查看沿途实景">${icon('Camera', 17)}${t.panorama ? '360° 实景' : '实景 ' + t.photoCount}</button>` : ''}
       ${stopsFor(t.id) ? `<button data-act="panoramas" title="查看 360° 实拍全景">${icon('Globe2', 17)}${stopLabel(t.id)}</button>` : ''}
       ${!hasMedia(t) && works.length ? `<button data-act="outside" title="查看原网站上的周边画面">没有站内实景 · 外链 ${works.length}</button>` : ''}
+      <span class="mine"><button data-act="me" title="换上自己的头像和装备">${icon('UserRound', 17)}我的形象</button><button data-act="movie" title="用我的形象生成竖屏短片">${icon('Clapperboard', 17)}智能成片</button></span>
       <span id="mapScale" title="画面中心附近的水平距离估算"></span>
       <span class="simulation">模拟步行 · 近景为示意</span>
       ${tool('share-eye', '分享当前视角', 'Share2', 'share-eye', 16)}
@@ -521,7 +523,7 @@ async function navigate(
   if (placing && !back) place()
   closeReal?.()
   warn([])
-  for (const box of document.querySelectorAll<HTMLDialogElement>('.report-copy,.share-panel'))
+  for (const box of document.querySelectorAll<HTMLDialogElement>('.report-copy,.share-panel,.studio,.film'))
     box.close()
   dialog.close()
   if (globe && !earth) await view(false)
@@ -538,14 +540,15 @@ async function navigate(
   if (!back && location.href !== urlFor(t, earth)) {
     // Going back from the picked route reopens the list on the page it covered.
     if (from) history.replaceState({ ...history.state, list: from }, '')
-    history.pushState(null, '', urlFor(t, earth))
+    history.pushState(from ? { listed: true } : null, '', urlFor(t, earth))
     twin = undefined
   }
   if (earth) await view(true)
 }
 // Closing a viewer by hand leaves its entry on top of the route it was opened from:
 // two entries for one page. The upper one is the twin, and going back from it also
-// passes the lower one, so that a single step returns to what came before.
+// passes the lower one, so that a single step returns to the list. Only a route picked
+// from a list (its entry says so) gets a twin: elsewhere a second step could leave the site.
 let twin: string | undefined = history.state?.twin
 window.addEventListener('popstate', async () => {
   const left = twin
@@ -638,7 +641,7 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
     // A twin is reused, or each visit to a viewer would add one more step back.
     let above: string | undefined = history.state?.above ?? history.state?.twin
     const push = entering && !above
-    if (push) {
+    if (push && history.state?.listed) {
       above = crypto.getRandomValues(new Uint32Array(2)).join('-')
       history.replaceState({ ...history.state, under: above }, '')
     }
@@ -792,7 +795,7 @@ function action(name: string) {
   if (!current) return
   if (!whole && listing.includes(name)) return withList(() => action(name))
   if (name !== 'close') returning = false
-  const covers = ['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved', 'reply', 'earth']
+  const covers = ['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved', 'reply', 'earth', 'me', 'movie']
   if (covers.includes(name) && stage.playing) {
     stage.play(false)
     place()
@@ -855,6 +858,10 @@ function run(name: string) {
     case 'share-eye':
     case 'share':
       return void share()
+    case 'me':
+      return void openStudio()
+    case 'movie':
+      return void openFilm()
     case 'reply':
       return sharePanel(current, shareLink(), system())
     case 'home':
@@ -996,6 +1003,70 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '+' || e.key === '=') action('in')
   if (e.key === '-') action('out')
 })
+// The figure and the film are loaded once they are used, or once a figure was saved.
+const browserStore = () => localStorage
+let style: { look: Look; portrait?: Portrait } | undefined
+function dress(look?: Look, portrait?: Portrait) {
+  style = look && { look, portrait }
+  stage.dress(look, portrait)
+}
+async function wardrobe() {
+  try {
+    if (!localStorage.getItem('ihiking:avatar:1')) return
+  } catch {
+    return
+  }
+  const { load, decode } = await import('./avatar')
+  const kept = load(browserStore)
+  if (kept && !style) dress(kept.look, kept.picture ? await decode(kept.picture) : undefined)
+}
+const dressed = wardrobe().catch(() => {})
+async function openStudio() {
+  try {
+    const { studio } = await import('./studio')
+    await dressed
+    studio(style, dress)
+  } catch {
+    toast('「我的形象」没有载入，请检查网络后重试')
+  }
+}
+const autoKey = 'ihiking:auto-film:1'
+let auto = false
+try {
+  auto = localStorage.getItem(autoKey) === '1'
+} catch {
+  /* 只在本次访问中有效。 */
+}
+function setAuto(on: boolean) {
+  auto = on
+  try {
+    if (on) localStorage.setItem(autoKey, '1')
+    else localStorage.removeItem(autoKey)
+  } catch {
+    return false
+  }
+  return true
+}
+let filming = false
+async function openFilm(start = false) {
+  if (filming) return
+  filming = true
+  const trail = current
+  try {
+    const { film } = await import('./film')
+    await dressed
+    if (trail !== current || pending) return
+    film({ trail, stage, style: () => style, start, auto, setAuto, dress: openStudio })
+  } catch {
+    toast('「智能成片」没有载入，请检查网络后重试')
+  } finally {
+    filming = false
+  }
+}
+stage.onFinish = () => {
+  if (!auto || document.hidden || globe || closeReal || pending || document.querySelector('dialog[open]')) return
+  void openFilm(true)
+}
 // The stage hears this first and has already reset itself.
 el('#track').addEventListener('dblclick', place)
 void start()

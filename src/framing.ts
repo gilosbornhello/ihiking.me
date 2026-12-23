@@ -48,7 +48,7 @@ export function framing(
   }
   const x1 = landscape ? 0.44 : phone ? 0.12 : w < 1150 ? 0.425 : 0.365
   const x2 = phone ? 1 - 84 / w : Math.min(0.865, 1 - 119 / w)
-  const y1 = landscape ? 0.27 : phone ? Math.max(0.211, 167 / h) : Math.max(0.22, 137 / h)
+  const y1 = landscape ? 0.27 : phone ? Math.max(0.211, 200 / h) : Math.max(0.22, 137 / h)
   const y2 = landscape
     ? 0.75
     : phone

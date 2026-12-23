@@ -11,12 +11,14 @@ import {
   PerspectiveCamera,
   Vector3,
   WebGLRenderer,
+  type Object3D,
   type Texture,
 } from 'three'
 import { clamp, surface, type Point, type Trail } from './model'
 
 import { Footpath } from './footpath'
 import { createHiker } from './hiker'
+import type { Look, Portrait } from './look'
 
 const vertexShader = `
 varying vec3 world, normalWS;
@@ -33,7 +35,7 @@ const fragmentShader = `
 varying vec3 world, normalWS;
 varying float range;
 uniform sampler2D photo, localMap;
-uniform float walking, metres;
+uniform float walking, metres, closeup;
 uniform vec3 patchCenter;
 uniform float nearFog, farFog, datum, scale, imagery, lines;
 float random(vec2 xy) {
@@ -112,6 +114,7 @@ void main(){
     }
     c=mix(c,vec3(.68,.82,.86),.35*smoothstep(24.,760.,d));
   }
+  if(closeup>0.5) c*=1.+(noise(p*3800.)*.42+noise(p*9100.)*.3-.36)*(1.-smoothstep(.03,.22,range));
   c+=.018*(random(gl_FragCoord.xy)-.5);
   gl_FragColor=vec4(c,1.);
 }`
@@ -198,6 +201,7 @@ export class Landscape {
         localMap: { value: null },
         patchCenter: { value: new Vector3() },
         walking: { value: 0 },
+        closeup: { value: 0 },
         metres: { value: trail.size },
         imagery: { value: 0 },
         scale: { value: this.scale },
@@ -233,14 +237,28 @@ export class Landscape {
     this.hiker.dispose()
     this.renderer.dispose()
   }
-  walk(phase: number, position?: Vector3, angle = 0, height = 0) {
+  // The same figure everywhere, dressed as the user chose.
+  dress(look?: Look, portrait?: Portrait) {
+    const { visible } = this.hiker.root
+    this.hiker.dispose()
+    this.hiker = createHiker(look, portrait)
+    this.hiker.root.visible = visible
+    this.scene.add(this.hiker.root)
+  }
+  walk(
+    phase: number,
+    position?: Vector3,
+    angle = 0,
+    height = 0,
+    ground?: (x: number, z: number) => number,
+  ) {
     const { root, walk } = this.hiker
     root.visible = !!position
     if (!position) return
     root.position.copy(position)
     root.rotation.y = angle
     root.scale.setScalar(height)
-    walk(phase)
+    walk(phase, ground)
   }
   prepareWalk(trail: Trail, data: Int16Array, path: Point[], photo?: HTMLImageElement) {
     this.path ??= new Footpath(this.scene, trail, data, path, photo)
@@ -272,6 +290,28 @@ export class Landscape {
     uniforms.nearFog.value = eye ? 0.018 : dist - Math.min(0.28, width * 0.43)
     uniforms.farFog.value = eye ? 0.83 : dist + 0.51
     uniforms.lines.value = contours && !eye ? 1 : 0
+    this.renderer.render(this.scene, cam)
+  }
+  add(...parts: Object3D[]) {
+    this.scene.add(...parts)
+  }
+  // A free camera for the film. Mist starts beyond the subject.
+  shoot(w: number, h: number, eye: Vector3, target: Vector3, fov: number, sky: Texture) {
+    if (!this.mesh) return
+    const cam = this.camera
+    const { uniforms } = this.mesh.material
+    const far = eye.distanceTo(target)
+    cam.fov = fov
+    cam.aspect = w / h
+    cam.near = 0.0006
+    cam.far = 10
+    cam.position.copy(eye)
+    cam.lookAt(target)
+    cam.updateProjectionMatrix()
+    this.scene.background = sky
+    uniforms.closeup.value = 1
+    uniforms.nearFog.value = Math.max(0.2, far - 0.28)
+    uniforms.farFog.value = Math.max(1.5, far + 0.7)
     this.renderer.render(this.scene, cam)
   }
   project(p: Vector3, w: number, h: number) {

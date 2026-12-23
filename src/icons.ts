@@ -37,6 +37,8 @@ import {
   ChevronUp,
   CircleHelp,
   PanelRightOpen,
+  UserRound,
+  Clapperboard,
   type IconNode,
 } from 'lucide'
 const icons = {
@@ -77,6 +79,8 @@ const icons = {
   ChevronUp,
   CircleHelp,
   PanelRightOpen,
+  UserRound,
+  Clapperboard,
 } satisfies Record<string, IconNode>
 type Name = keyof typeof icons
 export const icon = (name: Name, size = 20, fill = false) =>

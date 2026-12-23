@@ -74,7 +74,13 @@ test('轻地形上里程与原来相同，沿线高程接近，体积小', () =>
 test('每张照片都有清楚的手机版，任何照片链接的下载量都在上限内', async () => {
   const size = (name) => gzipSync(String(files.get(name))).length
   // 入口页、全部脚本和样式、西文字体，一律按最坏情况算进来。
-  const code = [...files].filter(([name]) => /^assets\/(?!planet|hosted).*\.(js|css)$/.test(name)).reduce((n, [name]) => n + size(name), 0)
+  // 「我的形象」和「智能成片」点了才载入。先确认首页和照片窗口都没有直接引用它们。
+  const lazy = [...files.keys()].filter((name) => /^assets\/(film|studio)-/.test(name))
+  assert.ok(lazy.length >= 3)
+  for (const [name, text] of files)
+    if (/^(index\.html|r\/.+\.html|assets\/(index|real|hosted)-.+\.js)$/.test(name))
+      for (const file of lazy) assert.doesNotMatch(String(text), new RegExp(`(from|import)\\s*["']\\./${file.slice(7)}|(src|href)="/${file}`), name)
+  const code = [...files].filter(([name]) => /^assets\/(?!planet|hosted|film|studio).*\.(js|css)$/.test(name)).reduce((n, [name]) => n + size(name), 0)
   const font = [...files].find(([name]) => /manrope-latin-wght.*woff2$/.test(name))[1].length
   const seen = new Set()
   for (const t of catalog.filter((t) => t.photoCount)) {

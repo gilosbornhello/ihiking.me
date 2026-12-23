@@ -1,37 +1,94 @@
 import {
   Bone,
+  CanvasTexture,
+  CircleGeometry,
   BufferGeometry,
   Color,
   CylinderGeometry,
   Float32BufferAttribute,
   Group,
+  Mesh,
   MeshStandardMaterial,
   Skeleton,
   SkinnedMesh,
   SphereGeometry,
+  SRGBColorSpace,
   Uint16BufferAttribute,
   Vector3,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { plain, presets, type Look, type Portrait } from './look'
 
-const orange = 0xff5e14,
-  amber = 0xff9c25,
-  red = 0xbc380b,
-  ink = 0x152333,
-  slate = 0x304256
-const pack = 0x166463,
-  pocket = 0x20817a,
+const ink = 0x152333,
+  slate = 0x304256,
   webbing = 0x103239,
-  sand = 0xf7d592,
-  skin = 0xcd8351
+  hair = 0x3e3028,
+  cream = 0xf7d592
 const leg = 0.225,
   upper = 0.163,
   fore = 0.166,
   pole = 0.59
 
+// The front of the head, a little larger than the skin below it.
+const face = { x: 0.0645, y: 0.073, z: 0.072, up: 0.066, back: -0.009, grow: 1.025, reach: 0.93 }
+/** A picture bent around the head. Seen from the front it keeps its proportions. */
+export function faceGeometry() {
+  const rings = 14,
+    turns = 40
+  const position: number[] = [],
+    uv: number[] = [],
+    index: number[] = []
+  for (let i = 0; i <= rings; i++)
+    for (let j = 0; j <= turns; j++) {
+      const r = (face.reach * i) / rings,
+        a = (j / turns) * Math.PI * 2
+      const x = r * Math.cos(a),
+        y = r * Math.sin(a)
+      position.push(
+        x * face.x * face.grow,
+        face.up + y * face.y * face.grow,
+        face.back - Math.sqrt(1 - r * r) * face.z * face.grow,
+      )
+      // Forward is -Z, so +X is on the left of whoever looks at the face.
+      uv.push(0.5 - x / face.reach / 2, 0.5 + y / face.reach / 2)
+      if (i && j) {
+        const k = i * (turns + 1) + j
+        index.push(k, k - 1, k - turns - 2, k, k - turns - 2, k - turns - 1)
+      }
+    }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(position, 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return geometry
+}
+// Round, with a soft edge that runs into the skin.
+function round(portrait: Portrait, soft: number) {
+  const canvas = document.createElement('canvas')
+  const n = (canvas.width = canvas.height = portrait.width)
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(portrait, 0, 0)
+  ctx.globalCompositeOperation = 'destination-in'
+  const edge = ctx.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2)
+  edge.addColorStop(1 - soft, 'black')
+  edge.addColorStop(1, 'transparent')
+  ctx.fillStyle = edge
+  ctx.fillRect(0, 0, n, n)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 4
+  return texture
+}
+
 /** Rigid pieces share one indexed, vertex-coloured skin, including both poles.
  * Rest pose units are fractions of standing height. +Y up, -Z forward. */
-export function createHiker() {
+export function createHiker(look: Look = plain, portrait?: Portrait) {
+  const [skin] = presets.skin[look.skin].tones
+  const [orange, amber, red] = presets.coat[look.coat].tones
+  const [pack, pocket] = presets.pack[look.pack].tones
+  const [sand, under] = presets.hat[look.hat].tones
+  const full = look.packStyle === 0
   const root = new Group()
   const bones: Bone[] = []
   const positions: number[] = [],
@@ -138,16 +195,21 @@ export function createHiker() {
   box(torso, pack, 0, 0.196, 0.16, 0.204, 0.27, 0.127, 0.042)
   box(torso, pocket, 0, 0.162, 0.214, 0.156, 0.152, 0.06, 0.025)
   box(torso, webbing, 0, 0.209, 0.245, 0.125, 0.01, 0.006)
-  box(torso, sand, 0, 0.16, 0.244, 0.032, 0.032, 0.005, 0.003, 0, Math.PI / 4)
-  box(torso, pack, 0, 0.158, 0.248, 0.012, 0.017, 0.004)
+  if (!portrait) {
+    box(torso, cream, 0, 0.16, 0.244, 0.032, 0.032, 0.005, 0.003, 0, Math.PI / 4)
+    box(torso, pack, 0, 0.158, 0.248, 0.012, 0.017, 0.004)
+  }
   box(torso, pocket, 0, 0.29, 0.171, 0.224, 0.082, 0.143, 0.032)
-  tube(torso, amber, 0, 0.295, 0.224, 0.033, 0.033, 0.286, Math.PI / 2)
+  if (full) tube(torso, amber, 0, 0.295, 0.224, 0.033, 0.033, 0.286, Math.PI / 2)
   for (const s of [-1, 1]) {
-    tube(torso, ink, s * 0.076, 0.295, 0.224, 0.035, 0.035, 0.019, Math.PI / 2)
-    tube(torso, red, s * 0.144, 0.295, 0.224, 0.024, 0.024, 0.004, Math.PI / 2)
+    if (full) {
+      tube(torso, ink, s * 0.076, 0.295, 0.224, 0.035, 0.035, 0.019, Math.PI / 2)
+      tube(torso, red, s * 0.144, 0.295, 0.224, 0.024, 0.024, 0.004, Math.PI / 2)
+    }
     box(torso, webbing, s * 0.077, 0.213, -0.077, 0.034, 0.218, 0.037, 0.013, 0, -s * 0.09)
     box(torso, webbing, s * 0.075, 0.297, -0.007, 0.035, 0.038, 0.17, 0.015)
     box(torso, webbing, s * 0.081, 0.128, 0.221, 0.016, 0.139, 0.022)
+    if (!full) continue
     box(torso, ink, s * 0.109, 0.116, 0.153, 0.054, 0.109, 0.085, 0.019)
     tube(torso, 0x9ad9d3, s * 0.111, 0.193, 0.153, 0.021, 0.024, 0.078)
     tube(torso, webbing, s * 0.111, 0.236, 0.153, 0.015, 0.015, 0.014)
@@ -158,19 +220,32 @@ export function createHiker() {
   // The shaded underside and dark band keep the brim legible from above.
   tube(head, skin, 0, 0.003, 0, 0.038, 0.041, 0.074)
   oval(head, skin, 0, 0.066, -0.009, 0.129, 0.146, 0.144)
-  oval(head, 0x3e3028, 0, 0.074, 0.021, 0.147, 0.154, 0.126)
-  oval(head, skin, 0, 0.053, -0.078, 0.026, 0.031, 0.024)
+  oval(head, hair, 0, 0.074, 0.021, 0.147, 0.154, 0.126)
+  if (!portrait) oval(head, skin, 0, 0.053, -0.078, 0.026, 0.031, 0.024)
   for (const s of [-1, 1]) {
     oval(head, skin, s * 0.065, 0.055, -0.004, 0.024, 0.037, 0.022)
+    // Nothing may cover the picture.
+    if (portrait) continue
     box(head, ink, s * 0.032, 0.073, -0.071, 0.057, 0.033, 0.016, 0.01)
     box(head, ink, s * 0.06, 0.075, -0.036, 0.012, 0.012, 0.068)
   }
-  box(head, ink, 0, 0.076, -0.078, 0.023, 0.009, 0.01)
-  oval(head, 0x97622f, 0, 0.102, 0, 0.284, 0.024, 0.292)
-  oval(head, sand, 0, 0.111, 0, 0.287, 0.024, 0.295)
-  tube(head, sand, 0, 0.138, 0, 0.071, 0.089, 0.055)
-  tube(head, webbing, 0, 0.128, 0, 0.086, 0.09, 0.017)
-  oval(head, sand, 0, 0.163, 0, 0.146, 0.027, 0.146)
+  if (!portrait) box(head, ink, 0, 0.076, -0.078, 0.023, 0.009, 0.01)
+  // Above a picture the hat sits higher, so that the forehead stays visible.
+  const lift = portrait ? 0.028 : 0
+  if (look.hatStyle === 0) {
+    oval(head, under, 0, 0.102 + lift, 0, 0.284, 0.024, 0.292)
+    oval(head, sand, 0, 0.111 + lift, 0, 0.287, 0.024, 0.295)
+    tube(head, sand, 0, 0.138 + lift, 0, 0.071, 0.089, 0.055)
+    tube(head, webbing, 0, 0.128 + lift, 0, 0.086, 0.09, 0.017)
+    oval(head, sand, 0, 0.163 + lift, 0, 0.146, 0.027, 0.146)
+  } else if (look.hatStyle === 1) {
+    oval(head, sand, 0, 0.108 + lift, 0.012, 0.16, 0.112, 0.156)
+    oval(head, under, 0, 0.108 + lift, -0.082, 0.126, 0.013, 0.12)
+    oval(head, sand, 0, 0.113 + lift, -0.08, 0.128, 0.014, 0.12)
+    oval(head, under, 0, 0.165 + lift, 0.012, 0.02, 0.01, 0.02)
+  } else {
+    oval(head, hair, 0, 0.112 + lift * 0.6, 0.012, 0.15, 0.086, 0.146)
+  }
 
   const sides = [-1, 1].map((s) => {
     const thigh = joint(hips, s * 0.054)
@@ -221,9 +296,33 @@ export function createHiker() {
   mesh.bind(skeleton)
   mesh.frustumCulled = false
   root.add(mesh)
+  const extras: { dispose(): void }[] = []
+  if (portrait) {
+    // A larger head, or nobody could tell who is walking there.
+    head.scale.setScalar(1.24)
+    const glow = { roughness: 0.9, emissive: 0xffffff, emissiveIntensity: 0.3, transparent: true, depthWrite: false }
+    const front = round(portrait, 0.1),
+      back = round(portrait, 0.03)
+    const cover = new Mesh(faceGeometry(), new MeshStandardMaterial({ ...glow, map: front, emissiveMap: front }))
+    const rim = new Mesh(new CircleGeometry(0.056, 36), new MeshStandardMaterial({ color: cream, roughness: 0.8 }))
+    const badge = new Mesh(new CircleGeometry(0.05, 36), new MeshStandardMaterial({ ...glow, map: back, emissiveMap: back }))
+    cover.name = 'face'
+    badge.name = 'badge'
+    rim.position.set(0, 0.148, 0.2495)
+    badge.position.set(0, 0.148, 0.2515)
+    head.add(cover)
+    torso.add(rim, badge)
+    for (const m of [cover, rim, badge]) {
+      m.frustumCulled = false
+      extras.push(m.geometry, m.material)
+    }
+    extras.push(front, back)
+  }
 
   const hand = new Vector3()
-  function walk(phase: number) {
+  // On real terrain each foot, boot and stick finds its own height. ground() takes a
+  // place beside the figure and returns the height there, all in standing heights.
+  function walk(phase: number, ground?: (x: number, z: number) => number) {
     const cycle = phase * Math.PI * 2,
       swing = Math.sin(cycle),
       reach = Math.cos(cycle)
@@ -234,10 +333,16 @@ export function createHiker() {
       const stride = reach * s,
         flying = Math.max(0, -s * swing)
       // Solve both leg links from the ankle. Roll onto the toe before lifting.
-      const tilt = 0.095 * Math.max(0, stride) ** 6 - 0.31 * Math.max(0, -stride) ** 4
+      let tilt = 0.095 * Math.max(0, stride) ** 6 - 0.31 * Math.max(0, -stride) ** 4
       const lift = Math.sin(Math.abs(tilt)) * (tilt > 0 ? 0.045 : 0.106)
-      const drop = hips.position.y - (0.047 + lift + 0.071 * flying * flying)
       const forward = 0.13 * stride
+      let rise = 0
+      if (ground) {
+        const x = hips.position.x + s * 0.054
+        rise = ground(x, -forward)
+        tilt += Math.atan((ground(x, -forward - 0.06) - ground(x, -forward + 0.06)) / 0.12)
+      }
+      const drop = Math.max(0.1, hips.position.y - (0.047 + lift + 0.071 * flying * flying + rise))
       const bend = Math.acos(Math.min(1, Math.hypot(drop, forward) / (2 * leg)))
       thigh.rotation.x = Math.atan2(forward, drop) + bend
       shin.rotation.x = -2 * bend
@@ -255,20 +360,25 @@ export function createHiker() {
         .add(shoulder.position)
         .add(hips.position)
       handle.position.copy(hand)
-      const rise = 0.045 * Math.max(0, s * swing) ** 2
-      const y = Math.min(pole - 0.002, hand.y - rise)
+      let y = Math.min(pole - 0.002, hand.y - 0.045 * Math.max(0, s * swing) ** 2)
+      if (ground) {
+        const tip = hand.z + Math.sqrt(pole * pole - y * y)
+        y = Math.min(pole - 0.002, Math.max(0.2, y - ground(hand.x, tip)))
+      }
       handle.rotation.set(-Math.acos(y / (pole * Math.cos(0.074))), 0, s * 0.074, 'ZXY')
     }
   }
   walk(0)
   return {
     root,
+    boots: sides.map((s) => s.boot),
     walk,
     dispose() {
       root.removeFromParent()
       skeleton.dispose()
       geometry.dispose()
       material.dispose()
+      for (const e of extras) e.dispose()
     },
   }
 }
