@@ -40,6 +40,16 @@ export type Note = {
   label: string
   link?: { href: string; label: string }
 }
+// The link passed the check below, but the list of pictures that was loaded does not
+// have its station. The two can differ for a while after a release.
+export function unavailable(trail: Trail, hosted: boolean, spot: string): Note {
+  // As below, only a plain number means something to the reader.
+  const what = spot === '360' ? '360° 全景' : /^\d{1,3}$/.test(spot) ? `第 ${spot} 站` : '这一站'
+  return {
+    text: `链接里的${what}现在不可用，没有替你换成别的站。下面是原路线。`,
+    ...(hosted ? { act: 'panoramas', label: '看本线 360°' } : pictures(trail)),
+  }
+}
 // Values that cannot both be honoured when a link repeats them.
 const repeatable = {
   at: '里程位置',

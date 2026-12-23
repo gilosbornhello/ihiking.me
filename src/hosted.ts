@@ -18,6 +18,11 @@ export function hostedViews(
   facts = '',
 ) {
   const stops = stopsFor(trail.id)!
+  // Here spot=360 never named a station. It has always meant the nearest panorama.
+  const wanted = start === '360' ? null : start
+  const named = indexOf(trail.id, '360', wanted, stops.map((s) => s.id))
+  // Not in the list: the caller says so, and no player is loaded.
+  if (wanted != null && named < 0) return false
   // One credit after each run of works by the same author.
   const outlinks = outlinksFor(trail.id)
   const works = outlinks.map((o, i) => {
@@ -197,9 +202,8 @@ export function hostedViews(
   )
   document.querySelector('#app')!.append(box)
   box.showModal()
-  const ids = stops.map((s) => s.id)
-  const wanted = indexOf(trail.id, '360', start, ids)
   const distance = (i: number) => Math.abs((stops[i].metres ?? Infinity) - position * trail.length)
   const nearest = stops.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0)
-  show(stops[wanted] ? wanted : nearest)
+  show(wanted == null ? nearest : named)
+  return true
 }

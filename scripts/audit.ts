@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { coverageOf } from '../src/directory.ts'
 import { stats, trace, type LonLat, type Trail } from '../src/model.ts'
-import { outlinksFor, stopsFor } from '../src/panoramas.ts'
+import { allStops, outlinksFor, stopsFor } from '../src/panoramas.ts'
+import { elevation, sourceKey, type Elevation } from '../src/sources.ts'
+import { published } from './published.ts'
 
 export const limits = {
   // Neighbouring points further apart than this are a break in the track.
@@ -35,7 +37,10 @@ export type Row = {
   // Works whose licence is unknown. Not shown here, only linked.
   links: { title: string; link: string; reason: string }[]
 }
-type Shot = Record<'src' | 'source' | 'title' | 'author' | 'year' | 'license' | 'licenseUrl', string> & {
+type Shot = Record<
+  'src' | 'source' | 'kind' | 'title' | 'author' | 'year' | 'license' | 'licenseUrl',
+  string
+> & {
   metres: number
   offset: number
   point: LonLat
@@ -84,16 +89,39 @@ const licensed = (s: Shot) =>
     const version = name.exec(s.license ?? '')?.[1]
     return version != null && url.exec(s.licenseUrl ?? '')?.[1] === version
   })
-const works = /^https:\/\/(commons\.wikimedia\.org\/\?curid=\d+|commons\.wikimedia\.org\/wiki\/File:.+|api\.panoramax\.xyz\/\?pic=[a-f0-9-]+)$/
+// A picture file is named after its work, so the only right source is that very work.
+const work = (s: Shot) => {
+  const id = /^\/views\/([a-f0-9-]+)\.webp$/.exec(s.src)?.[1] ?? ''
+  if (s.kind === 'photo' && /^\d+$/.test(id)) return 'https://commons.wikimedia.org/?curid=' + id
+  if (s.kind === 'sphere' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))
+    return 'https://api.panoramax.xyz/?pic=' + id
+}
 const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
 const whole = (n: number) => Math.round(n).toLocaleString('en-US')
 
-export function audit(read: Reader) {
+export function audit(read: Reader, known: Elevation = elevation) {
   const errors: string[] = []
-  const json = (path: string) => JSON.parse(new TextDecoder().decode(read(path)))
+  const words = (path: string) => new TextDecoder().decode(read(path))
+  const json = (path: string) => JSON.parse(words(path))
+  // Several licences only point to this file.
+  const terms = 'public/terrain/credits.txt'
+  try {
+    if (!words(terms).trim()) throw Error('内容空白')
+  } catch (e) {
+    errors.push(`全部路线 高程署名文件 ${terms} 读取失败 ${(e as Error).message}`)
+  }
   const trails: Trail[] = json('public/catalog.json')
-  const stations: Record<string, { real: [string, number][] }> = json('data/stations.json')
+  const stations: Record<string, { real: [string, number][]; '360': string[] } | undefined> =
+    json('data/stations.json')
   const taken = new Map<string, string>()
+  const short = (text: string) => sha256(text).slice(0, 16)
+  for (const [id, kind, count, numbers] of published) {
+    const listed = kind === 'real' ? stations[id]?.real?.map((s) => s[0]) : stations[id]?.['360']
+    if (short((listed ?? []).slice(0, count).join()) !== numbers)
+      errors.push(
+        `${id} 站点登记表里${kind === 'real' ? '照片' : ' 360° '}已发布的前 ${count} 个编号被改动、换序或删除，旧链接会打开别的站。只能在末尾追加`,
+      )
+  }
 
   const rows = trails.map((t): Row => {
     const checks: Row['checks'] = []
@@ -138,11 +166,52 @@ export function audit(read: Reader) {
       if (/待核|推定/.test(t.description)) doubts.push('路线名称或范围的对应关系待核，见路线说明。')
       return `${whole(points.length)} 个坐标点，算得本段 ${(length / 1000).toFixed(2)} km，与目录相符。相邻点最远 ${whole(widest)} m`
     })
+    // One grid: the file, what is recorded about it, and whom it must name.
+    function ground(name: string, folder: string, samples: number, size: number) {
+      let file = `public/${folder}/${t.id}.json`
+      const bad = (text: string) => fail(`${name}高程 ${file} ${text}`)
+      try {
+        const grid = json(file)
+        const sources: unknown[] = Array.isArray(grid.sources) ? grid.sources : []
+        if (!sources.length) bad('来源缺失')
+        const named = new Set<string>()
+        for (const source of sources) {
+          const key = sourceKey(String(source))
+          if (!Object.hasOwn(known, key)) bad(`有不认识的来源“${source}”`)
+          else if (!named.has(key)) {
+            const { title, author, year, license } = known[key]
+            if (![title, author, year, license].every((s) => s?.trim()))
+              bad(`的来源“${key}”缺署名或许可说明`)
+          }
+          named.add(key)
+        }
+        const placed = grid.lon === t.lon && grid.lat === t.lat && Math.abs(grid.size - size) < 0.01
+        if (!placed) bad('范围不符，不是这条路线的网格')
+        file = `public/${folder}/${t.id}.bin`
+        const bytes = read(file)
+        if (sha256(bytes) !== grid.sha256) bad('与登记的摘要不符')
+        if (grid.samples !== samples || bytes.length !== samples ** 2 * 2) bad('大小不符')
+        else {
+          const heights = new Int16Array(new Uint8Array(bytes).buffer)
+          // Forty million samples in all, so one plain loop.
+          let min = heights[0]
+          let max = min
+          for (let i = 1; i < heights.length; i++) {
+            const h = heights[i]
+            if (h < min) min = h
+            else if (h > max) max = h
+          }
+          if (min !== grid.min || max !== grid.max) bad('的最高或最低海拔与登记不符')
+        }
+        return bytes
+      } catch (e) {
+        bad('读取失败 ' + (e as Error).message)
+      }
+    }
     part('高程', () => {
-      const grid = json(`public/terrain/${t.id}.json`)
-      const bytes = read(`public/terrain/${t.id}.bin`)
-      if (sha256(bytes) !== grid.sha256) fail('高程文件与登记的摘要不符')
-      if (!grid.sources?.length) fail('高程来源缺失')
+      ground('远景', 'horizon', 256, t.size * 3)
+      const bytes = ground('近景', 'terrain', t.samples, t.size)
+      if (!bytes) return '读取失败'
       const found = stats(trace(points, t, new Int16Array(new Uint8Array(bytes).buffer)))
       for (const [key, name] of [
         ['ascent', '爬升'],
@@ -167,7 +236,7 @@ export function audit(read: Reader) {
       if (rate > limits.climbPerKm) doubts.push(`每公里估算爬升 ${whole(rate)} m，偏陡，待核。`)
       if (found.low < 0)
         doubts.push(`最低海拔估算为 ${found.low} m，水边高程误差较大，待核。`)
-      return `按高程重算，爬升、最高和最低海拔都与目录相符。最陡处估算坡度 ${Math.round(steepest * 100)}%`
+      return `按高程重算，爬升、最高和最低海拔都与目录相符。最陡处估算坡度 ${Math.round(steepest * 100)}%。近景和远景文件与登记相符，来源都有署名和许可说明`
     })
     part('影像', () => {
       const scene: { urls: string[]; coverage: number } = json(`public/sentinel/${t.id}.json`)
@@ -195,14 +264,35 @@ export function audit(read: Reader) {
       const listed = stations[t.id]?.real ?? []
       const names = shots.map((s) => 'p' + s.src.slice(7, -5))
       if (new Set(names).size !== names.length) fail('照片编号重复')
-      if (listed.map((s) => s.join()).join(';') !== shots.map((s, i) => `${names[i]},${s.metres}`).join(';'))
-        fail('照片与站点登记表的编号、顺序或里程不符')
+      // The two lists are matched by id. The registry keeps the order in which numbers
+      // were given out (see published.ts), the photos follow the track.
+      const metres = new Map(listed)
+      if (metres.size !== listed.length) fail('站点登记表里照片编号重复')
+      const matched = shots.every((s, i) => metres.get(names[i]) === s.metres)
+      if (!matched || listed.length !== shots.length) fail('照片与站点登记表的编号或里程不符')
+      if (shots.some((s, i) => i && s.metres < shots[i - 1].metres)) fail('照片没有按里程先后排列')
+      // A name moved to another picture looks right by itself. Only what was published tells.
+      for (const [id, , count, , credits] of published) {
+        if (id !== t.id || !credits) continue
+        const told = listed.slice(0, count).map(([name]) => {
+          const s = shots[names.indexOf(name)]
+          return [name, s?.title, s?.author, s?.year, s?.license, s?.licenseUrl, s?.source]
+        })
+        if (short(JSON.stringify(told)) !== credits)
+          fail('照片署名与发布时不同：标题、作者、年份、许可或来源可能对错了图')
+      }
+      const works360 = allStops(t.id).map((s) => s.id)
+      if ((stations[t.id]?.['360'] ?? []).join() !== works360.join())
+        fail('站点登记表的 360° 编号与现有 360° 画面不符')
       shots.forEach((s, i) => {
         const bad = (text: string) => fail(`第 ${i + 1} 张照片${text}`)
         if (!s.author?.trim()) bad('缺作者')
         if (!/^(19|20)\d\d$/.test(s.year ?? '')) bad('年份缺失或不是四位年份')
         if (!licensed(s)) bad('许可缺失，或与许可链接不符，不能展示')
-        if (!works.test(s.source ?? '')) bad('来源不是原作页')
+        if (!s.source || s.source !== work(s)) bad('来源不是原作页，或不是这张图的原作页')
+        const other = taken.get('photo ' + names[i])
+        if (other && other !== t.id) fail(`照片重复：第 ${i + 1} 张也用在 ${other}`)
+        taken.set('photo ' + names[i], t.id)
         const found = locate(s.point, points, t.lat)
         if (Math.abs(found.metres - s.metres) > limits.stationMetres)
           bad(`里程与坐标不符：算得 ${whole(found.metres)} m，写 ${whole(s.metres)} m`)

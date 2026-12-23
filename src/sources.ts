@@ -17,7 +17,11 @@ type View = Record<'title' | 'source' | 'author' | 'year' | 'license' | 'license
 // not recorded there stays unknown.
 const terms = 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'
 const usgs = '美国地质调查局（USGS）'
-const elevation: Record<string, Omit<Origin, 'group' | 'link'>> = {
+// The build stops when a grid names a source that is not here (see scripts/audit.ts).
+export type Elevation = Record<string, Omit<Origin, 'group' | 'link'>>
+// Grids list the files they were made from, such as srtm/N30E120.tif.
+export const sourceKey = (file: string) => file.split('/')[0]
+export const elevation: Elevation = {
   srtm: { title: 'SRTM', author: usgs, year: '采集年份未注明', license: '须署名 USGS，条款见 Mapzen 说明' },
   gmted: { title: 'GMTED2010', author: usgs, year: '2010', license: '公有领域，建议署名 USGS' },
   etopo1: {
@@ -55,7 +59,7 @@ export function origins(t: Trail, near: Grid, far: Grid, image: { urls: string[]
     ['近景', near],
     ['远景', far],
   ] as const)
-    for (const key of new Set(grid.sources.map((s) => s.split('/')[0])))
+    for (const key of new Set(grid.sources.map(sourceKey)))
       layers.set(key, [...(layers.get(key) ?? []), name])
   for (const [key, used] of layers) {
     const known = elevation[key]

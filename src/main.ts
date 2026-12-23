@@ -12,7 +12,7 @@ import {
   sources,
   type ListState,
 } from './library'
-import { checkLink, pagePath, readLink, routePath, type Note } from './links'
+import { checkLink, pagePath, readLink, routePath, unavailable, type Note } from './links'
 import { cityOf, companionOf, coverageOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
 import { Stage, type Place } from './stage'
 import { compact, profile } from './profile'
@@ -396,13 +396,13 @@ async function openPhotos(t: Trail, q: URLSearchParams, notes: Note[]) {
   current = t
   paint(t)
   arrange(q)
-  await reopen(q)
+  const lost = await reopen(q)
   // Closed already: the map is being loaded and says so itself.
   if (!pending) {
     status.hidden = true
     dismissCard()
   }
-  if (notes.length) warn(notes)
+  if (notes.length) warn(lost ? [...notes, lost] : notes)
 }
 async function start() {
   try {
@@ -420,8 +420,10 @@ async function start() {
     )
     if (!current) return
     if (params.get('view') === 'globe') await view(true)
-    else if (hasView(params)) await reopen(params)
-    else if (initial.list && !notes.length) openIndex(initial.classics)
+    else if (hasView(params)) {
+      const lost = await reopen(params)
+      if (lost) notes.push(lost)
+    } else if (initial.list && !notes.length) openIndex(initial.classics)
     warn(notes)
   } catch {
     status.innerHTML = '无法读取路线 <button data-act="refresh">重新加载</button>'
@@ -611,7 +613,13 @@ function reopen(q: URLSearchParams) {
 }
 // Whoever opens a link into a viewer has not seen the route page, so the viewer
 // then says how long and hard the route is, until it is closed.
-async function showReal(spot: string | null = null, sphere = false, arriving = false, linked = false) {
+// Resolves to a note when the station a link names is not there and nothing was opened.
+async function showReal(
+  spot: string | null = null,
+  sphere = false,
+  arriving = false,
+  linked = false,
+): Promise<Note | undefined> {
   const trail = current
   const hosted = !!stopsFor(trail.id) && (sphere || spot === '360' || !trail.photoCount)
   if (closeReal || (!hosted && !trail.photoCount)) return
@@ -680,22 +688,28 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
     void showReal(null, !hosted, false, linked)
   }
   const heading = linked ? facts(trail) : ''
+  let opened: boolean
   try {
     if (hosted) {
       const { hostedViews } = await import('./hosted')
       if (signal.aborted) return
       stage.setHidden(true)
-      hostedViews(trail, spot, stage.position, signal, change, leave, switchView, shareSpot, reportSpot, replySpot, heading)
+      opened = hostedViews(trail, spot, stage.position, signal, change, leave, switchView, shareSpot, reportSpot, replySpot, heading)
     } else {
       const { realViews } = await import('./real')
       const limit = AbortSignal.any([signal, AbortSignal.timeout(15000)])
       const views = await fetch('/views/' + trail.id + '.json', { signal: limit }).then((r) => r.json())
       if (signal.aborted) return
       stage.setHidden(true)
-      realViews(
+      // Nobody asked for this panorama by name, so it is only taken when it is there.
+      const first =
+        trail.panorama &&
+        (sphere || !stage.position) &&
+        views.some((v: { kind: string }) => v.kind === 'sphere')
+      opened = realViews(
         trail,
         views,
-        spot ?? (trail.panorama && (sphere || !stage.position) ? '360' : null),
+        spot ?? (first ? '360' : null),
         stage.position,
         signal,
         change,
@@ -717,7 +731,15 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
         label: '重试',
       },
     ])
+    return
   }
+  if (opened) return
+  // The address, the title and the place on the map stay as the link gave them.
+  closeReal?.()
+  if (stage.waiting) void select(trail)
+  const note = unavailable(trail, hosted, spot!)
+  warn([note])
+  return note
 }
 function advance(direction: number) {
   const list = group(current)

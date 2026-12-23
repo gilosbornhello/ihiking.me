@@ -103,6 +103,14 @@ export function realViews(
   facts = '',
 ) {
   if (!shots.length) throw Error('No views')
+  const ids = shots.map((s) => photoId(s.src))
+  const named =
+    start === '360'
+      ? shots.findIndex((s) => s.kind === 'sphere')
+      : indexOf(trail.id, 'real', start, ids)
+  // The link names a station that is not in the list. The caller says so, and
+  // nothing is opened or loaded in its place.
+  if (start != null && named < 0) return false
   const box = document.createElement('dialog')
   box.className = 'real'
   box.setAttribute('aria-label', trail.name + '沿途实景')
@@ -393,12 +401,8 @@ export function realViews(
   }
   document.querySelector('#app')!.append(box)
   box.showModal()
-  const ids = shots.map((s) => photoId(s.src))
-  const startAt =
-    start === '360'
-      ? shots.findIndex((s) => s.kind === 'sphere')
-      : indexOf(trail.id, 'real', start, ids)
   const gap = (s: Shot) => Math.abs(s.metres - trail.length * position)
   const nearest = shots.reduce((best, s, i) => (gap(s) < gap(shots[best]) ? i : best), 0)
-  pick(shots[startAt] ? startAt : nearest)
+  pick(start == null ? nearest : named)
+  return true
 }
