@@ -79,17 +79,24 @@ function dismissCard() {
 // long as the button that asks again is on screen, and never stored. With href, the
 // address still is the link that named them.
 let failed: { again: () => void; href?: string } | undefined
-function warn(notes: Note[]) {
+// The second sentence steps aside while the map has a message of its own.
+function warn(notes: (Note & { more?: string })[]) {
   if (!notes.some((note) => note.act === 'again')) failed = undefined
   const box = el('.notice')
   box.hidden = !notes.length
   box.replaceChildren(
-    ...notes.map(({ text, act, label, link }) => {
+    ...notes.map(({ text, act, label, link, more }) => {
       const p = document.createElement('p')
       const button = document.createElement('button')
       p.textContent = text
       button.textContent = label
       button.dataset.act = act
+      if (more) {
+        const rest = document.createElement('span')
+        rest.className = 'more'
+        rest.textContent = more
+        p.append(rest)
+      }
       if (link) {
         const a = document.createElement('a')
         a.href = link.href
@@ -100,9 +107,24 @@ function warn(notes: Note[]) {
         p.append(a)
       }
       p.append(button)
+      if (act === 'again') {
+        const close = document.createElement('button')
+        close.textContent = '关闭'
+        close.dataset.act = 'giveup'
+        p.append(close)
+      }
       return p
     }),
   )
+}
+// Closing the message gives the named pictures up. Their link then becomes the address
+// of the map as it is now, even while the map itself is still on its way.
+function giveUp() {
+  const named = failed?.href === location.href
+  warn([])
+  if (!named) return
+  twin = history.state?.above
+  history.replaceState(twin ? { twin } : null, '', pageLink())
 }
 const storageKey = 'ihiking:bookmarks:1'
 const saved = new Set<string>()
@@ -745,9 +767,15 @@ async function showReal(
       // The link stays in the address, so a reload or a copy of it keeps the station.
       closeReal?.()
       twin = history.state?.above
-      if (stage.waiting && pending !== trail) void select(trail)
+      // The message must be within reach, and the words of the route are painted already.
+      dismissCard()
+      // Given up before the map came: the address then follows the map once it is there.
+      const follow = () => {
+        if (!hasView(readLink(location))) place()
+      }
+      if (stage.waiting && pending !== trail) void select(trail, follow)
     } else leave()
-    const note = { text: '实景读取失败。地图、里程和文字说明仍完整。', act: 'again', label: '重试' }
+    const note = { text: '实景读取失败。', more: '地图、里程和文字说明仍完整。', act: 'again', label: '重试' }
     warn([note])
     const { position } = stage
     failed = {
@@ -857,6 +885,8 @@ function run(name: string) {
       return void showReal()
     case 'again':
       return failed?.again()
+    case 'giveup':
+      return giveUp()
     case 'list':
       if (lastList) return restoreList(lastList)
       if (local(current)) return openIndex()

@@ -117,7 +117,8 @@ async function visit(path, net = {}, card = false) {
   const notice = root.querySelector('.notice')
   notice.hidden = true
   page.notice = () => (notice.hidden ? '' : notice.children.map((p) => p.textContent).join('\n'))
-  page.again = () => notice.children.flatMap((p) => p.children).find((b) => b.textContent === '重试')
+  page.buttons = () => notice.children.flatMap((p) => p.children)
+  page.again = () => page.buttons().find((b) => b.textContent === '重试')
   page.window = () => made.find((n) => n.className === 'real' && n.open)
   page.shot = () => page.window()?.querySelector('.vista img').src
   page.lists = () => page.asked.filter((url) => /^\/views\/.*\.json$/.test(url)).length
@@ -278,6 +279,98 @@ test('失败后自己点「实景」是另选画面：再失败也不留旧站',
   page.press(page.again())
   await page.shown()
   assert.equal(page.shot(), views('fuji')[0].src)
+})
+// 「关闭」是明确放弃：不必等联网，地址换成地图现在的位置，之后不再打开点名的站。
+const quit = (page) => {
+  const button = page.buttons().find((b) => b.textContent === '关闭')
+  assert.ok(button, '提示里有「关闭」')
+  page.press(button)
+}
+const plain = (page, t, metres) => {
+  assert.equal(page.notice(), '')
+  assert.equal(page.spot, null)
+  assert.equal(page.url.searchParams.get('view'), null)
+  assert.equal(page.url.searchParams.get('trail'), t.id)
+  near(page, t, metres, '放弃后')
+}
+for (const [path, t, start] of [
+  ['/r/fuji/?view=real&spot=3', fuji, 0],
+  ['/?trail=fuji&view=real&spot=p55187634&at=0.250000', fuji, 0.25],
+  ['/r/jiuxi/?view=real&spot=2', jiuxi, 0],
+])
+  test('断网时关闭提示，回到普通地图，不再打开点名的站：' + path, async () => {
+    const page = await visit(path, down())
+    await page.failed()
+    await page.mapped()
+    quit(page)
+    plain(page, t, start * t.length)
+    assert.equal(page.url.pathname, new URL(path, 'https://ihiking.me/').pathname, '地址写法不变')
+    assert.equal(page.entries.length, 1, '没有多出历史')
+    page.net = {}
+    await rest()
+    assert.equal(page.window(), undefined)
+    assert.equal(page.lists(), 1, '放弃后不再读清单')
+    page.move(0.8)
+    await rest()
+    plain(page, t, 0.8 * t.length)
+    page.act('real')
+    await page.shown()
+    const gap = (s) => Math.abs(s.metres - 0.8 * t.length)
+    assert.equal(page.shot(), views(t.id).reduce((a, b) => (gap(b) < gap(a) ? b : a)).src, '之后点「实景」是就近打开')
+  })
+test('地图还没载完就关闭：地址立刻恢复，载完后跟上地图现在的位置', async () => {
+  let open
+  const gate = new Promise((go) => (open = go))
+  const page = await visit('/r/fuji/?view=real&spot=3&at=0.250000', { ...down(), '/tracks/': async () => (await gate, new Response(file('tracks/fuji.json'))) }, true)
+  await page.failed()
+  quit(page)
+  plain(page, fuji, 0.25 * fuji.length)
+  page.move(0.6)
+  open()
+  await page.mapped()
+  await rest()
+  plain(page, fuji, 0.6 * fuji.length)
+  assert.equal(page.window(), undefined)
+})
+test('清单和地形一起断网也能关闭，重新载入地形后仍是普通地图', async () => {
+  const page = await visit('/r/fuji/?view=real&spot=3&at=0.250000', { ...down(), '/tracks/': 'down' }, true)
+  await page.failed()
+  await until(() => page.status().includes('地形读取失败'), '地形读取失败的提示')
+  quit(page)
+  plain(page, fuji, 0.25 * fuji.length)
+  page.net = {}
+  page.reload()
+  await page.mapped()
+  await rest()
+  plain(page, fuji, 0.25 * fuji.length)
+  assert.equal(page.lists(), 1)
+})
+test('关闭后换路线再退回，是普通地图，不是点名的站', async () => {
+  const page = await visit('/r/fuji/?view=real&spot=3&at=0.250000', down())
+  await page.failed()
+  await page.mapped()
+  quit(page)
+  page.net = {}
+  page.pick('jiuxi')
+  await until(() => page.url.searchParams.get('trail') === 'jiuxi', '换到九溪')
+  assert.equal(page.spot, null)
+  page.back()
+  await page.mapped()
+  await rest()
+  plain(page, fuji, 0.25 * fuji.length)
+  assert.equal(page.window(), undefined)
+})
+test('从地图点开时失败后关闭：地址和历史都不动', async () => {
+  const page = await visit('/?trail=fuji&at=0.600000', down())
+  await page.mapped()
+  page.act('real')
+  await page.failed()
+  const { href } = page.url
+  const { state } = page.entries[0]
+  quit(page)
+  plain(page, fuji, 0.6 * fuji.length)
+  assert.equal(page.url.href, href)
+  assert.deepEqual(page.entries.map((e) => e.state), [state])
 })
 test('从地图点开时失败：仍按当前里程就近打开，只多一层历史，关闭回原处', async () => {
   const page = await visit('/?trail=fuji&at=0.600000', down())

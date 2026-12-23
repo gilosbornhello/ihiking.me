@@ -1,5 +1,5 @@
 // V5 浏览器验收：25 条 129 站逐站往返、缺站提示、实景回原处、搜索、来源体检、矮屏和无脚本。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing offline returnsearch sources layout bare absence returns doubts tight]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing offline return search sources layout bare absence returns doubts tight]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。
 // 外部请求一律用替身并记为失败，不联网。同时最多开两个页面。
 import assert from 'node:assert/strict'
@@ -374,6 +374,84 @@ async function offline() {
     const check = job(rows, name)
     return guard(check, () => others[name](page, check))
   })
+
+  // 提示不挡任何入口：各尺寸逐个量，再真的点「下一条」「实景」「关闭」。
+  const quit = (page) => page.locator('.notice button', { hasText: '关闭' })
+  const link = '/r/fuji/?view=real&spot=3&at=0.250000'
+  // 中心点被别的东西盖住的按钮。
+  const covered = (page) => page.evaluate(() => [...document.querySelectorAll('#app button')]
+    .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.disabled && !e.closest('footer'))
+    .filter((e) => { const b = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) })
+    .map((e) => e.ariaLabel || e.innerText.trim()))
+  const small = (page) => page.evaluate(() => [...document.querySelectorAll('.notice button')]
+    .map((e) => [e.innerText, e.getBoundingClientRect()]).filter(([, b]) => b.width < 44 || b.height < 44).map(([s, b]) => `${s} ${b.width}×${b.height}`))
+  const parts = ['.notice', 'header', '.switch', '.lens button', '.place', '#route h1', '.actions button', '#controls', '#profile']
+  const onlyMap = (url) => { const q = new URL(url).searchParams; return !q.has('spot') && !q.has('view') && q.get('trail') === 'fuji' && Math.abs(at(url) - 0.25) * fuji.length <= 10 }
+  const press = (page, target) => (page.viewportSize().width === 1000 ? target.click() : target.tap())
+  const sizes = [[390, 844], [360, 640], [320, 568], [844, 390], [667, 375], [568, 320], [1000, 700]]
+  await share(sizes, async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    const check = job(rows, `${w}×${h} 提示`)
+    let step = '量提示的位置'
+    return guard(check, async () => {
+      await broken(page, link)
+      await again(page).waitFor()
+      await landed(page)
+      const hidden = await covered(page)
+      check('没有按钮被挡住', !hidden.length, hidden.join('、'))
+      const tiny = await small(page)
+      check('重试和关闭都够大', !tiny.length && (await quit(page).count()) === 1, tiny.join('、'))
+      const hit = await clashes(page, parts)
+      check('不重叠、不出屏', !hit.length, hit.join('、'))
+      await page.screenshot({ path: join(out, `断网提示-${w}×${h}.jpg`), type: 'jpeg', quality: 80 })
+      step = '换路线再退回'
+      await press(page, page.locator('#route [data-act=next]'))
+      await page.waitForFunction(() => ![null, 'fuji'].includes(new URLSearchParams(location.search).get('trail')))
+      const next = await landed(page)
+      check('换到的路线没有旧站和旧提示', !new URL(next.url).searchParams.has('spot') && (await page.locator('.notice').isHidden()), next.url)
+      await page.goBack()
+      await again(page).waitFor()
+      check('仍断网时退回，还是原链接', page.url() === new URL(link, site).href, page.url())
+      await landed(page)
+      step = '关闭提示'
+      await press(page, quit(page))
+      await page.locator('.notice').waitFor({ state: 'hidden' })
+      const left = await landed(page)
+      check('关闭后是普通地图，里程不变', onlyMap(left.url) && left.still && Math.abs(left.seek - 0.25) * fuji.length <= 10, `${left.url} ${left.seek}`)
+      step = '联网后刷新'
+      await page.unroute(list)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      const fresh = await landed(page)
+      check('联网刷新后也不再打开旧站', onlyMap(fresh.url) && !(await page.locator('dialog.real').count()) && (await page.locator('.notice').isHidden()), fresh.url)
+      step = '自己点实景'
+      await press(page, page.locator('#route [data-act=real]'))
+      const seen = await shown(page)
+      check('就近打开', seen.src === nearest(fuji, 0.25 * fuji.length).src, seen.src)
+    }, () => step)
+  }, phone(360, 640))
+
+  // 地形也读不到：两条提示同时在，都看得见，不联网也能关闭。
+  await share(sizes, async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    const check = job(rows, `${w}×${h} 地形也断网`)
+    return guard(check, async () => {
+      const tracks = '**/tracks/*.json'
+      await page.unroute(tracks)
+      await page.route(tracks, (route) => route.abort('internetdisconnected'))
+      await broken(page, link)
+      await again(page).waitFor()
+      await page.locator('#status [data-act=retry]').waitFor()
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await settle(page)
+      const hit = await clashes(page, ['.notice', '#status', '.switch', '.lens button', '#controls'])
+      check('两条提示和入口不重叠', !hit.length, hit.join('、'))
+      await page.screenshot({ path: join(out, `地形也断网-${w}×${h}.jpg`), type: 'jpeg', quality: 80 })
+      await press(page, quit(page))
+      await page.locator('.notice').waitFor({ state: 'hidden' })
+      check('不联网也能关闭，地址是普通地图', onlyMap(page.url()), page.url())
+      check('地形仍可重试', await page.locator('#status [data-act=retry]').isVisible())
+    })
+  }, phone(360, 640))
   report('断网', rows)
 }
 
