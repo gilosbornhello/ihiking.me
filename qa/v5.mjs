@@ -1,5 +1,5 @@
 // V5 浏览器验收：25 条 129 站逐站往返、缺站提示、实景回原处、搜索、来源体检、矮屏和无脚本。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing offline return search sources layout bare absence returns doubts tight]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing offline return search sources layout bare absence returns doubts tight tablet]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。
 // 外部请求一律用替身并记为失败，不联网。同时最多开两个页面。
 import assert from 'node:assert/strict'
@@ -980,6 +980,63 @@ async function tight() {
   })
   report('边界', rows)
 }
+// 小平板和偏矮的窗口：整页逐个量，剖面保持默认展开。另看管控说明最长的和同起点两条线的。
+async function tablet() {
+  const rows = []
+  await share([[761, 531], [761, 590], [768, 1024], [820, 650], [930, 600], [1000, 531], [1024, 540], [1280, 540]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const id of ['fuji', 'jiuxi', 'yubeng', 'taizijian-maxiaoling', 'badu-wulong']) {
+      const t = trails.find((t) => t.id === id)
+      const check = job(rows, `${w}×${h} ${id}`)
+      await guard(check, async () => {
+        await visit(page, `r/${id}/?at=0.25`)
+        check('默认展开', !(await page.locator('#profile.fold').count()))
+        await page.screenshot({ path: join(out, `小平板-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 80 })
+        const hit = await clashes(page, [...routeParts, '.no-views', '#mapScale'])
+        check('不重叠、不出屏', !hit.length, hit.join('、'))
+        const bad = await reach(page)
+        check('按钮够大', !bad.length, bad.join('、'))
+        const kept = ['.place', '#route h1', '.range', '.stats', ...(t.photoCount ? ['.gap'] : []), ...(t.description.includes('管控') ? ['.intro'] : [])]
+        const lost = []
+        for (const s of kept) if (!(await page.locator(s).isVisible())) lost.push(s)
+        check('地名、标题、范围、数字、缺口和管控说明都在', !lost.length, lost.join('、'))
+        await page.click('#route [data-act=share]')
+        await page.waitForFunction(() => window.copied || document.querySelector('.share-panel[open]'))
+        check('分享点得到', true)
+      })
+    }
+  })
+  // 实景清单断网：提示在视角按钮和剖面之间，重试和关闭都点得到。
+  await share([[761, 531], [761, 590], [1000, 531], [1024, 540], [1000, 650]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    const check = job(rows, `${w}×${h} 清单断网`)
+    await guard(check, async () => {
+      const list = '**/views/*.json'
+      const button = (name) => page.locator('.notice button', { hasText: name })
+      const fail = async () => {
+        await page.route(list, (route) => route.abort('internetdisconnected'))
+        await page.goto('about:blank')
+        await page.goto(`${site}r/fuji/?view=real&spot=3`, { waitUntil: 'domcontentloaded' })
+        await button('重试').waitFor()
+        await landed(page)
+      }
+      await fail()
+      await page.screenshot({ path: join(out, `小平板断网-${w}×${h}.jpg`), type: 'jpeg', quality: 80 })
+      const hit = (await clashes(page, ['.notice', ...routeParts])).filter((s) => s.includes('.notice'))
+      check('提示不碰别处', !hit.length, hit.join('、'))
+      const bad = await reach(page)
+      check('按钮够大', !bad.length, bad.join('、'))
+      await button('关闭').click()
+      await page.locator('.notice').waitFor({ state: 'hidden' })
+      check('能关闭', !(await page.locator('dialog.real').count()))
+      await fail()
+      await page.unroute(list)
+      await button('重试').click()
+      check('重试打开原来那一站', (await shown(page)).src === views('fuji')[2].src)
+    })
+  })
+  report('小平板', rows)
+}
 async function reading(page, check) {
   if (await page.locator('#profile.fold').count()) await page.click('[data-act=fold]')
   await settle(page)
@@ -993,7 +1050,7 @@ async function reading(page, check) {
   check('动态里程写明本段，没有截断或撑高', /^本段 [\d.]+ km · /.test(seen.text) && seen.inside && seen.tall <= 27, JSON.stringify(seen))
 }
 
-const jobs = { stations, missing, offline, return: back, search, sources, layout, bare, absence, returns, doubts, tight }
+const jobs = { stations, missing, offline, return: back, search, sources, layout, bare, absence, returns, doubts, tight, tablet }
 const chosen = process.argv.slice(2)
 try {
   for (const name of chosen.length ? chosen : Object.keys(jobs)) await jobs[name]()

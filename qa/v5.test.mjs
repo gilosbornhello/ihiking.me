@@ -323,6 +323,90 @@ test('中等高度的宽屏：展开的剖面不碰地图按钮，也不碰左�
     assert.ok(right - left >= 300, `${w}×${h} 剖面只剩 ${right - left}`)
   }
 })
+// 估算文字宽度：汉字按一个字号，其余按 0.62 个字号，略宽于实际。
+const wide = (text, size) => [...text].reduce((sum, c) => sum + (c.charCodeAt(0) > 0x2e80 ? size : size * 0.62), 0)
+const sides = (value) => { const v = value.split(/\s+/).map(parseFloat); return [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]] }
+test('小平板：操作按钮一行放得下，展开的剖面不盖住分享，大尺寸不变', () => {
+  for (const [w, h] of [[761, 531], [761, 590], [761, 700], [768, 1024], [800, 600], [820, 650], [820, 1180], [854, 600], [900, 700], [930, 650], [931, 650], [1000, 531], [1024, 540]]) {
+    const px = measure(w, h)
+    const reply = Math.max(px('.actions .reply', 'min-width'), 3 * px('.actions .reply', 'font-size') + 2 * sides(px.get('.actions .reply', 'padding'))[1] + 2)
+    const end = px('article', 'left') + px('.primary', 'min-width') + reply + 2 * px('.action', 'width') + 3 * px('.actions', 'gap')
+    const left = w - px('#profile', 'right') - px('#profile', 'width')
+    assert.ok(end + 8 <= left, `${w}×${h} 分享到 ${end}，剖面从 ${left}`)
+    for (const s of ['.primary', '.action']) assert.ok(px(s, 'height') >= 44, `${w}×${h} ${s}`)
+    assert.ok(px('.action', 'width') >= 44 && reply >= 44 && px('.actions', 'gap') >= 8)
+  }
+  for (const [w, h] of [[1280, 800], [1366, 650], [1440, 900]]) {
+    const px = measure(w, h)
+    assert.deepEqual([px('.primary', 'min-width'), px('.primary', 'height'), px('.action', 'width'), px('.lens button', 'font-size')], [172, 52, 49, 13])
+    assert.equal(px.get('.intro:not(.restricted)', 'display'), undefined)
+  }
+})
+test('小平板：视角一行连同比例尺放得下，不折到地名上', () => {
+  for (const w of [761, 768, 800, 820, 854, 900, 930])
+    for (const h of [531, 590, 650, 1024])
+      // 两条的按钮最多：九溪有实景和全景，乌龙有全景和外链。
+      for (const labels of [['第一视角', '实景 10', '360° 全景'], ['第一视角', '周边 360°', '整段没有站内实景 · 外链 5']]) {
+        const px = measure(w, h)
+        const size = px('.lens button', 'font-size')
+        const inner = 2 * sides(px.get('.lens button', 'padding'))[1] + 2
+        const drawing = px.get('.lens .mine svg', 'display') === 'none' ? 0 : 17 + parseFloat(px.get('.lens button', 'gap'))
+        const buttons = labels.reduce((sum, s) => sum + wide(s, size) + inner + (s.includes('外链') ? 0 : 17 + parseFloat(px.get('.lens button', 'gap'))), 0)
+        const mine = 2 * (4 * size + inner + drawing) + 6
+        // 比例尺最长 108。
+        const row = buttons + mine + 108 + (labels.length + 1) * sides(px.get('.lens.has-photos', 'gap'))[1]
+        assert.ok(row <= px('.lens', 'max-width'), `${w}×${h} ${labels[1]} 一行要 ${row}，只有 ${px('.lens', 'max-width')}`)
+      }
+})
+test('531 到 650 高：123 条的地名和来源热区都在视角按钮之下，管控说明保留', () => {
+  for (const [w, h] of [[761, 531], [761, 590], [820, 560], [930, 531], [1000, 531], [1024, 540], [1024, 600], [1024, 650], [1280, 540], [1366, 600]]) {
+    const px = measure(w, h)
+    const either = (selector, property) => {
+      const value = px.get(selector, property)
+      if (value === undefined || value === 'none') return
+      const [, em, vw] = /^min\((\d+)em,(\d+)vw\)$/.exec(value) ?? []
+      return em ? Math.min(em * px(selector, 'font-size'), (vw * w) / 100) : px(selector, property)
+    }
+    const lens = px('.lens', 'top') + (px('.lens button', 'font-size') * 1.55 + 2 * sides(px.get('.lens button', 'padding'))[0] + 2) / 2 + 22
+    const room = px('article', 'max-width')
+    const plain = px.get('.intro:not(.restricted)', 'display') !== 'none'
+    for (const t of trails) {
+      const long = t.name.length > 7
+      const size = px(long ? 'h1.long' : 'h1', 'font-size')
+      const [above, , below] = sides(px.get('h1', 'margin'))
+      const lines = (text, font, max) => Math.ceil(wide(text, font) / Math.min(room, max ?? room))
+      const line = (selector, text) => lines(text, px(selector, 'font-size'), either(selector, 'max-width')) * px(selector, 'font-size') * 1.5 + sides(px.get(selector, 'margin-bottom') ?? px.get(selector, 'margin')).at(px.get(selector, 'margin-bottom') ? 0 : 2)
+      const walk = walkOf(t.id)
+      let tall = 23 + above + lines(t.name, size) * size * 1.17 + below
+      tall += line('.range', `${walk.from} → ${walk.to} · ${walk.back}`)
+      if (t.photoCount) tall += line('.gap', '没有实拍最长一段 0.0–00.0 km')
+      if (linked[t.id]) tall += line('.pair', '——当前 乌龙古道——同起点 银杏长廊——换过去')
+      if (plain || t.description.includes('管控')) tall += lines(t.description, px('.intro', 'font-size'), either('.intro', 'max-width')) * px('.intro', 'font-size') * px('.intro', 'line-height')
+      const [over, , under] = sides(px.get('.stats', 'margin'))
+      tall += over + 26 + px('.stats strong', 'font-size') + under + px('.primary', 'height')
+      // 来源按钮的热区比地名那一行再高出 10.5。
+      const top = h - px('article', 'bottom') - tall - 10.5
+      assert.ok(top >= lens, `${w}×${h} ${t.name} 地名热区从 ${top.toFixed(1)}，视角按钮到 ${lens.toFixed(1)}`)
+    }
+  }
+})
+test('531 到 650 高：断网清单提示整条在视角按钮和剖面之间，重试和关闭都露在外面', () => {
+  for (const [w, h] of [[761, 531], [761, 590], [1000, 531], [1024, 540], [1000, 600], [1024, 650], [1280, 540], [1366, 650]]) {
+    const px = measure(w, h)
+    const pad = (s) => { const [a, b, c] = sides(px.get(s, 'padding')); return [a + c, b] }
+    const [box, p, button] = ['.notice:has([data-act=again])', '.notice p:has([data-act=again])', '.notice p:has([data-act=again]) button']
+    const [over, , under] = sides(px.get(button, 'margin'))
+    // 「地图仍完整」那半句收起后只有一行，高度就是按钮的 44 加留白。
+    assert.equal(px.get('.notice .more', 'display'), 'none', `${w}×${h}`)
+    const tall = 2 + pad(box)[0] + pad(p)[0] + over + under + 44
+    const wideEnough = wide('实景读取失败。', px(box, 'font-size')) + 2 * (26 + 2 * pad(button)[1] + 2) + 24
+    assert.ok(wideEnough <= px(box, 'width') - 2 - 2 * pad(box)[1], `${w}×${h} 一行要 ${wideEnough}`)
+    const lens = px('.lens', 'top') + px('.lens button', 'font-size') * 1.55 + 2 * sides(px.get('.lens button', 'padding'))[0] + 2
+    assert.ok(px(box, 'top') >= lens + 1, `${w}×${h} 提示从 ${px(box, 'top')}，视角按钮到 ${lens}`)
+    const profile = h - px('#profile', 'bottom') - (35 + 26 + 14 + px('.graph', 'height') + 62 + 36)
+    assert.ok(px(box, 'top') + tall <= profile, `${w}×${h} 提示到 ${px(box, 'top') + tall}，剖面从 ${profile}`)
+  }
+})
 const apart = '#app:has(.notice:not([hidden]) [data-act=again])'
 const twice = apart + ':has(#status:not([hidden]) [data-act=retry])'
 // 地形和清单都读不到时生效的写法：专用的优先，其次是两条提示同时在的。
