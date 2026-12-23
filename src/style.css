@@ -555,6 +555,11 @@ button.gap::after,.pair button::after,.place button::after {
   /* The line at the bottom starts right below these, so they reach upwards. */
   .actions button::after {transform:translate(-50%,calc(-50% - 4px))}
 }
+/* On the wider ones the next-route button stands right above a view button. One whole
+   pixel between their margins leaves each of them its 44. */
+@media(min-width:761px) and (max-height:530px) and (orientation:landscape) {
+  .lens {top:99px}
+}
 
 /* On short screens the open profile leaves the column of map tools free. */
 @media(max-width:760px) and (max-height:700px) and (orientation:portrait) {
@@ -566,9 +571,10 @@ button.gap::after,.pair button::after,.place button::after {
   #atlas.tour:has(#profile:not(.fold) .with-lanes) h1 {bottom:308px}
 }
 /* The title starts beside the map tools there. A long place name wraps before them, and
-   the source button keeps its margin clear of them. */
+   the source button keeps its margin clear of them. That margin lies within the box, in
+   addition to the width of the words. */
 @media(max-width:760px) and (max-height:690px) and (orientation:portrait) {
-  .place {max-width:calc(100% - 50px)}
+  .place {box-sizing:content-box;max-width:calc(100% - 50px);padding-right:8px}
 }
 /* Room for the line about missing pictures on the smallest screens. */
 @media(max-width:760px) and (max-height:690px) {

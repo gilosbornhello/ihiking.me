@@ -227,6 +227,15 @@ test('矮横屏：路线切换的 44 像素热区在顶栏之下、视角按钮�
     assert.ok(middle + 22 <= lens - 22, `${w}×${h} 热区下边 ${middle + 22}，视角按钮从 ${lens - 22}`)
   }
 })
+test('宽过 760 的矮横屏：上下两排热区之间留出整一像素，各自都够 44', () => {
+  for (const [w, h] of [[761, 345], [800, 360], [844, 390], [932, 430], [1000, 530]]) {
+    const px = style(w, h)
+    const next = px('.switch', 'top') + px('.switch', 'height') / 2 + 22
+    // 两排只差零点几像素时，交界那一像素归下面的按钮，上面实测只剩 43。
+    const lens = Math.floor(px('.lens', 'top') + (12 * 1.55 + 14 + 2) / 2 - 22)
+    assert.ok(lens >= next + 1, `${w}×${h} 路线切换到 ${next}，视角按钮从 ${lens}`)
+  }
+})
 test('矮横屏的全景窗口：站名文字不伸进翻站按钮，也不多占画面', () => {
   for (const [w, h] of [[568, 320], [667, 375], [740, 360]]) {
     const get = sheet('src/hosted.css', w, h)
@@ -258,6 +267,21 @@ test('短竖屏：地名和来源按钮的热区不碰右侧工具列', () => {
     const less = Number(/^calc\(100% - (\d+)px\)$/.exec(get('.place', 'max-width') ?? '')?.[1])
     // 热区比按钮右边多 8 像素，工具列宽 44 像素。
     assert.ok(w - margin - less + 8 <= w - gutter - 44, `${w}×${h} 只让出 ${less}`)
+  }
+})
+test('短竖屏：地名外框容得下来源按钮的热区，文字宽度不减，也不碰工具列', () => {
+  for (const [w, h] of [[320, 568], [360, 568], [360, 640], [375, 667], [390, 690]]) {
+    const { get } = style(w, h)
+    const [margin, gutter] = ['--margin', '--gutter'].map((k) => parseFloat(get(':root', k)))
+    // 热区宽度按边框以内计算，两边各有 1 像素边框。
+    const wider = Number(/^max\(100% \+ (\d+)px,44px\)$/.exec(get('.place button::after', 'width'))?.[1])
+    const over = (wider - 2) / 2
+    const room = parseFloat(get('.place', 'padding-right') ?? 0)
+    assert.ok(room >= over, `${w}×${h} 热区伸出 ${over}，外框只留 ${room}`)
+    // 留白加在文字宽度之外，地名不会因此多折一行。
+    assert.equal(get('.place', 'box-sizing'), 'content-box')
+    const less = Number(/^calc\(100% - (\d+)px\)$/.exec(get('.place', 'max-width') ?? '')?.[1])
+    assert.ok(w - margin - less + room <= w - gutter - 44, `${w}×${h} 外框伸进工具列`)
   }
 })
 test('剖面读数最多折成两行，标题行不增高', () => {
