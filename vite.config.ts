@@ -56,6 +56,22 @@ export default defineConfig(() => {
           handler(_, bundle) {
             const main = bundle['index.html']
             if (main?.type !== 'asset') throw Error('没有生成 index.html')
+            // The main stylesheet goes into the page where its link was, so the first
+            // paint does not wait for another request.
+            const html = String(main.source)
+            const [link, ...more] = html.matchAll(/<link rel="stylesheet"[^>]* href="\/([^"]+)"[^>]*>/g)
+            const sheet = link && bundle[link[1]]
+            if (more.length || sheet?.type !== 'asset' || typeof sheet.source !== 'string')
+              throw Error('首页应当只有一份主样式')
+            // "<\/" means "</" inside a CSS string but cannot close the element.
+            const css = sheet.source.replace(/<\/(?=style)/gi, '<\\/')
+            main.source = html.replace(link[0], () => `<style>${css}</style>`)
+            const name = sheet.fileName.split('/').at(-1)!
+            const used = Object.values(bundle).some((f) => {
+              const text = f.type === 'chunk' ? f.code : f.source
+              return f !== sheet && typeof text === 'string' && text.includes(name)
+            })
+            if (!used) delete bundle[link[1]]
             for (const t of trails)
               this.emitFile({
                 type: 'asset',
