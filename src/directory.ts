@@ -78,6 +78,11 @@ const related = new Set([
 ])
 export const coverageOf = (t: Trail) =>
   t.approach ? '接驳段' : related.has(t.id) ? '相关段' : t.coverage
+// The two halves of the list filter, by name. Comparing with t.coverage would not do:
+// the raw catalogue says 选段 for all of the second half, the files in /routes/ do not.
+const kinds = { ready: ['全线', '选段'], related: ['相关段', '接驳段'] }
+export const isKind = (t: Trail | undefined, kind: keyof typeof kinds) =>
+  !!t && kinds[kind].includes(coverageOf(t))
 
 // Other names for the same route. A name of a neighbouring route or a shared
 // place never belongs here, or a search would open the wrong one.

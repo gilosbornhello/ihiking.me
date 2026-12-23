@@ -9,6 +9,7 @@ import {
   explicitMatch,
   domestic as china,
   hasMedia,
+  isKind,
   listingCity,
   placeOf,
   provinceOf,
@@ -108,7 +109,7 @@ function entry(
     <span class="waiting">待补 3D</span></div>`
       : ''
   const coverage = coverageOf(t)
-  const specific = coverage !== t.coverage
+  const specific = isKind(t, 'related')
   const alternate = c && c.name !== t.name && (!t.name.includes(c.name) || specific)
   const viewed = current.id === t.id
   const walk = walkOf(t.id)
@@ -238,8 +239,8 @@ export function library(
       if (scenic.ariaPressed === 'true' && !hasMedia(t)) return false
       if (filter.value === 'classic' && !row.classic) return false
       if (filter.value === 'pending' && t) return false
-      if (filter.value === 'ready' && (!t || coverageOf(t) !== t.coverage)) return false
-      if (filter.value === 'related' && (!t || coverageOf(t) === t.coverage)) return false
+      if (filter.value === 'ready' && !isKind(t, 'ready')) return false
+      if (filter.value === 'related' && !isKind(t, 'related')) return false
       return searchListing(row, terms)
     })
     const inRegion = rows.filter(inProvince)

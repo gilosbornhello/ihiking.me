@@ -21,18 +21,38 @@ before(async () => {
 })
 const json = (name) => JSON.parse(String(files.get(name)))
 
-test('摘要一份、详情 123 份，详情与原目录逐项相同', () => {
+test('摘要一份、详情 123 份，详情与原目录逐项相同，只有登记的 11 条细分路线范围', () => {
+  // V5 起全站统一四类范围。名单直接写在这里，不经过被测代码；原目录里这 11 条都写选段。
+  const refined = new Map([
+    ...['wufengshan', 'dingshan', 'chuishan', 'xishan', 'qionglong', 'ninghai', 'dayangrabbit'].map((id) => [id, '相关段']),
+    ...['zhexi-tianchi', 'genglou-approach', 'luniao-approach', 'nanhuang'].map((id) => [id, '接驳段']),
+  ])
+  assert.equal(refined.size, 11)
+  for (const id of refined.keys()) assert.equal(catalog.find((t) => t.id === id)?.coverage, '选段', id)
+
   const index = json('routes/index.json')
   assert.deepEqual(index.map((t) => t.id), catalog.map((t) => t.id))
   assert.equal([...files.keys()].filter((f) => /^routes\/.+\.json$/.test(f)).length, 124)
+  const { rows } = json('audit/index.json')
+  assert.deepEqual(rows.map((r) => r.id), catalog.map((t) => t.id))
+  assert.equal([...files.keys()].filter((f) => /^audit\/.+\.json$/.test(f)).length, 124)
+  const totals = { 全线: 0, 选段: 0, 相关段: 0, 接驳段: 0 }
   for (const [i, t] of catalog.entries()) {
     const detail = json(`routes/${t.id}.json`)
-    for (const key of Object.keys(t)) assert.deepEqual(detail[key], t[key], t.id + ' ' + key)
-    for (const key of Object.keys(index[i])) assert.deepEqual(index[i][key], t[key], t.id + ' ' + key)
+    const want = { ...t, coverage: refined.get(t.id) ?? t.coverage }
+    for (const key of Object.keys(want)) assert.deepEqual(detail[key], want[key], t.id + ' ' + key)
+    assert.ok(Object.hasOwn(index[i], 'coverage'), t.id + ' 摘要缺 coverage')
+    for (const key of Object.keys(index[i])) assert.deepEqual(index[i][key], want[key], t.id + ' ' + key)
+    // 实际构建的四处范围必须是同一个值。
+    const row = json(`audit/${t.id}.json`)
+    assert.equal(row.id, t.id)
+    assert.deepEqual([detail.coverage, index[i].coverage, row.coverage, rows[i].coverage], Array(4).fill(want.coverage), t.id + ' 范围不一致')
+    totals[detail.coverage]++
     const group = catalog.filter((x) => (x.country === '中国') === (t.country === '中国'))
     assert.deepEqual(detail.rank, [group.indexOf(t) + 1, group.length])
     assert.equal(index[i].profile, undefined)
   }
+  assert.deepEqual(totals, { 全线: 23, 选段: 89, 相关段: 7, 接驳段: 4 })
   assert.ok(gzipSync(String(files.get('routes/index.json'))).length < 20000)
 })
 test('新入口不取完整目录，也不预取', () => {

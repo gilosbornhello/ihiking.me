@@ -1,9 +1,10 @@
-import { companionOf, domestic } from './directory'
+import { companionOf, coverageOf, domestic } from './directory'
 import { sample, type Trail } from './model'
 
 // The catalogue as the site loads it: one small index for lists, search and the
 // globe, and one file per route with everything else. vite.config.ts writes both
-// from public/catalog.json, which stays in the build for older pages.
+// from public/catalog.json, which stays in the build for older pages. There, coverage
+// has only 全线 and 选段. Both files here carry the four kinds of coverageOf.
 export type Detail = Trail & {
   // Place in the list of its half of the world, so that a shared route can say
   // so without the index.
@@ -20,12 +21,17 @@ const listed = [
   'lon', 'lat', 'length', 'ascent', 'peak', 'low', 'photoCount', 'panorama',
 ] as const
 export const brief = (t: Trail) =>
-  Object.fromEntries(listed.filter((key) => key in t).map((key) => [key, t[key]]))
+  Object.fromEntries(
+    listed
+      .filter((key) => key in t)
+      .map((key) => [key, key === 'coverage' ? coverageOf(t) : t[key]]),
+  )
 export function detail(t: Trail, trails: Trail[], picture: number, doubtful: boolean): Detail {
   const group = trails.filter((x) => domestic(x) === domestic(t))
   const mate = companionOf(t.id)
   return {
     ...t,
+    coverage: coverageOf(t),
     rank: [group.indexOf(t) + 1, group.length],
     picture,
     mate: mate && trails.find((x) => x.id === mate.id)?.name,
