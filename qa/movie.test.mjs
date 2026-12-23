@@ -193,6 +193,14 @@ test('片尾和选镜理由只说本段，没有爬升数据就写未知', () =>
   assert.doesNotMatch(readFileSync(new URL('../src/film.ts', import.meta.url), 'utf8'), /全线/)
 })
 
+test('成片窗口和画面里的每个里程都写明本段', () => {
+  const source = readFileSync(new URL('../src/film.ts', import.meta.url), 'utf8')
+  // 路线总长、选镜位置、画面上的动态里程。
+  const lengths = [...source.matchAll(/(.{0,2})约 \$\{[^}]*\} km/g)]
+  assert.equal(lengths.length, 3)
+  for (const [text, before] of lengths) assert.equal(before, '本段', text)
+})
+
 test('校验途中取消，隐藏的视频马上放开文件', async () => {
   class Video extends EventTarget {
     loads = 0

@@ -13,11 +13,11 @@ import {
   type ListState,
 } from './library'
 import { checkLink, pagePath, readLink, routePath, unavailable, type Note } from './links'
-import { cityOf, companionOf, coverageOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
+import { cityOf, companionOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
 import { Stage, type Place } from './stage'
 import { compact, profile } from './profile'
 import { copyText, reportText, systemShare } from './report'
-import { absence, coverage, facts, figures, headline, shareText, viewTitle } from './stations'
+import { absence, coverage, facts, figures, headline, shareText, sourcesButton, viewTitle } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
 import type { Trail } from './model'
 import type { Look, Portrait } from './look'
@@ -187,7 +187,7 @@ function paint(t: Trail) {
       ${tool('share-eye', '分享当前视角', 'Share2', 'share-eye', 16)}
     </div>
     <article>
-      <div class="place">${icon('MapPin', 17)} ${location}<button data-act="sources" title="查看范围与来源">${coverageOf(t)} · 来源${icon('ChevronRight', 13)}</button></div>
+      <div class="place">${icon('MapPin', 17)} ${location}${sourcesButton(t as Detail, icon('ChevronRight', 13))}</div>
       <h1 class="${t.name.length > 7 ? 'long' : ''}">${t.name}</h1>
       <p class="range"><span>${rangeOf(walk)}</span> <span>· ${walk.back}</span></p>
       ${gap ? (compact() && coverage(t.id, t.length) ?`<button class="gap" data-act="gap">没有实拍最长一段 ${gap} ${icon('ChartArea', 14)}</button>` : `<p class="gap">没有实拍最长一段 ${gap}</p>`) : ''}

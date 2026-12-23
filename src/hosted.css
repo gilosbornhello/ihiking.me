@@ -79,10 +79,11 @@ dialog.hosted {
  .host-controls .host-stops {flex:1;min-width:0;padding-block:0}
 }
 @media(max-height:500px) and (orientation:landscape) {
- .hosted .host-panel {gap:0 4px;padding-block:3px}
+ .hosted .host-panel {gap:0 4px;padding-block:2px}
  .host-panel :is(.host-counter,.host-title,.host-distance) {order:6;line-height:18px}
  .host-panel :is(.locate,.share-spot,.report-spot,.reply-spot) {order:2}
- .host-panel::before {order:5}
+ /* Letters are taller than their 18 px line. This keeps them off the buttons above. */
+ .host-panel::before {order:5;height:2px}
  .host-panel .host-controls {order:1;width:calc(100% - 342px);margin:0}
  .host-panel .retry {order:3}
  .host-meta>span {order:7}

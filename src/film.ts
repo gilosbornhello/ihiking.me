@@ -220,7 +220,7 @@ export function theatre(canvas: HTMLCanvasElement, s: Scenery, trail: Trail, sty
     const last = shot === plan.shots.length - 1
     const pick = choice.picks[shot - 1]
     const height = Math.round(at(s.path, metres / s.trail.length).altitude)
-    text(last ? whole : `约 ${kilometres(metres)} km`, 40, bottom - 158, 42, 800)
+    text(last ? whole : `本段约 ${kilometres(metres)} km`, 40, bottom - 158, 42, 800)
     text(
       last
         ? climb
@@ -352,7 +352,7 @@ export function film({ trail, stage, style, start, auto, setAuto, dress }: Optio
     save = get<HTMLButtonElement>('.save'),
     how = get('.how'),
     toggle = get<HTMLInputElement>('.auto input')
-  get('.film-name').textContent = `${trail.name} · 约 ${figures(trail).length} km · 竖屏约 15 秒`
+  get('.film-name').textContent = `${trail.name} · 本段约 ${figures(trail).length} km · 竖屏约 15 秒`
   toggle.checked = auto
   if (((navigator as { deviceMemory?: number }).deviceMemory ?? 4) < 4) {
     canvas.width = 540
@@ -411,7 +411,7 @@ export function film({ trail, stage, style, start, auto, setAuto, dress }: Optio
       list.replaceChildren(
         ...picks.map((p) => {
           const li = document.createElement('li')
-          li.textContent = `约 ${(p.metres / 1000).toFixed(2)} km：${p.reason}，代表本段约 ${Math.round(p.share * 100)}%`
+          li.textContent = `本段约 ${(p.metres / 1000).toFixed(2)} km：${p.reason}，代表本段约 ${Math.round(p.share * 100)}%`
           return li
         }),
       )

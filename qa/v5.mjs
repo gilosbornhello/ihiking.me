@@ -1,5 +1,5 @@
 // V5 浏览器验收：25 条 129 站逐站往返、缺站提示、实景回原处、搜索、来源体检、矮屏和无脚本。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing return search sources layout bare absence]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing return search sources layout bare absence returns doubts tight]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。
 // 外部请求一律用替身并记为失败，不联网。同时最多开两个页面。
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import { register } from 'tsx/esm/api'
-import { ends, expected, trails } from './expected.mjs'
+import { ends, expected, oneway, trails } from './expected.mjs'
 
 const out = process.env.OUT || join(process.env.OSSTACK_SCRATCH_ROOT || tmpdir(), 'qa-v5')
 mkdirSync(out, { recursive: true })
@@ -547,7 +547,204 @@ async function absence() {
   report('无实景', rows)
 }
 
-const jobs = { stations, missing, return: back, search, sources, layout, bare, absence }
+// 有原话证明不含返程的 8 条，加上仍是未知、首尾相接、只展示去程的各一条：四处写法一致，窄屏不出框。
+async function returns() {
+  const rows = []
+  const cases = [...Object.entries(oneway).map(([id, [words]]) => [id, words, words]), ['hugouya', '返程未知', '未知'], ['xiongying', '首尾相接', '首尾相接，本段回到起点'], ['gaolishan', '只展示去程', '只展示去程']]
+  await share([[360, 640], [320, 568], [568, 320]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const [id, short, long] of cases) {
+      const t = trails.find((t) => t.id === id)
+      const check = job(rows, `${w}×${h} ${t.name}`)
+      await guard(check, async () => {
+        await visit(page, `r/${id}/`)
+        const card = await page.evaluate((id) => fetch(`/r/${id}/`).then((r) => r.text()).then((html) => [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('#card dl div')].map((d) => d.textContent.replace(/\s+/g, ' ').trim())), id)
+        check('静态卡片', card.includes('返程 ' + long), card.join('、'))
+        const range = page.locator('#route .range')
+        check('路线页', (await range.innerText()).endsWith('· ' + short), await range.innerText())
+        check('没有截断', await range.evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
+        const hit = await clashes(page, routeParts)
+        check('不重叠', !hit.length, hit.join('、'))
+        await page.click('[data-act=sources]')
+        check('来源窗口', (await page.locator('dialog .reading').innerText()).includes('返程 ' + long))
+        await page.click('dialog [data-act=close]')
+        await page.click('[data-act=search]')
+        await page.fill('#q', t.name)
+        check('清单', (await page.locator(`.entry[data-id="${id}"]`).innerText()).includes('· ' + short))
+      })
+    }
+  }, phone(360, 640))
+  report('返程', rows)
+}
+
+// 待核标记：四种范围各取有疑问的，另取没有疑问的。分享入口和普通入口都看。
+async function doubts() {
+  const rows = []
+  const ids = ['yubeng', 'qingcheng', 'dingshan', 'nanhuang', 'kosciuszko', 'preikestolen', 'jiuxi', 'mont-blanc', 'wufengshan', 'genglou-approach']
+  await share([[360, 640], [320, 568], [568, 320]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const id of ids)
+      for (const path of [`r/${id}/`, `?trail=${id}`]) {
+        const t = trails.find((t) => t.id === id)
+        const check = job(rows, `${w}×${h} ${path}`)
+        await guard(check, async () => {
+          const asked = []
+          page.removeAllListeners('request')
+          page.on('request', (r) => asked.push(new URL(r.url()).pathname))
+          await visit(page, path)
+          check('首屏不取体检报告', !asked.some((p) => p.startsWith('/audit/')), asked.join())
+          const row = await page.evaluate((id) => fetch('/audit/index.json').then((r) => r.json()).then((x) => x.rows.find((r) => r.id === id)), id)
+          const label = `${row.coverage} · ${row.doubts.length ? '待核' : '来源'}`
+          const button = page.locator('.place [data-act=sources]')
+          check('标记与报告一致', (await button.innerText()).trim() === label, await button.innerText())
+          const name = await button.getAttribute('aria-label')
+          check('读屏名称', row.doubts.length ? name === label + '，查看待核原因与来源' : name === null, name)
+          const box = await button.boundingBox()
+          check('首屏看得见', box.x >= 0 && box.y >= 0 && box.x + box.width <= w && box.y + box.height <= h, JSON.stringify(box))
+          const bad = w >= 360 ? await reach(page) : []
+          check('按钮够大', !bad.length, bad.join('、'))
+          const hit = await clashes(page, routeParts)
+          check('不重叠', !hit.length, hit.join('、'))
+          await page.screenshot({ path: join(out, `待核-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 80 })
+          await button.click()
+          await page.locator('.health li').first().waitFor()
+          if (!row.doubts.length) return check('没有疑问就不写', !(await page.locator('.doubts').innerText()).trim())
+          const heading = page.locator('.doubts h3')
+          check('写明几项', (await heading.innerText()) === `待核 · ${row.doubts.length} 项`)
+          const seen = await page.locator('.doubts li').first().evaluate((e) => {
+            const b = e.getBoundingClientRect(), hit = document.elementFromPoint(b.x + 20, b.y + 16)
+            return !!hit && e.contains(hit)
+          })
+          check('不用滚动就看到原因', seen)
+          check('写明没有实地核验', (await page.locator('.health').innerText()).includes('未经实地核验'))
+          await page.screenshot({ path: join(out, `待核原因-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 80 })
+        })
+      }
+  }, phone(360, 640))
+  // 报告读不到时仍写明待核。
+  await share(['yubeng', 'jiuxi'], (page, id) => {
+    const check = job(rows, '报告断网 ' + id)
+    return guard(check, async () => {
+      await visit(page, `r/${id}/`)
+      await page.route('**/audit/**', (route) => route.abort('internetdisconnected'))
+      await page.click('[data-act=sources]')
+      await page.locator('.health', { hasText: '没有读到' }).waitFor()
+      const words = await page.locator('.doubts').innerText()
+      check('标记不丢', id === 'yubeng' ? /待核[\s\S]*原因没有读到/.test(words) : !words.trim(), words)
+    })
+  }, phone(360, 640))
+  // 不运行脚本。
+  await share([[320, 568], [360, 640], [568, 320]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const [id, range] of [['yubeng', '全线 · 待核'], ['qingcheng', '选段 · 待核'], ['dingshan', '相关段 · 待核'], ['nanhuang', '接驳段 · 待核'], ['jiuxi', '选段']]) {
+      const check = job(rows, `${w}×${h} 无脚本 ${id}`)
+      await guard(check, async () => {
+        await page.goto(`${site}r/${id}/`)
+        const words = (await page.locator('#card').innerText()).replace(/\s+/g, ' ')
+        const marked = range.includes('待核')
+        check('范围', words.includes(`范围 ${range} 返程`), words)
+        check('原因', words.includes('待核原因：') === marked && words.includes('待核') === marked, words)
+        const box = await page.locator('#card').boundingBox()
+        check('卡片在屏内', box.x >= 0 && box.y >= 0 && box.x + box.width <= w && box.y + box.height <= h, JSON.stringify(box))
+      })
+    }
+  }, { ...phone(360, 640), javaScriptEnabled: false })
+  report('待核', rows)
+}
+
+// 已经实测出错的几处边界，连同相邻的临界尺寸。
+const routeParts = ['header', '.switch', '.lens button', '.place', '#route h1', '.range', '.gap', '.stats', '.actions button', '#controls', '#profile']
+async function tight() {
+  const rows = []
+  // 矮横屏的路线切换热区，和 38% 宽的剖面里的动态里程。
+  await share([[844, 390], [740, 360], [667, 375], [568, 320]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const id of ['yubeng', 'badu-wulong', 'jiuxi', 'mont-blanc']) {
+      const check = job(rows, `${w}×${h} ${id}`)
+      await guard(check, async () => {
+        await visit(page, `r/${id}/?at=0.99`)
+        const bad = await reach(page)
+        check('按钮够大', !bad.length, bad.join('、'))
+        await reading(page, check)
+      })
+    }
+    if (w > 640) return
+    for (const id of ['jiuxi', 'xiongying'])
+      for (const spot of [1, 2]) {
+        const check = job(rows, `${w}×${h} 全景 ${id} ${spot}`)
+        await guard(check, async () => {
+          await page.context().unroute('https://www.google.com/**')
+          await page.context().route('https://www.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<body>stub</body>' }))
+          await page.goto(`${site}r/${id}/?view=360&spot=${spot}`, { waitUntil: 'domcontentloaded' })
+          await page.locator('dialog.hosted[open]').waitFor()
+          await settle(page)
+          const bad = await reach(page)
+          check('按钮够大', !bad.length, bad.join('、'))
+          const words = page.locator('.host-distance')
+          check('本段里程完整', /^本段 [\d.]+ km · 距线/.test(await words.innerText()) && (await words.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().bottom <= innerHeight)), await words.innerText())
+          const tall = (await page.locator('.host-player').boundingBox()).height
+          check('画面不变矮', tall > 128, tall)
+        })
+      }
+  }, phone(568, 320))
+  // 短竖屏展开剖面再漫游：标题在剖面之上、视角按钮之下。
+  await share([360, 365, 366, 370, 375, 380, 381, 390].flatMap((w) => [568, 600, 601, 640, 700].map((h) => [w, h])), async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const id of ['mont-blanc', 'jiuxi', 'xiongying', 'yubeng']) {
+      const check = job(rows, `${w}×${h} 漫游 ${id}`)
+      await guard(check, async () => {
+        await visit(page, `r/${id}/`)
+        await page.click('[data-act=fold]')
+        await page.click('[data-act=reset]')
+        await page.click('[data-act=play]')
+        await page.locator('#atlas.tour').waitFor()
+        await settle(page)
+        const hit = await page.evaluate(() => {
+          const range = document.createRange()
+          range.selectNodeContents(document.querySelector('#route h1'))
+          const a = range.getBoundingClientRect()
+          return ['#profile', '#controls', '.lens', '.switch'].filter((s) => { const b = document.querySelector(s).getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top })
+        })
+        check('标题没被挡住', !hit.length, hit.join('、'))
+      })
+    }
+  }, phone(360, 640))
+  // 地名最长的几条，和原来压到工具列的四条。
+  await share([[320, 568], [360, 568], [360, 640]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const id of ['mont-blanc', 'preikestolen', 'plan-aiguille', 'yosemite', 'kosciuszko', 'tongariro', 'fitz-roy', 'zhangli', 'junzhang-baojie']) {
+      const check = job(rows, `${w}×${h} 地名 ${id}`)
+      await guard(check, async () => {
+        await visit(page, `r/${id}/`)
+        const hit = await clashes(page, routeParts)
+        check('不重叠', !hit.length, hit.join('、'))
+        const whole = await page.locator('.place').evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && !!e.querySelector('[data-act=sources]').innerText.trim())
+        check('地名和按钮完整', whole)
+        await page.screenshot({ path: join(out, `地名-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 80 })
+      })
+    }
+    const check = job(rows, `${w}×${h} 剖面读数`)
+    await guard(check, async () => {
+      await visit(page, 'r/mont-blanc/?at=0.99')
+      await reading(page, check)
+    })
+  }, phone(360, 640))
+  report('边界', rows)
+}
+async function reading(page, check) {
+  await page.click('[data-act=fold]')
+  await settle(page)
+  const seen = await page.evaluate(() => {
+    const e = document.querySelector('#sample'), title = document.querySelector('.profile-title')
+    const range = document.createRange()
+    range.selectNodeContents(e)
+    const [a, b] = [range.getBoundingClientRect(), title.getBoundingClientRect()]
+    return { text: e.textContent, inside: a.left >= b.left && a.right <= b.right && a.top >= b.top - 2 && a.bottom <= b.bottom + 2, tall: b.height }
+  })
+  check('动态里程写明本段，没有截断或撑高', /^本段 [\d.]+ km · /.test(seen.text) && seen.inside && seen.tall <= 27, JSON.stringify(seen))
+}
+
+const jobs = { stations, missing, return: back, search, sources, layout, bare, absence, returns, doubts, tight }
 const chosen = process.argv.slice(2)
 try {
   for (const name of chosen.length ? chosen : Object.keys(jobs)) await jobs[name]()

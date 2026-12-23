@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { aliases, coverageOf, directory, enterMatch, searchListing, walkOf } from '../src/directory.ts'
+import { aliases, coverageOf, directory, enterMatch, returnOf, searchListing, walkOf } from '../src/directory.ts'
 import { checkLink, readLink } from '../src/links.ts'
 import { stopsFor } from '../src/panoramas.ts'
 import { profile } from '../src/profile.ts'
 import * as stations from '../src/stations.ts'
-import { expected } from './expected.mjs'
+import { expected, oneway } from './expected.mjs'
 
 const { indexOf, photoId, shareText, spotOf } = stations
 const file = (name) => readFileSync(new URL('../' + name, import.meta.url))
@@ -91,7 +91,7 @@ test('98 条没有站内实景的路线都在路线页写明，25 条有实景�
   }
 })
 // 只替换浏览器的空壳，运行的是真正的剖面代码。
-function drawProfile(t) {
+function drawProfile(t, progress = 0, read = (nodes) => nodes['#profile'].innerHTML) {
   const shell = () => ({ innerHTML: '', outerHTML: '<svg></svg>', style: { setProperty() {} }, classList: { toggle() {} }, setAttribute() {}, appendChild() {} })
   const nodes = {}
   const { document, matchMedia } = globalThis
@@ -100,8 +100,8 @@ function drawProfile(t) {
     matchMedia: () => ({ matches: false }),
   })
   try {
-    profile(t, {}, () => {})(0)
-    return nodes['#profile'].innerHTML
+    profile(t, {}, () => {})(progress)
+    return read(nodes)
   } finally {
     Object.assign(globalThis, { document, matchMedia })
   }
@@ -167,6 +167,106 @@ test('123 条都有起点、终点、返程，写出的地名都有依据，其�
   }
   assert.deepEqual(baseless, [])
   assert.ok(known > 110, String(known))
+})
+test('8 条有原话证明不含返程，写的就是那句原话；其余不推断', () => {
+  for (const [id, [words, from]] of Object.entries(oneway)) {
+    const t = trails.find((t) => t.id === id)
+    if (from.endsWith('.json')) assert.ok(read(from).find((r) => r.id === id).description.includes(words), id)
+    else {
+      const text = String(file(from))
+      const own = text.split('\n').filter((l) => l.startsWith('|') && (l.includes(t.source) || l.includes(`| ${t.name} |`)))
+      assert.equal(own.length, 1, id)
+      // 浙西三条写在表前的总说明里，其余写在自己那一行。
+      assert.ok((from === 'data/浙西.md' ? text.split('\n')[2] : own[0]).includes(words), id)
+    }
+    assert.equal(walkOf(id).back, words, id)
+    assert.equal(returnOf(walkOf(id)), words, id)
+  }
+  const count = (back) => trails.filter((t) => walkOf(t.id).back === back).length
+  assert.deepEqual([count('首尾相接'), count('只展示去程'), count('返程未知')], [12, 2, 123 - 12 - 2 - 8])
+  // 只写了不含闭环接驳，没有说明怎么返回。
+  assert.equal(walkOf('hugouya').back, '返程未知')
+})
+test('剖面上的动态里程写明本段', () => {
+  for (const t of trails) {
+    const label = drawProfile(t, 0.5, (nodes) => nodes['#sample'].textContent)
+    assert.match(label, /^本段 [\d.]+ km · -?[\d,]+ m$/, t.id)
+    assert.ok(label.startsWith(`本段 ${(t.length / 2000).toFixed(1)} km`), `${t.id} ${label}`)
+  }
+})
+
+// 按屏幕尺寸取出生效的样式，核对浏览器里量到的边界。只比较写法相同的选择器，不算优先级。
+function sheet(name, width, height) {
+  const holds = (query) => query.split(',').some((part) => [...part.matchAll(/\(([\w-]+):\s*(\w+)\)/g)].every(([, key, value]) => {
+    if (key === 'orientation') return value === (width > height ? 'landscape' : 'portrait')
+    const [, bound, side] = /^(max|min)-(width|height)$/.exec(key) ?? []
+    if (!bound) return false
+    const size = side === 'width' ? width : height
+    return bound === 'max' ? size <= parseFloat(value) : size >= parseFloat(value)
+  }))
+  const rules = []
+  const collect = (text) => {
+    for (const [, query, inner, selectors, body] of text.matchAll(/@media([^{]+)\{((?:[^{}]*\{[^{}]*\})*)\s*\}|([^{}]+)\{([^{}]*)\}/g))
+      if (inner !== undefined) holds(query) && collect(inner)
+      else rules.push([selectors.split(/,(?![^()]*\))/).map((s) => s.trim()), body])
+  }
+  collect(String(file(name)).replace(/\/\*[\s\S]*?\*\//g, ''))
+  return (selector, property) => rules.filter(([list]) => list.includes(selector)).flatMap(([, body]) => body.split(';')).map((d) => /^\s*([\w-]+)\s*:\s*(.+?)\s*$/s.exec(d)).filter((d) => d?.[1] === property).at(-1)?.[2]
+}
+const style = (width, height) => {
+  const get = sheet('src/style.css', width, height)
+  return Object.assign((...a) => parseFloat(get(...a)), { get })
+}
+test('矮横屏：路线切换的 44 像素热区在顶栏之下、视角按钮之上', () => {
+  for (const [w, h] of [[844, 390], [740, 360], [667, 375], [568, 320], [932, 430]]) {
+    const px = style(w, h)
+    const middle = px('.switch', 'top') + px('.switch', 'height') / 2
+    assert.ok(middle - 22 >= px('header', 'height'), `${w}×${h} 热区上边 ${middle - 22}，顶栏到 ${px('header', 'height')}`)
+    // 视角按钮：12 像素字、上下各 7 像素内边距、1 像素边框。
+    const lens = px('.lens', 'top') + (12 * 1.55 + 14 + 2) / 2
+    assert.ok(middle + 22 <= lens - 22, `${w}×${h} 热区下边 ${middle + 22}，视角按钮从 ${lens - 22}`)
+  }
+})
+test('矮横屏的全景窗口：站名文字不伸进翻站按钮，也不多占画面', () => {
+  for (const [w, h] of [[568, 320], [667, 375], [740, 360]]) {
+    const get = sheet('src/hosted.css', w, h)
+    const px = (...a) => parseFloat(get(...a) ?? 0)
+    const line = px('.host-panel :is(.host-counter,.host-title,.host-distance)', 'line-height')
+    // 中文字体的字高约为字号的 1.45 倍，比行高多出的部分上下各一半，点击会落在文字上。
+    const over = (px('.host-title', 'font-size') * 1.45 - line) / 2
+    const space = px('.host-panel::before', 'height')
+    assert.ok(space >= over + 0.5, `${w}×${h} 伸出 ${over}，留白 ${space}`)
+    assert.ok(space + 2 * px('.hosted .host-panel', 'padding-block') <= 6, `${w}×${h}`)
+  }
+})
+test('短竖屏展开剖面漫游：说明折成两行时，标题让出一行', () => {
+  for (const h of [568, 600, 640, 667, 690, 700])
+    for (let w = 320; w <= 400; w++) {
+      const px = style(w, h)
+      const gutter = parseFloat(px.get(':root', '--gutter'))
+      // 左右边距、工具列、内边距和边框以外的宽度。勃朗峰那句在 262 像素里放不下，多留 8 像素。
+      const room = w - gutter * 2 - 52 - 24 - 2
+      if (room > 270) continue
+      for (const [part, single] of [['.lane-note', 260], ['.with-lanes', 290]])
+        assert.ok(px(`#atlas.tour:has(#profile:not(.fold) ${part}) h1`, 'bottom') >= single + 18, `${w}×${h} ${part}`)
+    }
+})
+test('短竖屏：地名和来源按钮的热区不碰右侧工具列', () => {
+  for (const [w, h] of [[320, 568], [360, 568], [360, 640], [375, 667], [390, 690]]) {
+    const { get } = style(w, h)
+    const [margin, gutter] = ['--margin', '--gutter'].map((k) => parseFloat(get(':root', k)))
+    const less = Number(/^calc\(100% - (\d+)px\)$/.exec(get('.place', 'max-width') ?? '')?.[1])
+    // 热区比按钮右边多 8 像素，工具列宽 44 像素。
+    assert.ok(w - margin - less + 8 <= w - gutter - 44, `${w}×${h} 只让出 ${less}`)
+  }
+})
+test('剖面读数最多折成两行，标题行不增高', () => {
+  for (const [w, h] of [[320, 568], [360, 640], [568, 320], [844, 390], [1280, 800]]) {
+    const px = style(w, h)
+    assert.ok(px('#sample', 'line-height') * 2 <= px('.profile-title', 'line-height'), `${w}×${h}`)
+    assert.equal(px.get('.profile-title', 'white-space'), 'nowrap')
+    assert.equal(px.get('#sample', 'white-space'), 'normal')
+  }
 })
 test('写成峰顶或山脚的终点，与剖面的高低相符', () => {
   for (const t of trails) {

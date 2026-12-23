@@ -12,6 +12,8 @@ export type Detail = Trail & {
   picture: number
   // Full name of the second route drawn from the same start.
   mate?: string
+  // The check at build time (scripts/audit.ts) found something a reader should know.
+  doubtful?: boolean
 }
 const listed = [
   'id', 'name', 'region', 'place', 'country', 'description', 'coverage', 'approach',
@@ -19,7 +21,7 @@ const listed = [
 ] as const
 export const brief = (t: Trail) =>
   Object.fromEntries(listed.filter((key) => key in t).map((key) => [key, t[key]]))
-export function detail(t: Trail, trails: Trail[], picture: number): Detail {
+export function detail(t: Trail, trails: Trail[], picture: number, doubtful: boolean): Detail {
   const group = trails.filter((x) => domestic(x) === domestic(t))
   const mate = companionOf(t.id)
   return {
@@ -27,6 +29,8 @@ export function detail(t: Trail, trails: Trail[], picture: number): Detail {
     rank: [group.indexOf(t) + 1, group.length],
     picture,
     mate: mate && trails.find((x) => x.id === mate.id)?.name,
+    // Left out of the file when there is nothing to say.
+    doubtful: doubtful || undefined,
   }
 }
 

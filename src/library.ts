@@ -25,6 +25,7 @@ import {
 import { el, icon, km, meters, pad, tool } from './icons'
 import type { Trail } from './model'
 import { copyText, systemShare } from './report'
+import type { Detail } from './routes'
 import { origins, type Origin } from './sources'
 import { headline, replies, replyText, shareText } from './stations'
 
@@ -390,16 +391,19 @@ function originRow(o: Origin) {
     <small>${field('作者', 'author', o.author)}${field('年份', 'year', o.year)}${field('许可', 'license', license)}</small></li>`
 }
 // What the check at build time found for this route (see scripts/audit.ts).
-async function health(id: string, box: Element) {
+// The doubts have a box of their own at the top. Until they are read, or when they cannot
+// be, it still says that there are some.
+async function health({ id, doubtful }: Detail, box: Element, top: Element) {
+  if (doubtful) top.innerHTML = '<h3>待核</h3><p>正在读取原因…</p>'
   try {
     const r = await fetch(`/audit/${id}.json`)
     if (!r.ok) throw Error(id)
     const { checks, doubts }: { checks: [string, string][]; doubts: string[] } = await r.json()
     const rows = (list: string[]) => `<ul>${list.map((x) => `<li>${x}</li>`).join('')}</ul>`
-    box.innerHTML =
-      (doubts.length ? `<h3>待核 · ${doubts.length} 项</h3>${rows(doubts)}` : '') +
-      `<h3>数据体检</h3>${rows(checks.map(([name, text]) => `<b>${name}</b> ${text}`))}<p>只核对文件之间是否相符，未经实地核验。</p>`
+    top.innerHTML = doubts.length ? `<h3>待核 · ${doubts.length} 项</h3>${rows(doubts)}` : ''
+    box.innerHTML = `<h3>数据体检</h3>${rows(checks.map(([name, text]) => `<b>${name}</b> ${text}`))}<p>只核对文件之间是否相符，未经实地核验。</p>`
   } catch {
+    if (doubtful) top.innerHTML = '<h3>待核</h3><p>原因没有读到，请联网后重新打开。</p>'
     box.textContent = '体检结果没有读到，请关闭后重试。'
   }
 }
@@ -410,6 +414,7 @@ export async function sources(t: Trail) {
     '范围与来源',
     `<div class="reading">
       <h3>${t.name} · ${coverageOf(t)}</h3>
+      <div class="doubts" role="status"></div>
       <p>起点 ${walk.from}<br>终点 ${walk.to}<br>本段里程 ${km(t.length)} km<br>返程 ${returnOf(walk)}</p>
       <p class="warning">仅供预览，不能用于导航。</p>
       <div class="origins" role="status">正在读取来源…</div>
@@ -417,7 +422,7 @@ export async function sources(t: Trail) {
       <p><a href="/credits.txt" target="_blank" rel="noopener">完整署名与许可</a></p>
     </div>`,
   )
-  void health(t.id, dialog.querySelector('.health')!)
+  void health(t as Detail, dialog.querySelector('.health')!, dialog.querySelector('.doubts')!)
   const box = dialog.querySelector('.origins')!
   try {
     const get = async (path: string) => {

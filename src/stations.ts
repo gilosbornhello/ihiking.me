@@ -1,8 +1,9 @@
 import registry from '../data/stations.json'
-import { hasMedia } from './directory'
+import { coverageOf, hasMedia } from './directory'
 import { km, meters } from './icons'
 import type { Trail } from './model'
 import { outlinksFor, stopsFor } from './panoramas'
+import type { Detail } from './routes'
 
 // Links name a station by an id that never changes. Links shared earlier used
 // its number in the list, so data/stations.json keeps every number as it was
@@ -83,6 +84,12 @@ export function absence(t: Trail) {
   return links
     ? `<button data-act="outside" title="查看原网站上的周边画面">${none} · 外链 ${links}</button>`
     : `<span class="no-views">${none}</span>`
+}
+// Opens the sources window. 待核 takes the place of 来源, so the button keeps its size.
+export function sourcesButton(t: Detail, arrow = '') {
+  const label = `${coverageOf(t)} · ${t.doubtful ? '待核' : '来源'}`
+  const about = t.doubtful ? `title="查看待核原因与来源" aria-label="${label}，查看待核原因与来源"` : 'title="查看范围与来源"'
+  return `<button data-act="sources" ${about}>${label}${arrow}</button>`
 }
 // The line under the profile. A route with pictures but no known distances gets none.
 export function profileNote(t: Trail) {

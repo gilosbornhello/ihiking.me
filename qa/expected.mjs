@@ -13,6 +13,17 @@ Object.assign(ends, {
   'badu-wulong': ['乌龙古道山脚', '未知'],
   'badu-ginkgo': ['乌龙古道山脚', '杏福方一站附近（未到园门）'],
 })
+// 有原话证明不含返程的 8 条：页面上的写法、出处文件。写法就是出处里的原话，不从路线名推断。
+export const oneway = {
+  baizhangling: ['按单程展示', 'data/浙西.md'],
+  xingmeijian: ['按单程展示', 'data/浙西.md'],
+  taizijian: ['按单程展示', 'data/浙西.md'],
+  'taizijian-maxiaoling': ['不含回程', 'data/zhejiang.json'],
+  zhangli: ['不含大环线北侧的回程', 'data/zhejiang2.json'],
+  longwangshan: ['不含往返', 'data/zhejiang2.json'],
+  'junzhang-baojie': ['未收湖岸回程', 'data/江苏补线.md'],
+  chuishan: ['仅收上山段', 'data/jiangsu2.json'],
+}
 export function expected(t) {
   const length = `本段 ${(t.length / 1000).toFixed(1)} km`
   const climb = low.includes(t.id) ? '爬升未知' : `爬升约 ${t.ascent.toLocaleString('en-US')} m`

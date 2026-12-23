@@ -57,7 +57,7 @@ export function profile(t: Trail, stage: Stage, moved: () => void) {
     cursor.hidden = !visible
     cursor.style.left = f * 100 + '%'
     cursor.style.setProperty('--level', y(altitude) + '%')
-    const label = km(t.length * f) + ' km · ' + meters(altitude) + ' m'
+    const label = '本段 ' + km(t.length * f) + ' km · ' + meters(altitude) + ' m'
     sample.textContent = visible ? label : ''
     seek.setAttribute('aria-valuetext', label)
   }

@@ -4,7 +4,10 @@ import { existsSync } from 'node:fs'
 import { before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
-import { ends, expected, low, trails } from './expected.mjs'
+import { audit, disk } from '../scripts/audit.ts'
+import { coverageOf } from '../src/directory.ts'
+import * as stations from '../src/stations.ts'
+import { ends, expected, low, oneway, trails } from './expected.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const attribute = (html, pattern) => {
@@ -15,10 +18,11 @@ const attribute = (html, pattern) => {
 const meta = (html, name) => attribute(html, new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)">`, 'g'))
 const assets = (html) => html.match(/<(?:script|link)\b[^>]*>/g)
 
-let pages, main
+let pages, main, files, code
 before(async () => {
   const { output } = await build({ root, logLevel: 'silent', build: { write: false } })
-  const files = new Map(output.map((f) => [f.fileName, String(f.source ?? '')]))
+  files = new Map(output.map((f) => [f.fileName, String(f.source ?? '')]))
+  code = output.map((f) => f.code ?? '').join('\n')
   main = files.get('index.html')
   pages = new Map([...files].filter(([name]) => name.startsWith('r/')))
 })
@@ -59,6 +63,43 @@ test('不运行脚本也能读到全部说明，起终点不知道就写未知',
     for (const text of [t.name, `起点 ${from}`, `终点 ${to}`, `本段里程 ${(t.length / 1000).toFixed(1)} km`, low.includes(t.id) ? '估算爬升 未知' : `估算爬升 约 ${t.ascent.toLocaleString('en-US')} m`, want.gap, '仅供预览，不能用于导航'])
       assert.ok(words.includes(text), `${t.id} 缺「${text}」：${words}`)
   }
+})
+test('待核标记：123 张卡片、路线详情和来源按钮都与重新核对的结果一致', () => {
+  // 重新读原始文件核对一遍，不用构建产物里的报告。
+  const { rows } = audit(disk(new URL('../', import.meta.url)))
+  assert.equal(rows.length, 123)
+  const ranges = new Set()
+  for (const { id, doubts } of rows) {
+    const t = trails.find((t) => t.id === id)
+    const html = pages.get(`r/${id}/index.html`)
+    const range = attribute(html, /<dt>范围<\/dt> <dd>([^<]*)<\/dd>/g)
+    assert.equal(range, coverageOf(t) + (doubts.length ? ' · 待核' : ''), id)
+    const detail = JSON.parse(files.get(`routes/${id}.json`))
+    assert.equal(detail.doubtful, doubts.length ? true : undefined, id)
+    const button = stations.sourcesButton(detail)
+    const label = button.replace(/<[^>]+>/g, '')
+    assert.equal(label, `${coverageOf(t)} · ${doubts.length ? '待核' : '来源'}`, id)
+    assert.match(button, /^<button data-act="sources" /)
+    const without = html.match(/<noscript>[\s\S]*?<\/noscript>/g).join()
+    if (!doubts.length) {
+      assert.doesNotMatch(html + button, /待核|已核|安全|实地/, id)
+      continue
+    }
+    ranges.add(coverageOf(t))
+    // 读屏名称以看得见的字开头，并说明点开能看到什么。
+    assert.ok(button.includes(`aria-label="${label}，查看待核原因与来源"`), button)
+    // 不运行脚本也能读到具体原因，并说明这不是实地核验。
+    for (const text of doubts) assert.ok(without.includes(text), id + text)
+    assert.match(without, /自动核对.*未经实地核验/)
+  }
+  assert.ok(ranges.size >= 3, [...ranges].join())
+  // 报告只按条取用，脚本里没有名单，也没有原因。
+  assert.doesNotMatch(code, /可能是崖壁、栈道或桥面附近/)
+})
+test('8 条不含返程的路线，静态卡片写的是原话', () => {
+  for (const [id, [words]] of Object.entries(oneway))
+    assert.equal(attribute(pages.get(`r/${id}/index.html`), /<dt>返程<\/dt> <dd>([^<]*)<\/dd>/g), words, id)
+  assert.match(pages.get('r/hugouya/index.html'), /<dt>返程<\/dt> <dd>未知<\/dd>/)
 })
 test('与主入口用完全相同的资源，都是根绝对地址，没有内联脚本和 base', () => {
   assert.ok(assets(main).some((tag) => tag.startsWith('<script')))

@@ -9,7 +9,7 @@ const caution = '仅供预览，不能用于导航'
 const plain = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
-export function sharedPage(html: string, t: Trail) {
+export function sharedPage(html: string, t: Trail, doubts: string[]) {
   const { length, ascent } = figures(t)
   const walk = walkOf(t.id)
   const title = plain(headline(t))
@@ -44,12 +44,12 @@ export function sharedPage(html: string, t: Trail) {
           <div><dt>终点</dt> <dd>${plain(walk.to)}</dd></div>
           <div><dt>本段里程</dt> <dd>${length} km</dd></div>
           <div><dt>估算爬升</dt> <dd>${ascent ? `约 ${ascent} m` : '未知'}</dd></div>
-          <div><dt>范围</dt> <dd>${coverageOf(t)}</dd></div>
+          <div><dt>范围</dt> <dd>${coverageOf(t)}${doubts.length ? ' · 待核' : ''}</dd></div>
           <div><dt>返程</dt> <dd>${returnOf(walk)}</dd></div>
         </dl>
         <p>${gap}</p>
         <p class="warning">${caution}</p>
-        <noscript><p>打开 JavaScript 后可看地图和实景。</p></noscript>
+        <noscript>${doubts.length ? `<p>待核原因：${plain(doubts.join(''))}以上由构建时自动核对得出，未经实地核验。</p>` : ''}<p>打开 JavaScript 后可看地图和实景。</p></noscript>
       </section>
       <div class="notice"`,
   )

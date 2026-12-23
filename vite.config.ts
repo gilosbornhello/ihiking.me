@@ -26,11 +26,13 @@ export default defineConfig(() => {
     const t = trails.find((t) => t.id === id)
     if (!t) return
     if (kind === 'bin') return pack(grid(`terrain/${id}.bin`), grid(`horizon/${id}.bin`))
-    return JSON.stringify(detail(t, trails, statSync(path(`sentinel/${id}.webp`)).size)) + '\n'
+    const picture = statSync(path(`sentinel/${id}.webp`)).size
+    return JSON.stringify(detail(t, trails, picture, doubtsOf(t).length > 0)) + '\n'
   }
   // Every route is checked against its files on each build (see scripts/audit.ts).
   let checked: ReturnType<typeof audit> | undefined
   const report = () => (checked ??= audit(disk(new URL('./', import.meta.url))))
+  const doubtsOf = (t: Trail) => report().rows.find((r) => r.id === t.id)!.doubts
   function auditFile(name: string) {
     if (name === 'index.json') return JSON.stringify(report(), null, 1) + '\n'
     const row = report().rows.find((r) => r.id + '.json' === name)
@@ -58,7 +60,7 @@ export default defineConfig(() => {
               this.emitFile({
                 type: 'asset',
                 fileName: `r/${t.id}/index.html`,
-                source: sharedPage(String(main.source), t),
+                source: sharedPage(String(main.source), t, doubtsOf(t)),
               })
           },
         },
