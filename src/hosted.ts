@@ -120,7 +120,8 @@ export function hostedViews(
     get('.host-distance').textContent =
       s.metres == null
         ? '周边'
-        : (s.metres / 1000).toFixed(2) +
+        : '本段 ' +
+          (s.metres / 1000).toFixed(2) +
           ' km · ' +
           ((s.offset ?? 0) < 1 ? '距线不足 1 m' : '距线约 ' + Math.round(s.offset!) + ' m')
     const coverage =

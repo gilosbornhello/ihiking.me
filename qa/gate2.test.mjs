@@ -14,7 +14,8 @@ const views = (id) => read(`public/views/${id}.json`)
 const check = (q) => checkLink(new URLSearchParams(q), trails)
 
 test('站点编号登记与素材逐项一致，编号不重复', () => {
-  assert.deepEqual(Object.keys(registry), ['jiuxi', 'xiongying', 'badu-wulong', 'badu-ginkgo'])
+  assert.deepEqual(Object.keys(registry).slice(0, 4), ['jiuxi', 'xiongying', 'badu-wulong', 'badu-ginkgo'])
+  assert.deepEqual(Object.keys(registry).slice(4).sort(), trails.filter((t) => t.photoCount && !['jiuxi', 'xiongying'].includes(t.id)).map((t) => t.id).sort())
   for (const [id, { real, 360: spheres }] of Object.entries(registry)) {
     const photos = trails.find((t) => t.id === id).photoCount ? views(id) : []
     assert.deepEqual(real, photos.map((v) => [photoId(v.src), v.metres]))
@@ -36,8 +37,8 @@ test('旧序号和稳定编号指向同一站，显示顺序变了也不变', ()
   assert.equal(indexOf('xiongying', 'real', 'p1', ids), -1)
   assert.equal(indexOf('xiongying', 'real', null, ids), -1)
   // 没有登记编号的路线照旧用序号。
-  assert.equal(spotOf('plan-aiguille', 'p9', 7), '8')
-  assert.equal(indexOf('plan-aiguille', 'real', '2', ['a', 'b']), 1)
+  assert.equal(spotOf('yubeng', 'p9', 7), '8')
+  assert.equal(indexOf('yubeng', 'real', '2', ['a', 'b']), 1)
 })
 test('稳定编号的链接：有效的不提示，无效的和跨类型的明说', () => {
   for (const id of ['jiuxi', 'xiongying']) {
@@ -74,10 +75,15 @@ test('里程、爬升和缺口只有一份，路线页和实景窗口共用', ()
   assert.deepEqual(of('jiuxi'), { length: '1.7', ascent: '88', gap: '0.53–0.81 km' })
   assert.deepEqual(of('xiongying'), { length: '10.9', ascent: '810', gap: '6.36–9.20 km' })
   // 没有缺口数据就不写，起伏很小的路线不写爬升。
-  assert.equal(of('mont-blanc').gap, '')
+  const blanc = trails.find((t) => t.id === 'mont-blanc')
+  const edges = [0, ...views('mont-blanc').map((v) => v.metres), blanc.length]
+  const [from, to] = edges.slice(1).map((b, i) => [edges[i], b]).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0]
+  assert.equal(of('mont-blanc').gap, `${(from / 1000).toFixed(2)}–${(to / 1000).toFixed(2)} km`)
   assert.equal(of('badu-wulong').gap, '')
   assert.equal(of('qingshanhu').ascent, '')
-  assert.doesNotMatch(facts(trails.find((t) => t.id === 'qingshanhu')), /爬升|没有实拍/)
+  assert.doesNotMatch(facts(trails.find((t) => t.id === 'qingshanhu')), /爬升/)
+  assert.match(facts(trails.find((t) => t.id === 'qingshanhu')), /没有实拍最长一段 [\d.]+–[\d.]+ km/)
+  assert.doesNotMatch(facts(trails.find((t) => t.id === 'yubeng')), /没有实拍/)
 })
 test('同一参数写了两个不同的值时说明，相同的值不打扰', () => {
   const spot = check('trail=jiuxi&view=real&spot=3&spot=5&at=0.4')

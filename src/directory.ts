@@ -1,5 +1,6 @@
 import { stopsFor } from './panoramas'
 import classics from '../data/classics.json'
+import walks from '../data/walks.json'
 import type { Trail } from './model'
 
 export type Scope = '全部' | '中国' | '江浙沪' | '海外' | '收藏' | '地图选区'
@@ -80,7 +81,7 @@ export const coverageOf = (t: Trail) =>
 
 // Other names for the same route. A name of a neighbouring route or a shared
 // place never belongs here, or a search would open the wrong one.
-const aliases: Record<string, string[]> = {
+export const aliases: Record<string, string[]> = {
   jiuxi: ['九溪', '十八涧', '九溪烟树'],
   xiongying: ['雄鹰线', '虞山雄鹰', '常熟雄鹰线'],
   'badu-wulong': ['乌龙古道', '长兴乌龙古道', '八都岕古道'],
@@ -96,16 +97,20 @@ const aliases: Record<string, string[]> = {
 }
 const nearbyPlaces: Record<string, string> = { wufengshan: '木渎 白象湾' }
 
-// Ends of the drawn track, taken from its description and source notes. Values
-// the sources do not name stay unknown.
-type Walk = { from: string; to: string; back: '返程未知' | '首尾相接' }
-const walks: Record<string, Walk> = {
-  jiuxi: { from: '九溪烟树旁', to: '上龙井路口', back: '返程未知' },
-  xiongying: { from: '龙殿', to: '龙殿', back: '首尾相接' },
-  'badu-wulong': { from: '乌龙古道山脚', to: '未知', back: '返程未知' },
-  'badu-ginkgo': { from: '乌龙古道山脚', to: '杏福方一站附近（未到园门）', back: '返程未知' },
+// Ends of the drawn track, in the words of its description or of the notes in data/.
+// What neither of them names stays unknown. qa/v5.test.mjs checks each against its source.
+export type Walk = { from: string; to: string; back: string }
+export function walkOf(id: string): Walk {
+  const known = (walks as Record<string, string[] | undefined>)[id] ?? []
+  const [from = '未知', to = '未知', back = '返程未知'] = known
+  return { from, to, back }
 }
-export const walkOf = (id: string): Walk | undefined => walks[id]
+export function rangeOf({ from, to }: Walk) {
+  if (from === '未知' && to === '未知') return '起终点未知'
+  return (from === '未知' ? '起点未知' : from) + ' → ' + (to === '未知' ? '终点未知' : to)
+}
+export const returnOf = ({ back }: Walk) =>
+  back === '返程未知' ? '未知' : back === '首尾相接' ? '首尾相接，本段回到起点' : back
 export function localRoutes(trails: Trail[]) {
   const order = (t: Trail) =>
     priorities.includes(t.id) ? priorities.indexOf(t.id) : priorities.length
@@ -184,6 +189,13 @@ export function explicitMatch(rows: Listing[], query: string): Trail | undefined
   const top = rows.filter((_, i) => ranks[i] === best)
   if (best >= 3 && top.length === 1) return top[0].trail
   return best > 0 && rows.length === 1 ? rows[0].trail : undefined
+}
+
+// What Enter opens. The name is judged against every route, so a filter never makes a
+// shared name look unique, and a route the current list leaves out is not opened.
+export function enterMatch(all: Listing[], shown: Listing[], query: string) {
+  const match = explicitMatch(all, query)
+  return match && shown.some((row) => row.trail === match) ? match : undefined
 }
 
 // Two routes from one start, shown together: the current one bright, the other dashed.

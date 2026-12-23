@@ -26,6 +26,16 @@ const elevation: Record<string, Omit<Origin, 'group' | 'link'>> = {
     year: '约 2009',
     license: '在美国属公有领域',
   },
+  'Copernicus DEM GLO-30': {
+    title: 'Copernicus DEM GLO-30',
+    author: 'DLR、Airbus Defence and Space，由欧盟与 ESA 提供',
+    year: '2010–2018（署名年份）',
+    license: '须署名，条款见地形署名文件',
+  },
+  eudem: { title: 'EU-DEM', author: '欧盟 Copernicus', year: '采集年份未注明', license: '须署名，条款见地形署名文件' },
+  ned13: { title: '3DEP（原 NED）', author: usgs, year: '采集年份未注明', license: '须署名 USGS，条款见 Mapzen 说明' },
+  nzlinz: { title: '新西兰地形', author: '新西兰土地信息局（LINZ）', year: '2011（署名年份）', license: 'CC BY 3.0 NZ' },
+  kartverket: { title: '挪威地形', author: 'Kartverket', year: '采集年份未注明', license: 'CC BY 4.0' },
 }
 
 export function origins(t: Trail, near: Grid, far: Grid, image: { urls: string[] }, views: View[]) {
@@ -51,7 +61,7 @@ export function origins(t: Trail, near: Grid, far: Grid, image: { urls: string[]
     const known = elevation[key]
     list.push({
       group: '高程',
-      link: known ? terms : '/terrain/credits.txt',
+      link: known && !key.startsWith('Copernicus') ? terms : '/terrain/credits.txt',
       author: known?.author ?? '见地形署名文件',
       year: known?.year ?? '采集年份未注明',
       license: known?.license ?? '见地形署名文件',

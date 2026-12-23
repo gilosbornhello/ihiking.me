@@ -5,12 +5,14 @@ const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta
 export const trails = read('public/catalog.json')
 const ground = read('data/street-views.json')
 export const low = ['li-river', 'qingdao', 'suzhou-creek', 'santaishan', 'qingshanhu', 'nanhuang', 'dingshan']
-export const ends = {
+// 起终点另由 v5.test.mjs 逐个对照路线说明和选线文档的原话。
+export const ends = Object.fromEntries(Object.entries(read('data/walks.json')).map(([id, [from, to]]) => [id, [from, to]]))
+Object.assign(ends, {
   jiuxi: ['九溪烟树旁', '上龙井路口'],
   xiongying: ['龙殿', '龙殿'],
   'badu-wulong': ['乌龙古道山脚', '未知'],
   'badu-ginkgo': ['乌龙古道山脚', '杏福方一站附近（未到园门）'],
-}
+})
 export function expected(t) {
   const length = `本段 ${(t.length / 1000).toFixed(1)} km`
   const climb = low.includes(t.id) ? '爬升未知' : `爬升约 ${t.ascent.toLocaleString('en-US')} m`

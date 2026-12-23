@@ -13,7 +13,7 @@ import {
   type ListState,
 } from './library'
 import { checkLink, pagePath, readLink, routePath, type Note } from './links'
-import { cityOf, companionOf, coverageOf, domestic as local, hasMedia, localRoutes, regional, surroundOf, walkOf } from './directory'
+import { cityOf, companionOf, coverageOf, domestic as local, hasMedia, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
 import { Stage, type Place } from './stage'
 import { compact, profile } from './profile'
 import { copyText, reportText, systemShare } from './report'
@@ -188,7 +188,7 @@ function paint(t: Trail) {
     <article>
       <div class="place">${icon('MapPin', 17)} ${location}<button data-act="sources" title="查看范围与来源">${coverageOf(t)} · 来源${icon('ChevronRight', 13)}</button></div>
       <h1 class="${t.name.length > 7 ? 'long' : ''}">${t.name}</h1>
-      ${walk ? `<p class="range"><span>${walk.from} → ${walk.to === '未知' ? '终点未知' : walk.to}</span> <span>· ${walk.back}</span></p>` : ''}
+      <p class="range"><span>${rangeOf(walk)}</span> <span>· ${walk.back}</span></p>
       ${gap ? (compact() && coverage(t.id, t.length) ?`<button class="gap" data-act="gap">没有实拍最长一段 ${gap} ${icon('ChartArea', 14)}</button>` : `<p class="gap">没有实拍最长一段 ${gap}</p>`) : ''}
       ${mate ? `<p class="pair"><span><i></i>当前 ${companionOf(mate.id)!.name}</span><span><i class="dashed"></i>同起点 ${mate.name}</span><button aria-label="换到${mate.name}" data-id="${mate.id}" data-local="${inRegion}" data-province="${province}" data-city="${city}">换过去</button></p><p class="ground">${surroundOf(t.id)}</p>` : ''}
       <p class="intro ${t.description.includes('管控') ? 'restricted' : ''}">${t.description}</p>

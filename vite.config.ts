@@ -1,27 +1,22 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { audit, disk } from './scripts/audit.ts'
 import { mobileCopies, mobileCopy } from './scripts/mobile.ts'
 import { sharedPage } from './src/card.ts'
 import type { Trail } from './src/model.ts'
 import { beijing } from './src/report.ts'
 import { brief, detail, pack } from './src/routes.ts'
-import { coverage } from './src/stations.ts'
 
 // The one place to change for a new release. The help window, copied reports
 // and /version.json all take it from here.
-const version = 'v4'
+const version = 'v5'
 
 export default defineConfig(() => {
   const date = beijing(new Date()).slice(0, 10)
   const read = (path: string) =>
     JSON.parse(readFileSync(new URL('./public/' + path, import.meta.url), 'utf8'))
   const trails: Trail[] = read('catalog.json')
-  const photos: Record<string, number[]> = Object.fromEntries(
-    trails
-      .filter((t) => t.photoCount && !coverage(t.id, t.length))
-      .map((t) => [t.id, read(`views/${t.id}.json`).map((v: { metres: number }) => v.metres)]),
-  )
   const path = (name: string) => new URL('./public/' + name, import.meta.url)
   const grid = (name: string) => new Int16Array(new Uint8Array(readFileSync(path(name))).buffer)
   // Everything under /routes/. The dev server makes the same files on request.
@@ -33,13 +28,20 @@ export default defineConfig(() => {
     if (kind === 'bin') return pack(grid(`terrain/${id}.bin`), grid(`horizon/${id}.bin`))
     return JSON.stringify(detail(t, trails, statSync(path(`sentinel/${id}.webp`)).size)) + '\n'
   }
+  // Every route is checked against its files on each build (see scripts/audit.ts).
+  let checked: ReturnType<typeof audit> | undefined
+  const report = () => (checked ??= audit(disk(new URL('./', import.meta.url))))
+  function auditFile(name: string) {
+    if (name === 'index.json') return JSON.stringify(report(), null, 1) + '\n'
+    const row = report().rows.find((r) => r.id + '.json' === name)
+    return row && JSON.stringify(row) + '\n'
+  }
   const root = fileURLToPath(new URL('.', import.meta.url))
   const pictures = readdirSync(path('views')).filter((f) => /^[a-f0-9-]+\.webp$/.test(f))
   return {
     define: {
       __VERSION__: JSON.stringify(version),
       __BUILD_DATE__: JSON.stringify(date),
-      __PHOTO_METRES__: JSON.stringify(photos),
       __ROUTE_IDS__: JSON.stringify(trails.map((t) => t.id)),
     },
     plugins: [
@@ -56,9 +58,27 @@ export default defineConfig(() => {
               this.emitFile({
                 type: 'asset',
                 fileName: `r/${t.id}/index.html`,
-                source: sharedPage(String(main.source), t, photos[t.id]),
+                source: sharedPage(String(main.source), t),
               })
           },
+        },
+      },
+      {
+        // One small file per route for the sources window, and the whole report, which
+        // no page loads. Anything that must not go out stops the build.
+        name: 'route-audit',
+        configureServer(server) {
+          server.middlewares.use('/audit/', (req, res, next) => {
+            const body = auditFile((req.url ?? '').slice(1).split('?')[0])
+            if (body == null) return next()
+            res.end(body)
+          })
+        },
+        generateBundle() {
+          const { errors, rows } = report()
+          if (errors.length) throw Error('逐条体检没有通过：\n' + errors.join('\n'))
+          for (const name of ['index.json', ...rows.map((r) => r.id + '.json')])
+            this.emitFile({ type: 'asset', fileName: 'audit/' + name, source: auditFile(name)! })
         },
       },
       {

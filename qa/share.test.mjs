@@ -50,12 +50,12 @@ test('分享文案带路名、里程、爬升和缺口，不带链接', () => {
   assert.equal(stations.shareText(trail('badu-ginkgo')).split('。')[1], '整段没有站内实景')
   assert.match(stations.shareText(trail('li-river')), /爬升未知。整段没有站内实景。$/)
 })
-test('没有登记的照片路线，缺口由照片里程算出', () => {
+test('青山湖的缺口由照片里程算出', () => {
   const photos = read('public/views/qingshanhu.json').map((v) => v.metres)
   const t = trail('qingshanhu')
   const edges = [0, ...photos, t.length]
   const widest = Math.max(...edges.slice(1).map((m, i) => m - edges[i]))
-  const [from, to] = stations.figures(t, photos).gap.match(/[\d.]+/g).map(Number)
+  const [from, to] = stations.figures(t).gap.match(/[\d.]+/g).map(Number)
   assert.ok(Math.abs((to - from) * 1000 - widest) <= 10)
 })
 test('四种回话都是本人的口气，数字与路线页相同', () => {

@@ -6,7 +6,7 @@ import { stopsFor } from './panoramas'
 
 // Links name a station by an id that never changes. Links shared earlier used
 // its number in the list, so data/stations.json keeps every number as it was
-// when the ids were introduced. Never reorder or remove an entry there.
+// when the ids were introduced. Only ever append there.
 export type Kind = 'real' | '360'
 const registered = registry as unknown as Record<
   string,
@@ -14,14 +14,16 @@ const registered = registry as unknown as Record<
 >
 const ids = (trail: string, kind: Kind) =>
   registered[trail]?.[kind].map((s) => (typeof s === 'string' ? s : s[0]))
-export const photoId = (src: string) => 'p' + /(\d+)\.webp$/.exec(src)?.[1]
+// The whole file name. Panoramas have a UUID, whose last digits alone are not unique.
+export const photoId = (src: string) => 'p' + /([a-f0-9-]+)\.webp$/.exec(src)?.[1]
+const spherical = (id: string) => id.includes('-')
 
 // The number an id had, or the value itself when it is not an id of this list.
 export function numberOf(trail: string, kind: Kind, spot: string | null) {
   const index = ids(trail, kind)?.indexOf(spot ?? '') ?? -1
   return index < 0 ? spot : String(index + 1)
 }
-// What a new link calls the station. Routes without registered ids keep numbers.
+// What a new link calls the station. A route not registered yet keeps numbers.
 export const spotOf = (trail: string, id: string, index: number) =>
   registered[trail] ? id : String(index + 1)
 // Where a station from a link, new or old, is in the list shown now.
@@ -42,26 +44,24 @@ function longestGap(metres: number[], length: number) {
 }
 // Where the pictures along a registered route were taken, and its longest gap.
 export function coverage(trail: string, length: number) {
-  const photos = registered[trail]?.real.map(([, metres]) => metres)
-  if (!photos) return
-  const spheres = (stopsFor(trail) ?? []).flatMap((s) => s.metres ?? [])
+  const real = registered[trail]?.real
+  if (!real) return
+  const photos = real.filter(([id]) => !spherical(id)).map((s) => s[1])
+  const spheres = real.filter(([id]) => spherical(id)).map((s) => s[1])
+  spheres.push(...(stopsFor(trail) ?? []).flatMap((s) => s.metres ?? []))
   const gap = longestGap([...photos, ...spheres], length)
   return { photos, spheres, gap, empty: !photos.length && !spheres.length }
 }
 
 // How long and how hard the route is, and its longest stretch without pictures.
 // The route page, the viewers, the shared pages and the words sent with a link
-// all read these, so they cannot disagree. Photos of routes without registered
-// stations are measured from public/views when the site is built.
-const measured: Record<string, number[] | undefined> =
-  typeof __PHOTO_METRES__ === 'undefined' ? {} : __PHOTO_METRES__
-export function figures(t: Trail, photos = measured[t.id]) {
+// all read these, so they cannot disagree.
+export function figures(t: Trail) {
   const views = coverage(t.id, t.length)
-  const gap = views && !views.empty ? views.gap : ''
   return {
     length: km(t.length),
     ascent: t.peak - t.low < 50 ? '' : meters(t.ascent),
-    gap: gap || (photos?.length ? longestGap(photos, t.length) : ''),
+    gap: views && !views.empty ? views.gap : '',
   }
 }
 // The words that travel with a link.
@@ -70,8 +70,8 @@ export function headline(t: Trail) {
   const { length, ascent } = figures(t)
   return `${t.name} · 本段 ${length} km · ${effort(ascent)}`
 }
-export function gapLine(t: Trail, photos?: number[]) {
-  const { gap } = figures(t, photos)
+export function gapLine(t: Trail) {
+  const { gap } = figures(t)
   return gap ? '没有实拍最长一段 ' + gap : hasMedia(t) ? '' : '整段没有站内实景'
 }
 export const shareText = (t: Trail) => [headline(t), gapLine(t)].filter(Boolean).join('。') + '。'

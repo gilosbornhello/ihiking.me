@@ -183,7 +183,7 @@ export function realViews(
   const buttons = shots.map((shot, i) => {
     const button = document.createElement('button')
     button.innerHTML = `<img data-src="${shot.src.replace('/views/', '/views/small/')}" alt="">${shot.kind === 'sphere' ? '<b>360°</b>' : ''}`
-    button.setAttribute('aria-label', `第 ${i + 1} 站，${km(shot.metres)} 公里`)
+    button.setAttribute('aria-label', `第 ${i + 1} 站，本段 ${km(shot.metres)} 公里`)
     button.onclick = () => pick(i)
     strip.append(button)
     seen.observe(button)
@@ -232,7 +232,7 @@ export function realViews(
     rights.textContent = shot.license + ' · 转码'
     const offset = shot.offset < 1 ? '距线不足 1 m' : '距线约 ' + Math.round(shot.offset) + ' m'
     get('.station').textContent =
-      `${pad(i + 1)} / ${pad(shots.length)}　约 ${(shot.metres / 1000).toFixed(2)} km · ${offset}`
+      `${pad(i + 1)} / ${pad(shots.length)}　本段约 ${(shot.metres / 1000).toFixed(2)} km · ${offset}`
     const kind = get('.view-kind')
     const label = shot.year ? shot.year + ' 年 · ' : ''
     kind.textContent = label + (shot.kind === 'sphere' ? shot.title : '沿途实拍')

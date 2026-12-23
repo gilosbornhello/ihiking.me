@@ -686,13 +686,15 @@ async function pool(items, size, run) {
 async function arrive() {
   const rows = []
   const sphere = read('public/views/mont-blanc.json').findIndex((v) => v.kind === 'sphere') + 1
+  // V5 起所有照片路线的地址都写稳定编号，由图片文件名得出。
+  const shot = (id, n) => { const v = read(`public/views/${id}.json`)[n - 1]; return ['p' + v.src.slice(7, -5), v.metres] }
   const cases = [
     ['沿途照片', 'jiuxi', 'real', stations.jiuxi.real[3].id, stations.jiuxi.real[3].metres],
     ['沿途照片', 'xiongying', 'real', stations.xiongying.real[4].id, stations.xiongying.real[4].metres],
     ['Google 全景', 'jiuxi', '360', 'g1', stations.jiuxi[360][0].metres],
     ['Google 全景', 'xiongying', '360', 'g3', stations.xiongying[360][2].metres],
-    ['沿线全景', 'mont-blanc', 'real', String(sphere), read('public/views/mont-blanc.json')[sphere - 1].metres],
-    ['沿途照片', 'qingshanhu', 'real', '1', read('public/views/qingshanhu.json')[0].metres],
+    ['沿线全景', 'mont-blanc', 'real', ...shot('mont-blanc', sphere)],
+    ['沿途照片', 'qingshanhu', 'real', ...shot('qingshanhu', 1)],
   ]
   await pool(screens, 3, async ([size, options]) => {
     const page = await open(options)

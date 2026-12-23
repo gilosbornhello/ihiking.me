@@ -6,6 +6,7 @@ import { coverage } from './stations'
 export const compact = () => matchMedia('(max-width:760px), (max-height:530px)').matches
 // Shape and label tell the lanes apart. Stretches without a mark have no picture.
 function lane(name: string, metres: number[], length: number) {
+  if (!metres.length) return ''
   const marks = metres.map((m) => `<i style="left:${((m / length) * 100).toFixed(3)}%"></i>`)
   return `<div data-lane="${name}"><b>${name}</b>${marks.join('')}</div>`
 }
@@ -43,7 +44,7 @@ export function profile(t: Trail, stage: Stage, moved: () => void) {
         </svg>
         <div id="cursor" hidden><i></i></div>
         <input id="seek" type="range" aria-label="按里程查看地形" min="0" max="1000" value="0">
-        <div class="km"><span>0 km</span><span>${km(t.length * 0.5)}</span><span>${km(t.length)} km</span></div>
+        <div class="km"><span>0 km</span><span>${km(t.length * 0.5)}</span><span>本段 ${km(t.length)} km</span></div>
         ${lanes ? `<div class="lanes">${lane('照片', views.photos, t.length)}${lane('全景', views.spheres, t.length)}</div>` : ''}
       </div>
     </div>

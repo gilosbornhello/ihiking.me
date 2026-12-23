@@ -1,0 +1,349 @@
+// V5 浏览器验收：25 条 129 站逐站往返、实景回原处、搜索、来源体检、矮屏和无脚本。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations return search sources layout bare]
+// 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。
+// 外部请求一律用替身并记为失败，不联网。同时最多开三个页面。
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
+import { chromium } from 'playwright'
+import { register } from 'tsx/esm/api'
+import { ends, expected, trails } from './expected.mjs'
+
+const out = process.env.OUT || join(process.env.OSSTACK_SCRATCH_ROOT || tmpdir(), 'qa-v5')
+mkdirSync(out, { recursive: true })
+// 别名表直接读源码，普通 node 也能运行本脚本。
+register()
+const { aliases } = await import('../src/directory.ts')
+const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta.url)))
+const dist = fileURLToPath(new URL('../dist', import.meta.url))
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain' }
+let server
+if (!process.env.SITE) {
+  server = createServer((req, res) => {
+    let file = join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname))
+    if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
+    if (!existsSync(file)) return res.writeHead(404).end()
+    const type = types[extname(file)] ?? 'application/octet-stream'
+    const zip = /text|json|svg/.test(type)
+    const body = readFileSync(file)
+    res.writeHead(200, { 'content-type': type, ...(zip ? { 'content-encoding': 'gzip' } : {}) }).end(zip ? gzipSync(body) : body)
+  })
+  await new Promise((go) => server.listen(0, '127.0.0.1', go))
+}
+const site = process.env.SITE || `http://127.0.0.1:${server.address().port}/`
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--use-angle=metal', '--enable-unsafe-swiftshader'] })
+const failures = []
+const report = (name, rows) => {
+  writeFileSync(join(out, name + '.json'), JSON.stringify(rows, null, 1))
+  for (const r of rows.filter((r) => !r.ok)) failures.push(`${name} ${r.name} ${r.detail}`)
+  console.log(name, rows.filter((r) => r.ok).length + '/' + rows.length)
+}
+const job = (rows, prefix) => (name, ok, detail = '') => rows.push({ name: prefix + ' ' + name, ok: !!ok, detail: String(detail) })
+const guard = (check, run) => run().catch((e) => check('中断', false, e.message.split('\n').slice(0, 3).join(' ')))
+const phone = (width, height) => ({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+async function open(options = { viewport: { width: 1000, height: 700 } }) {
+  const context = await browser.newContext(options)
+  await context.route((url) => !url.href.startsWith(site), (route) => {
+    failures.push('外部请求 ' + route.request().url())
+    return route.fulfill({ contentType: 'text/html', body: '<body>stub</body>' })
+  })
+  // 复制的内容留在页面里，不碰系统剪贴板。
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => void (window.copied = text) } })
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', (e) => failures.push('页面错误 ' + e.message))
+  return page
+}
+// 三个页面分头做完同一张清单。
+async function share(list, run, options) {
+  const queue = [...list]
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    const page = await open(options)
+    for (let item; (item = queue.shift()) !== undefined; ) await run(page, item)
+    await page.context().close()
+  }))
+}
+const settle = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))))
+async function visit(page, path) {
+  await page.goto('about:blank')
+  await page.goto(site + path, { waitUntil: 'domcontentloaded' })
+  await page.locator('#route h1').waitFor({ state: 'attached' })
+  await page.locator('#status').waitFor({ state: 'hidden' })
+  await page.locator('#card').waitFor({ state: 'detached' })
+  await settle(page)
+}
+const pictured = trails.filter((t) => t.photoCount)
+const views = (id) => read(`public/views/${id}.json`)
+// 以图片文件的原始顺序为准，不读登记表。
+const idOf = (shot) => 'p' + shot.src.slice('/views/'.length, -'.webp'.length)
+// 窗口还没出现时「提示已隐藏」也算成立，所以先等窗口，再等当前站的图真正载入。
+async function shown(page) {
+  await page.locator('dialog.real[open]').waitFor({ state: 'visible' })
+  await page.waitForFunction(() => {
+    const root = document.querySelector('dialog.real[open]')
+    const image = root?.querySelector('.vista img')
+    // 载入完成时，原图或全景画布二者露出一个，「全图／回正」按钮同时出现。
+    return !!image?.getAttribute('src') && image.complete && image.naturalWidth > 0
+      && (!image.hidden || !root.querySelector('.vista canvas').hidden)
+      && !root.querySelector('.fit').hidden
+      && !!root.querySelector('.strip button[aria-current=true]')
+  })
+  await page.locator('dialog.real[open] .load-state').waitFor({ state: 'hidden' })
+  return page.evaluate(() => {
+    const q = new URLSearchParams(location.search)
+    const root = document.querySelector('dialog.real[open]')
+    return {
+      src: new URL(root.querySelector('.vista img').src).pathname,
+      nth: [...root.querySelectorAll('.strip button')].findIndex((b) => b.getAttribute('aria-current') === 'true'),
+      spot: q.get('spot'),
+      credit: root.querySelector('.credit').innerText,
+      words: root.innerText,
+    }
+  })
+}
+
+// 每站：旧数字链接 → 分享 → 新链接 → 退出。四步都要是同一张原图、同一里程。
+async function stations() {
+  const rows = []
+  const list = pictured.flatMap((t) => views(t.id).map((shot, i) => ({ t, shot, i })))
+  await share(list, async (page, { t, shot, i }) => {
+    const check = job(rows, `${t.name} 第 ${i + 1} 站`)
+    await guard(check, async () => {
+      const go = async (path) => {
+        await page.goto('about:blank')
+        await page.goto(new URL(path, site).href, { waitUntil: 'domcontentloaded' })
+        return shown(page)
+      }
+      // 旧地址有两种写法，轮流用。
+      const old = await go(i % 2 ? `/?trail=${t.id}&view=real&spot=${i + 1}` : `/r/${t.id}/?view=real&spot=${i + 1}`)
+      check('旧数字打开原图', old.src === shot.src && old.nth === i, `${old.src} ${old.nth}`)
+      check('地址改写成稳定编号', old.spot === idOf(shot), old.spot)
+      check('署名和声明都在', old.credit.includes(shot.author) && old.credit.includes(shot.license) && old.words.includes('仅供预览，不能用于导航'), old.credit)
+      check('里程写明本段', old.words.includes(`本段约 ${(shot.metres / 1000).toFixed(2)} km`))
+      await page.click('.share-spot')
+      await page.waitForFunction(() => window.copied)
+      const text = await page.evaluate(() => window.copied)
+      const link = new URL(text.split('\n').at(-1))
+      check('分享文案是这条路线', text.startsWith(`${expected(t).title}。${expected(t).gap}。\n`), text)
+      check('分享链接只用稳定编号', link.pathname === `/r/${t.id}/` && link.searchParams.get('spot') === idOf(shot), link.href)
+      check('分享里程误差不超过 10 米', Math.abs(link.searchParams.get('at') * t.length - shot.metres) <= 10, link.href)
+      const fresh = await go(link.pathname + link.search)
+      check('新链接打开同一张图', fresh.src === shot.src && fresh.nth === i && fresh.spot === idOf(shot), JSON.stringify(fresh.src))
+      await page.click('dialog.real .leave')
+      await page.locator('dialog.real').waitFor({ state: 'detached' })
+      const left = new URL(page.url()).searchParams
+      check('退出后停在这一站', !left.has('spot') && !left.has('view') && Math.abs((Number(left.get('at')) || 0) * t.length - shot.metres) <= 10, page.url())
+    })
+  })
+  check129(rows, list.length)
+  report('逐站', rows)
+}
+const check129 = (rows, n) => job(rows, '总数')('25 条 129 站', pictured.length === 25 && n === 129, n)
+
+// 从路线页打开实景再关掉，回到原来的里程、方向和镜头。
+async function back() {
+  const rows = []
+  const state = (page) => page.evaluate(() => [
+    document.querySelector('#route h1').textContent,
+    document.querySelector('#seek').value,
+    document.querySelector('#needle').style.transform,
+    document.querySelector('#mapScale').textContent + document.querySelector('#mapScale').style.width,
+  ].join(' | '))
+  await share(pictured, async (page, t) => {
+    const check = job(rows, t.name)
+    await guard(check, async () => {
+      await visit(page, `r/${t.id}/?at=0.37`)
+      const before = await state(page)
+      await page.click('[data-act=real]')
+      await shown(page)
+      const next = page.locator('.following:enabled')
+      if (await next.count()) await next.click()
+      await page.click('dialog.real .leave')
+      await page.locator('dialog.real').waitFor({ state: 'detached' })
+      await settle(page)
+      const after = await state(page)
+      const now = Number(new URL(page.url()).searchParams.get('at'))
+      check('原处原镜头', after === before && Math.abs(now - 0.37) * t.length <= 10, `${before} → ${after} ${now}`)
+    })
+  })
+  report('回原处', rows)
+}
+
+// 真实搜索框：输入全名或别名按回车，记下会打开哪条，不真的离开。
+async function search() {
+  const rows = []
+  const names = [
+    ...trails.map((t) => [t.name, t.id]),
+    ...Object.entries(aliases).flatMap(([id, list]) => list.map((name) => [name, id])),
+    ...read('data/classics.json').map((c) => [c.name, c.track]),
+  ]
+  const inside = {
+    全部: () => true,
+    中国: (t) => t.country === '中国',
+    江浙沪: (t) => t.country === '中国' && ['浙江', '江苏', '上海'].includes(t.region),
+  }
+  await share(Object.keys(inside), async (page, scope) => {
+    const check = job(rows, scope)
+    await guard(check, async () => {
+      await visit(page, 'r/jiuxi/')
+      await page.click('[data-act=search]')
+      await page.click(`[data-scope="${scope}"]`)
+      const opened = await page.evaluate((words) => {
+        let picked
+        window.addEventListener('click', (e) => {
+          const entry = e.target.closest?.('.entry')
+          if (!entry) return
+          e.stopImmediatePropagation()
+          picked = entry.dataset.id
+        }, true)
+        const q = document.querySelector('#q')
+        return words.map((word) => {
+          picked = undefined
+          q.value = word
+          q.dispatchEvent(new Event('input', { bubbles: true }))
+          q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+          return { picked, outside: document.querySelector('.outside')?.innerText ?? '' }
+        })
+      }, [...names.map((n) => n[0]), '银杏', '古道', '天目', '惠山'])
+      names.forEach(([name, id], i) => {
+        const t = trails.find((t) => t.id === id)
+        const want = inside[scope](t) ? id : undefined
+        check(name, opened[i].picked === want && (want || opened[i].outside.includes('当前清单外')), JSON.stringify(opened[i]))
+      })
+      for (const [i, word] of ['银杏', '古道', '天目', '惠山'].entries())
+        check('含糊的「' + word + '」不替人选', !opened[names.length + i].picked, opened[names.length + i].picked)
+    })
+  })
+  report('搜索', rows)
+}
+
+// 来源窗口：体检结果、待核原因、外链，与构建时的报告一致。
+async function sources() {
+  const rows = []
+  await share(['jiuxi', 'badu-ginkgo', 'wutai', 'songshan', 'li-river', 'putuo', 'preikestolen', 'tongariro', 'dingshan'], async (page, id) => {
+    const t = trails.find((t) => t.id === id)
+    const check = job(rows, t.name)
+    await guard(check, async () => {
+      const asked = []
+      page.removeAllListeners('request')
+      page.on('request', (r) => asked.push(new URL(r.url()).pathname))
+      await visit(page, `r/${id}/`)
+      check('首屏不取体检报告', !asked.some((p) => p.startsWith('/audit/')))
+      await page.click('[data-act=sources]')
+      await page.locator('.health li').first().waitFor()
+      await page.locator('.origin').first().waitFor()
+      check('只取这一条的体检', asked.filter((p) => p.startsWith('/audit/')).join() === `/audit/${id}.json`, asked.filter((p) => p.startsWith('/audit/')).join())
+      const row = await page.evaluate((id) => fetch('/audit/index.json').then((r) => r.json()).then((x) => x.rows.find((r) => r.id === id)), id)
+      const words = await page.locator('dialog .reading').innerText()
+      const [from, to] = ends[id] ?? ['未知', '未知']
+      for (const text of [`起点 ${from}`, `终点 ${to}`, `本段里程 ${(t.length / 1000).toFixed(1)} km`, '返程', '仅供预览，不能用于导航', ...row.doubts, ...row.checks.map((c) => c[1])]) check('写明 ' + text, words.includes(text))
+      check('待核与报告一致', words.includes('待核 · ') === row.doubts.length > 0)
+      for (const l of row.links) check('只留外链 ' + l.title, (await page.locator(`.origin a[href="${l.link}"]`).count()) === 1)
+      await page.screenshot({ path: join(out, `来源-${id}.jpg`), type: 'jpeg', quality: 80 })
+    })
+  }, phone(360, 740))
+  report('来源', rows)
+}
+
+// 从中心向四边逐像素量真正归按钮自己的范围，与 v4.mjs 相同。
+const reach = (page) => page.evaluate(() => {
+  const root = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('#app')
+  return [...root.querySelectorAll('button')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.disabled && !e.closest('footer')).flatMap((e) => {
+    const b = e.getBoundingClientRect(), strip = e.closest('.strip,.host-stops')?.getBoundingClientRect()
+    if (strip && (b.left < strip.left - 1 || b.right > strip.right + 1)) return []
+    const own = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && e.contains(h) }
+    const x = Math.floor(b.x + b.width / 2) + 0.5, y = Math.floor(b.y + b.height / 2) + 0.5
+    const go = (dx, dy) => { let n = 0; while (n < 900 && own(x + dx * (n + 1), y + dy * (n + 1))) n++; return n }
+    const w = own(x, y) ? go(-1, 0) + go(1, 0) + 1 : 0, h = own(x, y) ? go(0, -1) + go(0, 1) + 1 : 0
+    return w < 44 || h < 44 ? [`${e.ariaLabel || e.innerText.trim()} ${w}×${h}`] : []
+  })
+})
+const clashes = (page, selectors) => page.evaluate((selectors) => {
+  const root = document.querySelector('dialog[open]') ?? document
+  const boxes = selectors.flatMap((s) => [...root.querySelectorAll(s)].map((e) => [s, e.getBoundingClientRect()])).filter(([, r]) => r.width && r.height)
+  const off = boxes.filter(([, r]) => r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5).map(([s]) => s + ' 出屏')
+  return [...off, ...boxes.flatMap(([s, a], i) => boxes.slice(i + 1).filter(([, b]) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 1 && a.bottom - 1 > b.top).map(([o]) => s + '×' + o))]
+}, selectors)
+// 起终点文字最长的几条，加上全部未知的和有照片的。
+async function layout() {
+  const rows = []
+  const long = Object.entries(ends).sort((a, b) => b[1].join('').length - a[1].join('').length).slice(0, 5).map((e) => e[0])
+  const ids = [...new Set([...long, 'gaolishan', 'huangshan', 'sheshan', 'huashanbone', 'preikestolen', 'mont-blanc', 'yubeng'])]
+  await share([[360, 640], [320, 568], [667, 375], [568, 320], [390, 844]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const id of ids) {
+      const t = trails.find((t) => t.id === id)
+      const check = job(rows, `${w}×${h} ${t.name}`)
+      await guard(check, async () => {
+        await visit(page, `r/${id}/`)
+        // 320 只要求可用，360 起按钮至少 44×44。
+        const bad = w >= 360 ? await reach(page) : []
+        check('按钮够大', !bad.length, bad.join('、'))
+        const hit = await clashes(page, ['header', '.switch', '.lens button', '.place', '#route h1', '.range', '.gap', '.stats', '.actions button', '#controls', '#profile'])
+        check('不重叠', !hit.length, hit.join('、'))
+        await page.screenshot({ path: join(out, `${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 80 })
+        if (!t.photoCount) return
+        await page.goto(`${site}r/${id}/?view=real&spot=1`, { waitUntil: 'domcontentloaded' })
+        await shown(page)
+        await settle(page)
+        const over = await clashes(page, ['.facts', '.station', '.locate', '.share-spot', '.reply-spot', '.view-controls', '.credit', '.fit'])
+        check('实景不重叠', !over.length, over.join('、'))
+      })
+    }
+  }, phone(360, 640))
+  report('矮屏', rows)
+}
+
+// 不运行脚本：卡片完整、不出屏。没有 WebGL：文字完整，有平面图。
+async function bare() {
+  const rows = []
+  await share([[320, 568], [360, 640], [568, 320]], async (page, [width, height]) => {
+    await page.setViewportSize({ width, height })
+    for (const id of ['gaolishan', 'yubeng', 'sheshan', 'genglou-approach', 'dayangrabbit']) {
+      const t = trails.find((t) => t.id === id)
+      const check = job(rows, `${width}×${height} 无脚本 ${t.name}`)
+      await guard(check, async () => {
+        await page.goto(`${site}r/${id}/`)
+        const words = (await page.locator('#card').innerText()).replace(/\s+/g, ' ')
+        const [from, to] = ends[id] ?? ['未知', '未知']
+        const range = { sheshan: '选段', 'genglou-approach': '接驳段', dayangrabbit: '相关段', yubeng: '全线' }[id] ?? '选段'
+        for (const text of [`起点 ${from}`, `终点 ${to}`, `范围 ${range}`, '返程', `本段里程 ${(t.length / 1000).toFixed(1)} km`, expected(t).gap, '仅供预览，不能用于导航']) check('写明 ' + text, words.includes(text), words)
+        const box = await page.locator('#card').boundingBox()
+        check('卡片在屏内', box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, JSON.stringify(box))
+      })
+    }
+  }, { ...phone(360, 640), javaScriptEnabled: false })
+  const page = await open(phone(360, 740))
+  await page.context().addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind.startsWith('webgl') ? null : get.call(this, kind, ...a) }
+  })
+  const check = job(rows, '无 WebGL')
+  await guard(check, async () => {
+    await visit(page, 'r/plan-aiguille/')
+    check('平面图', await page.locator('#atlas.flat-mode').count())
+    check('起终点和缺口', /达尔瀑布旁 → 蓝湖[\s\S]*没有实拍最长一段/.test(await page.locator('#route').innerText()))
+    await page.click('[data-act=real]')
+    const first = await shown(page)
+    check('全景用原图代替', views('plan-aiguille').some((s) => s.src === first.src), first.src)
+  })
+  await page.context().close()
+  report('无脚本', rows)
+}
+
+const jobs = { stations, return: back, search, sources, layout, bare }
+const chosen = process.argv.slice(2)
+try {
+  for (const name of chosen.length ? chosen : Object.keys(jobs)) await jobs[name]()
+} finally {
+  await browser.close()
+  server?.close()
+}
+assert.equal(failures.length, 0, '\n' + failures.join('\n'))
+console.log('全部通过，输出在', out)

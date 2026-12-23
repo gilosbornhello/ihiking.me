@@ -5,6 +5,7 @@ import {
   cityOf,
   coverageOf,
   directory,
+  enterMatch,
   explicitMatch,
   domestic as china,
   hasMedia,
@@ -12,8 +13,10 @@ import {
   placeOf,
   provinceOf,
   provinces,
+  rangeOf,
   rankListing,
   regional,
+  returnOf,
   searchListing,
   walkOf,
   type Listing,
@@ -122,9 +125,9 @@ function entry(
     <img src="/covers/${t.id}.jpg" loading="lazy" alt="" width="78" height="56">
     <span class="entry-title">${label} ${saved.has(t.id) ? icon('Bookmark', 14, true) : ''}
       ${badge}
-      ${walk ? `<small class="ends">${walk.from} → ${walk.to === '未知' ? '终点未知' : walk.to}</small>` : ''}
+      <small class="ends">${rangeOf(walk)}</small>
       <small>本段 ${km(t.length)} km · 估算爬升${t.peak - t.low < 50 ? '未知' : ' ' + meters(t.ascent) + ' m'} · <span class="coverage">${coverage}</span></small>
-      <small>${where(t)}${walk ? ' · ' + walk.back : ''}${linked ? ' · 没有站内实景' : ''}</small>
+      <small>${where(t)} · ${walk.back}${linked ? ' · 没有站内实景' : ''}</small>
       ${other ? `<small class="also">${other}</small>` : ''}</span>
     ${viewed ? icon('Check', 18) : icon('ChevronRight', 17)}
   </button>`
@@ -354,9 +357,8 @@ export function library(
     if (e.key !== 'Enter' || e.isComposing) return
     // Closing returns focus to the opener, which this same key would press again.
     e.preventDefault()
-    // Judged against every route: a filter must not make a shared name look unique.
-    const match = explicitMatch(all, q.value)
-    if (match && items.some((row) => row.trail === match))
+    const match = enterMatch(all, items, q.value)
+    if (match)
       results.querySelector<HTMLButtonElement>(`[data-id="${match.id}"]`)?.click()
     else if (all.length) el('.summary span').textContent = all.length + ' 条候选，请点选'
   }
@@ -387,6 +389,20 @@ function originRow(o: Origin) {
     <a href="${o.link}" target="_blank" rel="noopener">${o.title}</a>
     <small>${field('作者', 'author', o.author)}${field('年份', 'year', o.year)}${field('许可', 'license', license)}</small></li>`
 }
+// What the check at build time found for this route (see scripts/audit.ts).
+async function health(id: string, box: Element) {
+  try {
+    const r = await fetch(`/audit/${id}.json`)
+    if (!r.ok) throw Error(id)
+    const { checks, doubts }: { checks: [string, string][]; doubts: string[] } = await r.json()
+    const rows = (list: string[]) => `<ul>${list.map((x) => `<li>${x}</li>`).join('')}</ul>`
+    box.innerHTML =
+      (doubts.length ? `<h3>待核 · ${doubts.length} 项</h3>${rows(doubts)}` : '') +
+      `<h3>数据体检</h3>${rows(checks.map(([name, text]) => `<b>${name}</b> ${text}`))}<p>只核对文件之间是否相符，未经实地核验。</p>`
+  } catch {
+    box.textContent = '体检结果没有读到，请关闭后重试。'
+  }
+}
 export async function sources(t: Trail) {
   const walk = walkOf(t.id)
   open(
@@ -394,12 +410,14 @@ export async function sources(t: Trail) {
     '范围与来源',
     `<div class="reading">
       <h3>${t.name} · ${coverageOf(t)}</h3>
-      ${walk ? `<p>起点 ${walk.from}<br>终点 ${walk.to}<br>本段里程 ${km(t.length)} km<br>返程 ${walk.back === '返程未知' ? '未知' : '首尾相接，本段回到起点'}</p>` : `<p>本段里程 ${km(t.length)} km，返程未计。</p>`}
+      <p>起点 ${walk.from}<br>终点 ${walk.to}<br>本段里程 ${km(t.length)} km<br>返程 ${returnOf(walk)}</p>
       <p class="warning">仅供预览，不能用于导航。</p>
       <div class="origins" role="status">正在读取来源…</div>
+      <div class="health"></div>
       <p><a href="/credits.txt" target="_blank" rel="noopener">完整署名与许可</a></p>
     </div>`,
   )
+  void health(t.id, dialog.querySelector('.health')!)
   const box = dialog.querySelector('.origins')!
   try {
     const get = async (path: string) => {

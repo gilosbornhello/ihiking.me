@@ -2,6 +2,7 @@ import { chromium, webkit, devices } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 
 const site = process.env.SITE || 'http://127.0.0.1:5186/'
@@ -10,6 +11,9 @@ await mkdir(scratch, { recursive: true })
 const dir = await mkdtemp(join(scratch, 'ihiking-scenes-'))
 console.log('Screens', dir)
 const errors = []
+// V5 起地址里写稳定编号。由图片原顺序得出第 n 站的编号。
+const blue = JSON.parse(readFileSync(new URL('../public/views/plan-aiguille.json', import.meta.url)))
+const station = (n) => 'p' + blue[n - 1].src.slice('/views/'.length, -'.webp'.length)
 for (const [name, engine, device] of [
   ['desktop', chromium, { viewport: { width: 1240, height: 768 } }],
   ['android', chromium, devices['Pixel 7']],
@@ -91,9 +95,9 @@ for (const [name, engine, device] of [
     }
     await hit('.following')
     await page.locator('.real .fit:visible').waitFor()
-    assert.equal(new URL(page.url()).searchParams.get('spot'), '9')
+    assert.equal(new URL(page.url()).searchParams.get('spot'), station(9))
     await hit('.auto')
-    await page.waitForURL(/spot=10/)
+    await page.waitForURL((url) => url.searchParams.get('spot') === station(10))
     await hit('.leave')
     await page.locator('.real').waitFor({ state: 'detached' })
     await go('collection=jzh&province=浙江&city=湖州')

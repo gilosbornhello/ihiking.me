@@ -1,4 +1,4 @@
-import { walkOf } from './directory'
+import { coverageOf, returnOf, walkOf } from './directory'
 import type { Trail } from './model'
 import { figures, gapLine, headline } from './stations'
 
@@ -9,11 +9,11 @@ const caution = '仅供预览，不能用于导航'
 const plain = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
-export function sharedPage(html: string, t: Trail, photos?: number[]) {
-  const { length, ascent } = figures(t, photos)
+export function sharedPage(html: string, t: Trail) {
+  const { length, ascent } = figures(t)
   const walk = walkOf(t.id)
   const title = plain(headline(t))
-  const gap = gapLine(t, photos)
+  const gap = gapLine(t)
   const about = `${gap}。${caution}。`
   const put = (from: string | RegExp, to: string) => {
     if (html.split(from).length !== 2) throw Error('分享页找不到要替换的位置 ' + from)
@@ -40,10 +40,12 @@ export function sharedPage(html: string, t: Trail, photos?: number[]) {
     `<section id="card" aria-label="路线说明">
         <h1>${plain(t.name)}</h1>
         <dl>
-          <div><dt>起点</dt> <dd>${plain(walk?.from ?? '未知')}</dd></div>
-          <div><dt>终点</dt> <dd>${plain(walk?.to ?? '未知')}</dd></div>
+          <div><dt>起点</dt> <dd>${plain(walk.from)}</dd></div>
+          <div><dt>终点</dt> <dd>${plain(walk.to)}</dd></div>
           <div><dt>本段里程</dt> <dd>${length} km</dd></div>
           <div><dt>估算爬升</dt> <dd>${ascent ? `约 ${ascent} m` : '未知'}</dd></div>
+          <div><dt>范围</dt> <dd>${coverageOf(t)}</dd></div>
+          <div><dt>返程</dt> <dd>${returnOf(walk)}</dd></div>
         </dl>
         <p>${gap}</p>
         <p class="warning">${caution}</p>
