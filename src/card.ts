@@ -19,11 +19,12 @@ export function sharedPage(html: string, t: Trail, doubts: string[]) {
     if (html.split(from).length !== 2) throw Error('分享页找不到要替换的位置 ' + from)
     html = html.replace(from, () => to)
   }
-  put(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-  put(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${about}">`)
+  // Right after the title: the build puts the whole stylesheet further down, and some
+  // link previews read only the first few kilobytes.
   put(
-    '</head>',
-    `  <meta name="robots" content="noindex">
+    /<title>[^<]*<\/title>/,
+    `<title>${title}</title>
+    <meta name="robots" content="noindex">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="iHiking.me">
     <meta property="og:locale" content="zh_CN">
@@ -31,8 +32,13 @@ export function sharedPage(html: string, t: Trail, doubts: string[]) {
     <meta property="og:description" content="${about}">
     <meta property="og:url" content="${home}/r/${t.id}/">
     <meta property="og:image" content="${home}/covers/${t.id}.jpg">
-    <meta name="twitter:card" content="summary_large_image">
-    <noscript><style>#status{display:none}</style></noscript>
+    <meta name="twitter:card" content="summary_large_image">`,
+  )
+  put(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${about}">`)
+  // Stays last in the head, after the main stylesheet it overrides.
+  put(
+    '</head>',
+    `  <noscript><style>#status{display:none}</style></noscript>
   </head>`,
   )
   put(
