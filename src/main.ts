@@ -13,11 +13,11 @@ import {
   type ListState,
 } from './library'
 import { checkLink, pagePath, readLink, routePath, type Note } from './links'
-import { cityOf, companionOf, coverageOf, domestic as local, hasMedia, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
+import { cityOf, companionOf, coverageOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
 import { Stage, type Place } from './stage'
 import { compact, profile } from './profile'
 import { copyText, reportText, systemShare } from './report'
-import { coverage, facts, figures, headline, shareText } from './stations'
+import { absence, coverage, facts, figures, headline, shareText, viewTitle } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
 import type { Trail } from './model'
 import type { Look, Portrait } from './look'
@@ -179,8 +179,9 @@ function paint(t: Trail) {
       <button data-act="eye" title="以徒步者视角漫游" aria-pressed="false">${icon('Footprints', 17)}<span>第一视角</span></button>
       ${t.photoCount ? `<button data-act="real" title="查看沿途实景">${icon('Camera', 17)}${t.panorama ? '360° 实景' : '实景 ' + t.photoCount}</button>` : ''}
       ${stopsFor(t.id) ? `<button data-act="panoramas" title="查看 360° 实拍全景">${icon('Globe2', 17)}${stopLabel(t.id)}</button>` : ''}
-      ${!hasMedia(t) && works.length ? `<button data-act="outside" title="查看原网站上的周边画面">没有站内实景 · 外链 ${works.length}</button>` : ''}
+      ${works.length ? absence(t) : ''}
       <span class="mine"><button data-act="me" title="换上自己的头像和装备">${icon('UserRound', 17)}我的形象</button><button data-act="movie" title="用我的形象生成竖屏短片">${icon('Clapperboard', 17)}智能成片</button></span>
+      ${works.length ? '' : absence(t)}
       <span id="mapScale" title="画面中心附近的水平距离估算"></span>
       <span class="simulation">模拟步行 · 近景为示意</span>
       ${tool('share-eye', '分享当前视角', 'Share2', 'share-eye', 16)}
@@ -651,8 +652,7 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
     entering = false
     twin = undefined
     const kind = hosted ? '360° 全景' : '沿途实景'
-    const distance = position == null ? '' : ` 约 ${((position * trail.length) / 1000).toFixed(2)} km`
-    document.title = `${trail.name} · ${kind}${distance}`
+    document.title = viewTitle(trail, kind, position)
   }
   function leave(locate?: number) {
     closeReal?.()

@@ -5,9 +5,11 @@ import { test } from 'node:test'
 import { aliases, coverageOf, directory, enterMatch, searchListing, walkOf } from '../src/directory.ts'
 import { checkLink, readLink } from '../src/links.ts'
 import { stopsFor } from '../src/panoramas.ts'
-import { figures, indexOf, photoId, shareText, spotOf } from '../src/stations.ts'
+import { profile } from '../src/profile.ts'
+import * as stations from '../src/stations.ts'
 import { expected } from './expected.mjs'
 
+const { indexOf, photoId, shareText, spotOf } = stations
 const file = (name) => readFileSync(new URL('../' + name, import.meta.url))
 const read = (name) => JSON.parse(file(name))
 const trails = read('public/catalog.json')
@@ -65,9 +67,72 @@ test('未拍最长段在路线页、分享文案里都按真实站距算', () =>
   for (const t of trails) {
     const want = expected(t).gap
     assert.equal(shareText(t), `${expected(t).title}。${want}。`, t.id)
-    const gap = figures(t).gap
-    assert.equal(gap ? '没有实拍最长一段 ' + gap : '整段没有站内实景', want, t.id)
+    assert.equal(stations.gapLine(t), want, t.id)
   }
+})
+
+const none = '整段没有站内实景'
+// 四个 720云 画面加一个 360Cities 画面，只给外链。
+const linked = { 'badu-wulong': 5, 'badu-ginkgo': 5 }
+const plain = (html) => html.replace(/<[^>]+>/g, '').trim()
+test('98 条没有站内实景的路线都在路线页写明，25 条有实景的不写', () => {
+  assert.equal(trails.filter((t) => !t.photoCount).length, 98)
+  for (const t of trails) {
+    const html = stations.absence(t)
+    if (t.photoCount) {
+      assert.equal(html, '', t.id)
+      continue
+    }
+    assert.equal(expected(t).gap, none, t.id)
+    assert.equal(plain(html), linked[t.id] ? `${none} · 外链 ${linked[t.id]}` : none, t.id)
+    // 有外链的才是按钮，其余只是文字，不冒充入口。
+    assert.equal(html.includes('<button data-act="outside"'), !!linked[t.id], t.id)
+    assert.equal(html.includes('<button'), !!linked[t.id], t.id)
+  }
+})
+// 只替换浏览器的空壳，运行的是真正的剖面代码。
+function drawProfile(t) {
+  const shell = () => ({ innerHTML: '', outerHTML: '<svg></svg>', style: { setProperty() {} }, classList: { toggle() {} }, setAttribute() {}, appendChild() {} })
+  const nodes = {}
+  const { document, matchMedia } = globalThis
+  Object.assign(globalThis, {
+    document: { querySelector: (s) => (nodes[s] ??= shell()), createElementNS: shell },
+    matchMedia: () => ({ matches: false }),
+  })
+  try {
+    profile(t, {}, () => {})(0)
+    return nodes['#profile'].innerHTML
+  } finally {
+    Object.assign(globalThis, { document, matchMedia })
+  }
+}
+test('123 条的剖面都写明实拍情况，标记数与素材相符，不写空范围', () => {
+  const ground = read('data/street-views.json')
+  for (const t of trails) {
+    const html = drawProfile(t)
+    const note = plain(html.split('<p class="lane-note">')[1] ?? '')
+    const marks = (name) => ((html.split(`data-lane="${name}"`)[1] ?? '').split('</div>')[0].match(/<i /g) ?? []).length
+    assert.doesNotMatch(html, /undefined|NaN/, t.id)
+    if (!t.photoCount) {
+      assert.ok(note.startsWith(none), `${t.id}「${note}」`)
+      assert.doesNotMatch(note, /最长|km/, t.id)
+      assert.equal(marks('照片') + marks('全景'), 0, t.id)
+      continue
+    }
+    const range = expected(t).gap.replace('没有实拍最长一段 ', '')
+    assert.match(range, /^[\d.]+–[\d.]+ km$/)
+    assert.equal(note, `最长无实拍 ${range} · 位置按拍摄坐标推算`, t.id)
+    const spheres = views(t).filter((s) => s.kind === 'sphere').length
+    assert.equal(marks('照片'), t.photoCount - spheres, t.id)
+    assert.equal(marks('全景'), spheres + (ground[t.id]?.length ?? 0), t.id)
+  }
+})
+test('看实景时浏览器标题写明本段里程，没有里程的周边画面不写', () => {
+  for (const t of pictured)
+    for (const s of views(t)) assert.equal(stations.viewTitle(t, '沿途实景', s.metres / t.length), `${t.name} · 沿途实景 本段约 ${(s.metres / 1000).toFixed(2)} km`)
+  const eagle = trails.find((t) => t.id === 'xiongying')
+  assert.equal(stations.viewTitle(eagle, '360° 全景', 0), '虞山雄鹰线 · 360° 全景 本段约 0.00 km')
+  assert.equal(stations.viewTitle(eagle, '360° 全景'), '虞山雄鹰线 · 360° 全景')
 })
 
 // 起终点必须是该线说明或 data 下选线文档里的原话。

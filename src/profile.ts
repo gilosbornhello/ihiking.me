@@ -1,7 +1,7 @@
 import { el, icon, km, meters } from './icons'
 import { clamp, lerp, type Trail } from './model'
 import type { Stage } from './stage'
-import { coverage } from './stations'
+import { coverage, profileNote } from './stations'
 
 export const compact = () => matchMedia('(max-width:760px), (max-height:530px)').matches
 // Shape and label tell the lanes apart. Stretches without a mark have no picture.
@@ -21,9 +21,7 @@ export function profile(t: Trail, stage: Stage, moved: () => void) {
     .join(' ')
   const views = coverage(t.id, t.length)
   const lanes = views && !views.empty
-  const about = views?.empty
-    ? '整段没有站内实景，所以剖面上没有标记。'
-    : `最长无实拍 ${views?.gap} · 位置按拍摄坐标推算`
+  const note = profileNote(t)
   host.innerHTML = `
     <div class="profile-title">${icon('ChartArea', 17)}海拔剖面
       <span id="sample"></span><button data-act="fold" aria-expanded="true" aria-label="收起或展开海拔剖面">${icon('ChevronDown', 18)}${icon('ChartArea', 19)}</button>
@@ -48,7 +46,7 @@ export function profile(t: Trail, stage: Stage, moved: () => void) {
         ${lanes ? `<div class="lanes">${lane('照片', views.photos, t.length)}${lane('全景', views.spheres, t.length)}</div>` : ''}
       </div>
     </div>
-    ${views ? `<p class="lane-note">${about}</p>` : ''}`
+    ${note && `<p class="lane-note">${note}</p>`}`
   const cursor = el('#cursor'),
     sample = el('#sample'),
     seek = el<HTMLInputElement>('#seek')

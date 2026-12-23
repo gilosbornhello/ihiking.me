@@ -227,9 +227,9 @@ async function place() {
         await seek(p, 0.7)
         await p.click('[data-act=real]')
         await p.locator('.strip button').nth(2).click()
-        const [spot] = registry.xiongying.real[2]
+        const [spot, metres] = registry.xiongying.real[2]
         check('换站后地址是这一站', query(p).get('spot') === spot && query(p).get('trail') === 'xiongying', p.url())
-        check('换站后标题是这一站', /虞山雄鹰线 · 沿途实景 约 [\d.]+ km/.test(await p.title()), await p.title())
+        check('换站后标题是这一站', (await p.title()) === `虞山雄鹰线 · 沿途实景 本段约 ${(metres / 1000).toFixed(2)} km`, await p.title())
         check('看实景时没有挪动地图', (await position(p)) === 0.7)
         await p.reload()
         await p.locator('dialog[open] .leave').click()

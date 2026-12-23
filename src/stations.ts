@@ -2,7 +2,7 @@ import registry from '../data/stations.json'
 import { hasMedia } from './directory'
 import { km, meters } from './icons'
 import type { Trail } from './model'
-import { stopsFor } from './panoramas'
+import { outlinksFor, stopsFor } from './panoramas'
 
 // Links name a station by an id that never changes. Links shared earlier used
 // its number in the list, so data/stations.json keeps every number as it was
@@ -70,10 +70,29 @@ export function headline(t: Trail) {
   const { length, ascent } = figures(t)
   return `${t.name} · 本段 ${length} km · ${effort(ascent)}`
 }
+const none = '整段没有站内实景'
 export function gapLine(t: Trail) {
   const { gap } = figures(t)
-  return gap ? '没有实拍最长一段 ' + gap : hasMedia(t) ? '' : '整段没有站内实景'
+  return gap ? '没有实拍最长一段 ' + gap : hasMedia(t) ? '' : none
 }
+// What the route page says next to the view buttons when none of them shows a picture.
+// Only works on other sites make it a button.
+export function absence(t: Trail) {
+  if (hasMedia(t)) return ''
+  const links = outlinksFor(t.id).length
+  return links
+    ? `<button data-act="outside" title="查看原网站上的周边画面">${none} · 外链 ${links}</button>`
+    : `<span class="no-views">${none}</span>`
+}
+// The line under the profile. A route with pictures but no known distances gets none.
+export function profileNote(t: Trail) {
+  const { gap } = figures(t)
+  if (gap) return `最长无实拍 ${gap} · 位置按拍摄坐标推算`
+  return hasMedia(t) ? '' : none + '，剖面无标记'
+}
+// The browser title while a viewer is open. Nearby views have no distance.
+export const viewTitle = (t: Trail, kind: string, position?: number) =>
+  `${t.name} · ${kind}` + (position == null ? '' : ` 本段约 ${((position * t.length) / 1000).toFixed(2)} km`)
 export const shareText = (t: Trail) => [headline(t), gapLine(t)].filter(Boolean).join('。') + '。'
 export const replies = ['去', '不去', '换一条', '还不确定']
 export function replyText(t: Trail, reply: string) {

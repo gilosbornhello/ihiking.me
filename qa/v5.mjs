@@ -1,5 +1,5 @@
 // V5 浏览器验收：25 条 129 站逐站往返、实景回原处、搜索、来源体检、矮屏和无脚本。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations return search sources layout bare]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations return search sources layout bare absence]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。
 // 外部请求一律用替身并记为失败，不联网。同时最多开三个页面。
 import assert from 'node:assert/strict'
@@ -337,7 +337,119 @@ async function bare() {
   report('无脚本', rows)
 }
 
-const jobs = { stations, return: back, search, sources, layout, bare }
+// 没有站内实景的 98 条：静态卡片消失后，路线页和展开的剖面都要写明。
+const none = '整段没有站内实景'
+const unseen = trails.filter((t) => !t.photoCount)
+// 四个 720云 画面加一个 360Cities 画面，只给外链。
+const linked = { 'badu-wulong': 5, 'badu-ginkgo': 5 }
+async function absent(page, check, t) {
+  const want = linked[t.id] ? `${none} · 外链 ${linked[t.id]}` : none
+  const seen = await page.evaluate((none) => {
+    const found = [...document.querySelectorAll('#route *')].filter((e) => !e.children.length && e.textContent.includes(none))
+    const [e] = found
+    if (!e) return { count: 0 }
+    const b = e.getBoundingClientRect()
+    // 文字本身不接点击，量的时候临时打开，看最上层是不是它。
+    const old = e.style.pointerEvents
+    e.style.pointerEvents = 'auto'
+    const y = b.y + b.height / 2
+    const top = [b.x + 6, b.x + b.width / 2, b.right - 6].every((x) => document.elementFromPoint(x, y) === e)
+    e.style.pointerEvents = old
+    return {
+      count: found.length,
+      text: e.textContent.trim(),
+      button: e.tagName === 'BUTTON',
+      visible: e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && b.width > 40 && b.height > 8,
+      whole: e.scrollWidth <= e.clientWidth + 1,
+      top,
+      card: !!document.querySelector('#card'),
+      words: document.querySelector('#route').innerText,
+    }
+  }, none)
+  check('静态卡片已经消失', seen.card === false, seen.card)
+  check('路线页只写一处', seen.count === 1 && seen.text === want && seen.button === !!linked[t.id], `${seen.count} ${seen.text}`)
+  check('文字真正可见', seen.visible && seen.whole && seen.top, JSON.stringify({ ...seen, words: undefined }))
+  check('没有空范围', !/undefined|NaN|没有实拍最长一段/.test(seen.words ?? 'undefined'), seen.words)
+  const boxes = ['header', '.switch', '.lens button', '.no-views', '#mapScale', '.place', '#route h1', '.range', '.pair', '.intro', '.stats', '.actions button', '#controls', '#profile']
+  const hit = await clashes(page, boxes)
+  check('不重叠', !hit.length, hit.join('、'))
+}
+async function opened(page, check, t) {
+  if (await page.locator('#profile.fold').count()) await page.click('[data-act=fold]')
+  await settle(page)
+  const note = page.locator('#profile .lane-note')
+  const words = (await note.count()) === 1 && (await note.isVisible()) ? await note.innerText() : ''
+  check('展开的剖面写明', words.startsWith(none) && !/undefined|NaN|最长|km/.test(words), words)
+  check('剖面没有标记', !(await page.locator('.lanes i').count()))
+  const hit = await clashes(page, ['.switch', '.lens button', '.no-views', '.actions button', '#profile'])
+  check('展开后不重叠', !hit.length, hit.join('、'))
+}
+async function absence() {
+  const rows = []
+  const visited = new Set()
+  // 国内、海外各一页，从分享页进入，再一直点「下一条」绕回起点。
+  const queue = ['yubeng', trails.find((t) => t.country !== '中国' && !t.photoCount).id]
+  await Promise.all(queue.map(async (first) => {
+    const page = await open(phone(360, 640))
+    const outer = job(rows, '逐条 ' + first)
+    await guard(outer, async () => {
+      await visit(page, `r/${first}/`)
+      let id = first
+      for (let n = 0; n < trails.length; n++) {
+        const t = trails.find((t) => t.id === id)
+        const check = job(rows, t.name)
+        check('标题是这条路线', (await page.locator('#route h1').innerText()) === t.name)
+        if (t.photoCount) {
+          const gap = await page.locator('#route .gap').innerText()
+          check('有实景的仍写最长一段', gap.trim() === expected(t).gap && !(await page.locator('#route').innerText()).includes(none), gap)
+        } else {
+          await absent(page, check, t)
+          await opened(page, check, t)
+        }
+        visited.add(id)
+        await page.click('[data-act=next]')
+        // 新地址在地形载入、文字换好之后才写入。从 /r/ 进入时地址里还没有 trail，不能算换好。
+        await page.waitForFunction((old) => ![null, old].includes(new URLSearchParams(location.search).get('trail')), id)
+        await page.locator('#status').waitFor({ state: 'hidden' })
+        await settle(page)
+        id = new URL(page.url()).searchParams.get('trail')
+        if (id === first) break
+      }
+      outer('绕回起点', id === first, id)
+    })
+    await page.context().close()
+  }))
+  const total = job(rows, '总数')
+  const missed = trails.filter((t) => !visited.has(t.id)).map((t) => t.id)
+  total('123 条都到过，其中 98 条没有站内实景', !missed.length && unseen.length === 98, missed.join())
+
+  // 名称、起终点和说明最占地方的几条，加上两条有外链的，直接打开分享页。
+  const most = (size) => [...unseen].sort((a, b) => size(b) - size(a)).slice(0, 2).map((t) => t.id)
+  const samples = [...new Set([
+    'yubeng', 'li-river', 'badu-wulong', 'badu-ginkgo',
+    ...most((t) => t.name.length), ...most((t) => (ends[t.id] ?? []).join('').length),
+    ...most((t) => (t.description.includes('管控') ? t.description.length : 0)),
+  ])]
+  await share([[320, 568], [360, 640], [568, 320], [667, 375], [844, 390], [1000, 700]], async (page, [w, h]) => {
+    await page.setViewportSize({ width: w, height: h })
+    for (const id of samples) {
+      const t = trails.find((t) => t.id === id)
+      const check = job(rows, `${w}×${h} ${t.name}`)
+      await guard(check, async () => {
+        await visit(page, `r/${id}/`)
+        await absent(page, check, t)
+        const bad = w >= 360 ? await reach(page) : []
+        check('按钮够大', !bad.length, bad.join('、'))
+        await page.screenshot({ path: join(out, `无实景-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 80 })
+        await opened(page, check, t)
+        await page.screenshot({ path: join(out, `无实景剖面-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 80 })
+      })
+    }
+  }, phone(360, 640))
+  report('无实景', rows)
+}
+
+const jobs = { stations, return: back, search, sources, layout, bare, absence }
 const chosen = process.argv.slice(2)
 try {
   for (const name of chosen.length ? chosen : Object.keys(jobs)) await jobs[name]()
