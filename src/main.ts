@@ -75,7 +75,12 @@ function dismissCard() {
   card.classList.add('leaving')
   setTimeout(() => card.remove(), 350)
 }
+// Pictures whose list could not be read, exactly as they were asked for. Kept only as
+// long as the button that asks again is on screen, and never stored. With href, the
+// address still is the link that named them.
+let failed: { again: () => void; href?: string } | undefined
 function warn(notes: Note[]) {
+  if (!notes.some((note) => note.act === 'again')) failed = undefined
   const box = el('.notice')
   box.hidden = !notes.length
   box.replaceChildren(
@@ -207,7 +212,8 @@ function paint(t: Trail) {
         <button class="exit" data-act="reset">退出漫游</button>
       </div>
     </article>`
-  document.title = headline(t)
+  // A map that comes after its viewer leaves the title to the viewer.
+  if (!closeReal) document.title = headline(t)
   el('#track').setAttribute(
     'aria-label',
     '山地模型，拖动旋转，滚轮缩放，方向键调整视角，Home 复位' +
@@ -308,7 +314,8 @@ function prepare(q: URLSearchParams, list = false): Promise<void> | undefined {
 // Shared pages start with the light map.
 const shared = () => location.pathname.startsWith('/r/')
 async function select(t: Trail, then?: () => void) {
-  warn([])
+  // Loading the map of the same route again does not answer for its pictures.
+  if (!failed || t !== current) warn([])
   pending = t
   toastBox.hidden = true
   status.hidden = false
@@ -317,7 +324,9 @@ async function select(t: Trail, then?: () => void) {
   const told = (message: string) => {
     if (pending !== t) return
     if (t.profile) {
-      if (current !== t || document.querySelector('#card')) {
+      // A map still waited for keeps the place its link gave it.
+      if (current === t && stage.waiting) dismissCard()
+      else if (current !== t || document.querySelector('#card')) {
         stage.clear()
         current = t
         paint(t)
@@ -457,13 +466,14 @@ function pageLink(path?: string) {
   return link
 }
 // The address follows what the user did to the map, so that a reload stays there.
-// It replaces the current entry and keeps its state. A viewer has its own address.
+// It replaces the current entry and keeps its state. A viewer has its own address, and
+// so has a link whose pictures can still be asked for again.
 let placing = 0
 let placed = -Infinity
 function place() {
   clearTimeout(placing)
   placing = 0
-  if (!current || pending || globe || closeReal) return
+  if (!current || pending || globe || closeReal || failed?.href === location.href) return
   const url = pageLink()
   const now = url.searchParams
   const was = new URLSearchParams(location.search)
@@ -590,7 +600,8 @@ window.addEventListener('popstate', async () => {
   if (!kept) arrange(q)
   if (list && !notes.length) return restoreList(list)
   if (globe) return
-  if (hasView(q)) return kept ? showReal(q.get('spot'), q.get('view') === '360', false, !!history.state?.linked) : reopen(q)
+  // An entry whose viewer never opened says nothing yet. It is still the link it came from.
+  if (hasView(q)) return kept ? showReal(q.get('spot'), q.get('view') === '360', false, history.state?.linked ?? true) : reopen(q)
   if (kept && viewing) return place()
   if (target.list && !notes.length) openIndex(target.classics)
   if (kept && (q.has('at') || q.get('view') === 'walk')) arrange(q)
@@ -613,7 +624,8 @@ function reopen(q: URLSearchParams) {
 }
 // Whoever opens a link into a viewer has not seen the route page, so the viewer
 // then says how long and hard the route is, until it is closed.
-// Resolves to a note when the station a link names is not there and nothing was opened.
+// Resolves to a note when nothing was opened: the station a link names is not there, or
+// the pictures could not be read.
 async function showReal(
   spot: string | null = null,
   sphere = false,
@@ -625,8 +637,11 @@ async function showReal(
   if (closeReal || (!hosted && !trail.photoCount)) return
   warn([])
   stage.play(false)
-  const startingView = new URLSearchParams(location.search).get('view')
+  const asked = new URLSearchParams(location.search)
+  const startingView = asked.get('view')
   let entering = startingView !== 'real' && startingView !== '360'
+  // The address names these very pictures, rather than others or the map.
+  const named = !entering && (startingView === '360') === sphere && asked.get('spot') === spot
   // The entry underneath keeps the place on the map.
   if (entering) place()
   const controller = new AbortController()
@@ -698,7 +713,10 @@ async function showReal(
     } else {
       const { realViews } = await import('./real')
       const limit = AbortSignal.any([signal, AbortSignal.timeout(15000)])
-      const views = await fetch('/views/' + trail.id + '.json', { signal: limit }).then((r) => r.json())
+      const views = await fetch('/views/' + trail.id + '.json', { signal: limit }).then((r) => {
+        if (!r.ok) throw Error('读取实景清单失败')
+        return r.json()
+      })
       if (signal.aborted) return
       stage.setHidden(true)
       // Nobody asked for this panorama by name, so it is only taken when it is there.
@@ -723,15 +741,21 @@ async function showReal(
     }
   } catch {
     if (signal.aborted) return
-    leave()
-    warn([
-      {
-        text: '实景读取失败。地图、里程和文字说明仍完整。',
-        act: hosted ? 'panoramas' : 'real',
-        label: '重试',
-      },
-    ])
-    return
+    if (named) {
+      // The link stays in the address, so a reload or a copy of it keeps the station.
+      closeReal?.()
+      twin = history.state?.above
+      if (stage.waiting && pending !== trail) void select(trail)
+    } else leave()
+    const note = { text: '实景读取失败。地图、里程和文字说明仍完整。', act: 'again', label: '重试' }
+    warn([note])
+    const { position } = stage
+    failed = {
+      href: named ? location.href : undefined,
+      // Someone who has moved the map since then returns to where they put it.
+      again: () => void showReal(spot, sphere, arriving && stage.position === position, linked),
+    }
+    return note
   }
   if (opened) return
   // The address, the title and the place on the map stay as the link gave them.
@@ -831,6 +855,8 @@ function run(name: string) {
       return void showReal(null, true)
     case 'real':
       return void showReal()
+    case 'again':
+      return failed?.again()
     case 'list':
       if (lastList) return restoreList(lastList)
       if (local(current)) return openIndex()

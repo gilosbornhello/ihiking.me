@@ -1,5 +1,5 @@
 // V5 浏览器验收：25 条 129 站逐站往返、缺站提示、实景回原处、搜索、来源体检、矮屏和无脚本。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing return search sources layout bare absence returns doubts tight]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v5.mjs [stations missing offline returnsearch sources layout bare absence returns doubts tight]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。
 // 外部请求一律用替身并记为失败，不联网。同时最多开两个页面。
 import assert from 'node:assert/strict'
@@ -242,6 +242,139 @@ async function missing() {
     })
   })
   report('缺站', rows)
+}
+
+// 整份照片清单读不到：地址保留点名的站，只在用户点「重试」后再读，读到就打开原来那张。
+async function offline() {
+  const rows = []
+  const [fuji, jiuxi] = ['fuji', 'jiuxi'].map((id) => trails.find((t) => t.id === id))
+  const third = views('fuji')[2], second = views('jiuxi')[1]
+  const list = '**/views/*.json'
+  const nearest = (t, metres) => views(t.id).reduce((a, b) => (Math.abs(b.metres - metres) < Math.abs(a.metres - metres) ? b : a))
+  const again = (page) => page.locator('.notice button', { hasText: '重试' })
+  // 读到失败提示为止。返回清单请求的记录。
+  async function broken(page, path) {
+    await page.unroute(list)
+    await page.route(list, (route) => route.abort('internetdisconnected'))
+    await page.addInitScript(() => { window.entries ??= history.length })
+    await page.goto('about:blank')
+    const asked = []
+    page.removeAllListeners('request')
+    page.on('request', (r) => { if (/^\/views\/[a-z0-9-]+\.json$/.test(new URL(r.url()).pathname)) asked.push(r.url()) })
+    await page.goto(new URL(path, site).href, { waitUntil: 'domcontentloaded' })
+    return asked
+  }
+  const added = (page) => page.evaluate(() => history.length - window.entries)
+  const at = (url) => Number(new URL(url).searchParams.get('at')) || 0
+
+  const cases = [
+    ['分享页旧数字', fuji, '/r/fuji/?view=real&spot=3', third, third.metres],
+    ['稳定编号', fuji, `/?trail=fuji&view=real&spot=${idOf(third)}`, third, third.metres],
+    ['九溪旧数字', jiuxi, '/r/jiuxi/?view=real&spot=2', second, second.metres],
+    ['带里程的稳定编号', fuji, `/r/fuji/?view=real&spot=${idOf(third)}&at=0.250000`, third, 0.25 * fuji.length],
+  ].map(([name, t, path, shot, metres]) => ({ name, t, path, shot, metres }))
+  await share(cases, (page, { name, t, path, shot, metres }) => {
+    const check = job(rows, name)
+    let step = '断网打开链接'
+    return guard(check, async () => {
+      const link = new URL(path, site).href
+      const asked = await broken(page, path)
+      await again(page).waitFor()
+      const place = await landed(page)
+      check('失败后地址和历史没有动', place.url === link && place.still && (await added(page)) === 0, place.url)
+      check('没有自动重试', asked.length === 1, asked.length)
+      check('地图和文字仍能看', (await page.locator('#route h1').innerText()) === t.name && (await page.locator('.notice').innerText()).includes('文字说明仍完整') && place.title === expected(t).title, place.title)
+      const box = await again(page).boundingBox()
+      check('重试够大', box.width >= 44 && box.height >= 44, JSON.stringify(box))
+      await page.screenshot({ path: join(out, `断网-${name}.jpg`), type: 'jpeg', quality: 80 })
+      step = '断网时刷新'
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await again(page).waitFor()
+      check('刷新后仍是原链接', (await landed(page)).url === link, page.url())
+      step = '断网时重试'
+      const before = asked.length
+      await Promise.all([page.waitForEvent('requestfailed', (r) => r.url().endsWith(`/views/${t.id}.json`)), again(page).click()])
+      await again(page).waitFor()
+      check('再次失败仍可重试，地址不变', page.url() === link && asked.length === before + 1, `${page.url()} ${asked.length - before}`)
+      step = '联网后重试'
+      await page.unroute(list)
+      await again(page).click()
+      const seen = await shown(page)
+      check('打开原来的画面', seen.src === shot.src && seen.spot === idOf(shot), `${seen.src} ${seen.spot}`)
+      check('仍有本段事实', (await page.locator('dialog.real .facts').innerText()).includes(`本段 ${(t.length / 1000).toFixed(1)} km`))
+      const title = await page.title()
+      check('标题是这一站', title.startsWith(t.name) && title.includes(`本段约 ${(shot.metres / 1000).toFixed(2)} km`), title)
+      check('提示已收起', await page.locator('.notice').isHidden())
+      step = '分享这一站'
+      await page.click('.share-spot')
+      await page.waitForFunction(() => window.copied)
+      const sent = new URL((await page.evaluate(() => window.copied)).split('\n').at(-1))
+      check('分享的是这一站', sent.pathname === `/r/${t.id}/` && sent.searchParams.get('spot') === idOf(shot) && Math.abs(at(sent.href) * t.length - shot.metres) <= 10, sent.href)
+      step = '关闭'
+      await page.click('dialog.real .leave')
+      const left = await landed(page)
+      check('关闭后回到应在的里程', !new URL(left.url).searchParams.has('spot') && Math.abs(at(left.url) * t.length - metres) <= 10 && Math.abs(left.seek * t.length - metres) <= 10, `${left.url} ${left.seek}`)
+      check('没有多出历史', (await added(page)) === 0, await added(page))
+    }, () => step)
+  })
+
+  const others = {
+    '重试读到清单但缺站': async (page, check) => {
+      await broken(page, '/r/fuji/?view=real&spot=3')
+      await again(page).waitFor()
+      await landed(page)
+      await page.unroute(list)
+      await page.route(list, (route) => route.fulfill({ json: views('fuji').filter((s) => s.src !== third.src) }))
+      await again(page).click()
+      await page.locator('.notice', { hasText: '第 3 站现在不可用' }).waitFor()
+      check('没有换站', !(await page.locator('dialog.real').count()) && new URL(page.url()).searchParams.get('spot') === '3', page.url())
+      check('不再写重试', !(await again(page).count()))
+    },
+    '失败后换路线': async (page, check) => {
+      await broken(page, '/r/fuji/?view=real&spot=3')
+      await again(page).waitFor()
+      await landed(page)
+      await page.click('#route [data-act=next]')
+      await page.waitForFunction(() => ![null, 'fuji'].includes(new URLSearchParams(location.search).get('trail')))
+      const next = await landed(page)
+      check('新路线不带旧站', !new URL(next.url).searchParams.has('spot') && (await page.locator('.notice').isHidden()) && !(await page.locator('dialog.real').count()), next.url)
+      const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))
+      check('没有存到浏览器里', !kept.includes('spot') && !kept.includes(idOf(third)), kept)
+      await page.unroute(list)
+      await page.goBack()
+      const seen = await shown(page)
+      check('退回原链接仍是点名的站', seen.src === third.src, seen.src)
+    },
+    '失败后自己点实景': async (page, check) => {
+      await broken(page, '/r/fuji/?view=real&spot=3')
+      await again(page).waitFor()
+      await landed(page)
+      await page.unroute(list)
+      await page.click('#route [data-act=real]')
+      const seen = await shown(page)
+      check('按当前里程就近打开，不是旧站', seen.src === nearest(fuji, 0).src && seen.spot !== idOf(third), seen.src)
+    },
+    '从地图点开时断网': async (page, check) => {
+      await broken(page, '/?trail=fuji&at=0.600000')
+      await landed(page)
+      await page.click('#route [data-act=real]')
+      await again(page).waitFor()
+      const place = await landed(page)
+      check('地址仍是地图', !new URL(place.url).searchParams.has('view') && Math.abs(at(place.url) - 0.6) * fuji.length <= 10, place.url)
+      await page.unroute(list)
+      await again(page).click()
+      const seen = await shown(page)
+      check('就近打开', seen.src === nearest(fuji, 0.6 * fuji.length).src, seen.src)
+      await page.click('dialog.real .leave')
+      const left = await landed(page)
+      check('回到原处，只多一层历史', Math.abs(at(left.url) - 0.6) * fuji.length <= 10 && (await added(page)) === 1, `${left.url} ${await added(page)}`)
+    },
+  }
+  await share(Object.keys(others), (page, name) => {
+    const check = job(rows, name)
+    return guard(check, () => others[name](page, check))
+  })
+  report('断网', rows)
 }
 
 // 从路线页打开实景再关掉，回到原来的里程、方向和镜头。
@@ -744,7 +877,7 @@ async function reading(page, check) {
   check('动态里程写明本段，没有截断或撑高', /^本段 [\d.]+ km · /.test(seen.text) && seen.inside && seen.tall <= 27, JSON.stringify(seen))
 }
 
-const jobs = { stations, missing, return: back, search, sources, layout, bare, absence, returns, doubts, tight }
+const jobs = { stations, missing, offline, return: back, search, sources, layout, bare, absence, returns, doubts, tight }
 const chosen = process.argv.slice(2)
 try {
   for (const name of chosen.length ? chosen : Object.keys(jobs)) await jobs[name]()
