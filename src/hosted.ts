@@ -149,16 +149,23 @@ export function hostedViews(
       status.textContent = nearby ? '加载慢？' + hint + ' · ' + note : '未能显示？' + hint
     }
     timer = window.setTimeout(slow, 9000)
+    // The browser reports its own error page as loaded, so ask about the network.
+    const offline = () => {
+      if (navigator.onLine) return false
+      status.textContent = '没有网络，联网后点「重载」。站名和里程仍可看'
+      return true
+    }
     frame.onload = () => {
       if (frame !== player.firstChild) return
       clearTimeout(timer)
-      status.textContent = note
+      if (!offline()) status.textContent = note
     }
     frame.onerror = () => {
       if (frame === player.firstChild) slow()
     }
     // Replace the element to avoid adding an iframe navigation to browser history.
     player.replaceChildren(frame)
+    offline()
     change(spotOf(trail.id, s.id, index), s.metres == null ? undefined : clamp(s.metres / trail.length))
   }
   previous.onclick = () => show(current - 1)

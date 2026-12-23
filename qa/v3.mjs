@@ -134,7 +134,8 @@ async function page() {
     const check = job(rows, size + ' 接手')
     await guard(check, async () => {
       let release
-      await live.route('**/catalog.json', async (r) => { await new Promise((go) => (release = go)); await r.fallback() })
+      // V4 起分享页只取自己这条的详情，不再取完整目录。
+      await live.route('**/routes/jiuxi.json', async (r) => { await new Promise((go) => (release = go)); await r.fallback() })
       await live.goto(site + 'r/jiuxi/')
       await live.locator('header .brand').waitFor()
       check('准备好之前卡片还在', await live.locator('#card').isVisible())

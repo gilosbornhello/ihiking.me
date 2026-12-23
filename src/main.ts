@@ -20,6 +20,7 @@ import { copyText, reportText, systemShare } from './report'
 import { coverage, facts, figures, headline, shareText } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
 import type { Trail } from './model'
+import type { Detail } from './routes'
 
 const header = el('header'),
   route = el('#route'),
@@ -159,6 +160,8 @@ function openIndex(classics = false) {
 function paint(t: Trail) {
   const walk = walkOf(t.id)
   const list = group(t)
+  // Without the index, the route's own file says where it stands in the full list.
+  const [rank, total] = whole ? [list.indexOf(t) + 1, list.length] : (t as Detail).rank
   const { length, ascent, gap } = figures(t)
   const mate = stage.companion && companionOf(t.id)
   const works = outlinksFor(t.id)
@@ -168,7 +171,7 @@ function paint(t: Trail) {
   route.innerHTML = `
     <div class="switch">
       <button data-act="list">${icon('List', 18)}${city || province || (inRegion ? '江浙沪' : local(t) ? '中国精选' : '海外精选')} ${icon('ChevronDown', 15)}</button>
-      <div class="counter"><b>${pad(list.indexOf(t) + 1)}</b> / ${list.length}</div>
+      <div class="counter"><b>${pad(rank)}</b> / ${total}</div>
       ${tool('prev', '上一条路线', 'ChevronLeft', '', 18)}${tool('next', '下一条路线', 'ChevronRight', '', 18)}
     </div>
     <div class="lens${t.photoCount || stopsFor(t.id) || works.length ? ' has-photos' : ''}${stopsFor(t.id) || works.length ? ' has-tours' : ''}">
@@ -205,7 +208,7 @@ function paint(t: Trail) {
   el('#track').setAttribute(
     'aria-label',
     '山地模型，拖动旋转，滚轮缩放，方向键调整视角，Home 复位' +
-      (mate ? '。亮线为' + t.name + '，虚线为' + trails.find((x) => x.id === mate.id)!.name : ''),
+      (mate ? '。亮线为' + t.name + '，虚线为' + (t as Detail).mate : ''),
   )
   bookmark()
   updateGraph = profile(t, stage, placeSoon)
@@ -231,8 +234,12 @@ stage.onMode = () => {
   const title = stage.isFlat ? '平面探索' : '3D 探索'
   if (act('home').textContent !== title) act('home').innerHTML = icon('MountainSnow', 19) + title
   flat.textContent = stage.isFlat ? '3D' : '2D'
-  flat.disabled = !stage.supports3D
-  flat.title = stage.supports3D ? '切换至 ' + flat.textContent : '设备不支持 3D'
+  flat.disabled = !stage.supports3D && !stage.canReload
+  flat.title = stage.supports3D
+    ? '切换至 ' + flat.textContent
+    : stage.canReload
+      ? '重新载入 3D'
+      : '设备不支持 3D'
   flat.setAttribute('aria-label', flat.title)
   act('north').disabled = stage.isFlat
   act('contours').disabled = stage.isFlat || stage.firstPerson
@@ -261,27 +268,107 @@ stage.onTime = (progress, playing) => {
     btn.innerHTML = icon(playing ? 'Pause' : 'Play', 18, true) + '<span>' + label + '</span>'
   el('#atlas').classList.toggle('tour', stage.tour)
 }
-async function select(t: Trail) {
+// The catalogue comes in two parts (see routes.ts). A shared route needs only its
+// own file. The index is fetched once something asks for other routes.
+const get = async (url: string) => {
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000) })
+  if (!r.ok) throw Error('读取路线失败')
+  return r.json()
+}
+let whole = false
+let indexing: Promise<void> | undefined
+function everything() {
+  indexing ??= get('/routes/index.json')
+    .then((list: Trail[]) => {
+      // Routes already in use stay the same objects.
+      trails = list.map((t) => trails.find((x) => x.id === t.id) ?? t)
+      whole = true
+    })
+    .finally(() => (indexing = undefined))
+  return indexing
+}
+async function describe(id: string) {
+  const known = trails.find((t) => t.id === id)
+  if (known?.profile) return
+  const t: Detail = await get(`/routes/${id}.json`)
+  if (known) Object.assign(known, t)
+  else trails.push(t)
+}
+// What an address needs before it can be read. Resolves at once when it is there.
+function prepare(q: URLSearchParams, list = false): Promise<void> | undefined {
+  if (whole) return
+  const id = q.get('trail') ?? ''
+  const others = ['collection', 'province', 'city'].some((key) => q.has(key))
+  if (list || others || q.get('view') === 'globe' || !__ROUTE_IDS__.includes(id)) return everything()
+  return trails.some((t) => t.id === id) ? undefined : describe(id)
+}
+// Shared pages start with the light map.
+const shared = () => location.pathname.startsWith('/r/')
+async function select(t: Trail, then?: () => void) {
   warn([])
   pending = t
   toastBox.hidden = true
   status.hidden = false
   status.textContent = '正在载入地形…'
+  // The words do not depend on the terrain, so they need not wait for it.
+  const told = (message: string) => {
+    if (pending !== t) return
+    if (t.profile) {
+      if (current !== t || document.querySelector('#card')) {
+        stage.clear()
+        current = t
+        paint(t)
+        dismissCard()
+      }
+      message += '，文字说明完整'
+    }
+    status.innerHTML = message + ' <button data-act="retry">重试</button>'
+    act('retry').onclick = () => void select(t, then)
+  }
+  const slow = window.setTimeout(() => told('地形载入较慢'), 10000)
   try {
-    if (!(await stage.load(t))) return
+    await describe(t.id)
+    if (pending !== t || !(await stage.load(t, shared()))) return
     pending = undefined
     current = t
     paint(t)
+    // A map that came after its viewer is already at its place.
+    if (stage.position) stage.seek(stage.position)
     status.hidden = true
     dismissCard()
-    if (!stage.supports3D) stage.onError()
+    then?.()
+    if (!stage.supports3D && !stage.canReload) stage.onError()
   } catch (err) {
     if (pending !== t) return
-    pending = undefined
     console.warn(err)
-    status.innerHTML = '地形读取失败 <button data-act="retry">重试</button>'
-    act('retry').onclick = () => void navigate(t)
+    told('地形读取失败')
+  } finally {
+    clearTimeout(slow)
   }
+}
+stage.onLost = () =>
+  warn([
+    {
+      text: '3D 画面中断，已改用平面图。路线、进度和说明都还在。',
+      act: 'reload3d',
+      label: '重新载入 3D',
+    },
+  ])
+stage.onCloser = (state) => {
+  const box = el('.notice')
+  if (state === 'ready') {
+    if (box.querySelector('[data-act=closer]')) warn([])
+    return
+  }
+  // Another notice is about something the user still has to answer.
+  if (!box.hidden && !box.querySelector('[data-act=closer]')) return
+  warn([
+    {
+      text: `近景地形${state === 'slow' ? '载入较慢' : '没有载入'}，路线和文字说明完整。`,
+      act: 'closer',
+      label: '重试',
+    },
+  ])
 }
 // Put the map where an address says it is.
 function arrange(q: URLSearchParams, play = false) {
@@ -292,25 +379,53 @@ function arrange(q: URLSearchParams, play = false) {
   const at = Number(q.get('at')) || 0
   if (Math.abs(stage.position - at) > 1e-5) stage.seek(at)
 }
+// A link to a photo shows the photo. The map behind it is loaded once it is closed.
+function photosFirst(q: URLSearchParams, t: Trail) {
+  const sphere = q.get('view') === '360'
+  const hosted = !!stopsFor(t.id) && (sphere || q.get('spot') === '360')
+  return !!t.photoCount && !hosted && (q.get('view') === 'real' || (sphere && !!t.panorama))
+}
+async function openPhotos(t: Trail, q: URLSearchParams, notes: Note[]) {
+  status.hidden = false
+  status.textContent = '正在载入实景…'
+  await describe(t.id)
+  stage.postpone(t)
+  current = t
+  paint(t)
+  arrange(q)
+  await reopen(q)
+  // Closed already: the map is being loaded and says so itself.
+  if (!pending) {
+    status.hidden = true
+    dismissCard()
+  }
+  if (notes.length) warn(notes)
+}
 async function start() {
   try {
-    trails = await fetch('/catalog.json').then((r) => r.json())
-    const { clean: params, notes } = checkLink(readLink(location), trails)
+    const link = readLink(location)
+    await prepare(link)
+    const { clean: params, notes } = checkLink(link, trails)
     const initial = readRoute(params)
     inRegion = initial.region
     province = initial.province
     city = initial.city
-    await select(initial.trail)
-    if (!current) return
+    if (photosFirst(params, initial.trail)) return void (await openPhotos(initial.trail, params, notes))
     // A link that names a place, even the start, stays there.
-    arrange(params, !matchMedia('(prefers-reduced-motion:reduce)').matches && !params.has('at'))
+    await select(initial.trail, () =>
+      arrange(params, !matchMedia('(prefers-reduced-motion:reduce)').matches && !params.has('at')),
+    )
+    if (!current) return
     if (params.get('view') === 'globe') await view(true)
     else if (hasView(params)) await reopen(params)
     else if (initial.list && !notes.length) openIndex(initial.classics)
     warn(notes)
   } catch {
     status.innerHTML = '无法读取路线 <button data-act="refresh">重新加载</button>'
-    act('refresh').onclick = start
+    act('refresh').onclick = () => {
+      status.textContent = '正在载入地形…'
+      void start()
+    }
   }
 }
 
@@ -414,7 +529,7 @@ async function navigate(
   province = nextProvince === t.region ? nextProvince : ''
   city = nextCity === cityOf(t) ? nextCity : ''
   inRegion = region && regional(t)
-  if (t !== current || pending) await select(t)
+  if (t !== current || pending || stage.waiting) await select(t)
   else if (changed) {
     stage.reset()
     paint(current)
@@ -424,11 +539,33 @@ async function navigate(
     // Going back from the picked route reopens the list on the page it covered.
     if (from) history.replaceState({ ...history.state, list: from }, '')
     history.pushState(null, '', urlFor(t, earth))
+    twin = undefined
   }
   if (earth) await view(true)
 }
+// Closing a viewer by hand leaves its entry on top of the route it was opened from:
+// two entries for one page. The upper one is the twin, and going back from it also
+// passes the lower one, so that a single step returns to what came before.
+let twin: string | undefined = history.state?.twin
 window.addEventListener('popstate', async () => {
-  const { clean: q, notes } = checkLink(readLink(location), trails)
+  const left = twin
+  twin = history.state?.twin
+  if (left && history.state?.under === left) {
+    place()
+    return history.back()
+  }
+  const link = readLink(location)
+  const wait = prepare(link, !!history.state?.list)
+  if (wait) {
+    const entry = history.state
+    try {
+      await wait
+    } catch {
+      return toast('路线清单没有载入，请检查网络后重试')
+    }
+    if (entry !== history.state) return
+  }
+  const { clean: q, notes } = checkLink(link, trails)
   const target = readRoute(q)
   // Closing a viewer with the back button leaves the map as it was.
   const kept = current === target.trail && !pending
@@ -448,7 +585,7 @@ window.addEventListener('popstate', async () => {
   if (list && !notes.length) return restoreList(list)
   if (globe) return
   if (hasView(q)) return kept ? showReal(q.get('spot'), q.get('view') === '360', false, !!history.state?.linked) : reopen(q)
-  if (kept && viewing) return
+  if (kept && viewing) return place()
   if (target.list && !notes.length) openIndex(target.classics)
   if (kept && (q.has('at') || q.get('view') === 'walk')) arrange(q)
 })
@@ -498,10 +635,18 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
     url.searchParams.set('view', hosted ? '360' : 'real')
     url.searchParams.set('spot', name)
     if (position == null && stage.position) url.searchParams.set('at', stage.position.toFixed(6))
-    const state = { origin: stage.place, linked }
-    if (entering) history.pushState(state, '', url)
+    // A twin is reused, or each visit to a viewer would add one more step back.
+    let above: string | undefined = history.state?.above ?? history.state?.twin
+    const push = entering && !above
+    if (push) {
+      above = crypto.getRandomValues(new Uint32Array(2)).join('-')
+      history.replaceState({ ...history.state, under: above }, '')
+    }
+    const state = { origin: stage.place, linked, above }
+    if (push) history.pushState(state, '', url)
     else history.replaceState(state, '', url)
     entering = false
+    twin = undefined
     const kind = hosted ? '360° 全景' : '沿途实景'
     const distance = position == null ? '' : ` 约 ${((position * trail.length) / 1000).toFixed(2)} km`
     document.title = `${trail.name} · ${kind}${distance}`
@@ -509,7 +654,9 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
   function leave(locate?: number) {
     closeReal?.()
     if (locate != null) stage.locate(locate)
-    history.replaceState(null, '', pageLink())
+    twin = history.state?.above
+    history.replaceState(twin ? { twin } : null, '', pageLink())
+    if (stage.waiting) void select(trail, place)
   }
   // The link carries the route, station and distance only. Nothing here changes.
   function spotLink(path = routePath(trail.id)) {
@@ -538,7 +685,8 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
       hostedViews(trail, spot, stage.position, signal, change, leave, switchView, shareSpot, reportSpot, replySpot, heading)
     } else {
       const { realViews } = await import('./real')
-      const views = await fetch('/views/' + trail.id + '.json', { signal }).then((r) => r.json())
+      const limit = AbortSignal.any([signal, AbortSignal.timeout(15000)])
+      const views = await fetch('/views/' + trail.id + '.json', { signal: limit }).then((r) => r.json())
       if (signal.aborted) return
       stage.setHidden(true)
       realViews(
@@ -559,7 +707,13 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
   } catch {
     if (signal.aborted) return
     leave()
-    toast('实景读取失败，请重试')
+    warn([
+      {
+        text: '实景读取失败。地图、里程和文字说明仍完整。',
+        act: hosted ? 'panoramas' : 'real',
+        label: '重试',
+      },
+    ])
   }
 }
 function advance(direction: number) {
@@ -630,8 +784,13 @@ function updateFull() {
   btn.setAttribute('aria-label', btn.title)
 }
 document.addEventListener('fullscreenchange', updateFull)
+const listing = ['list', 'china', 'jzh', 'world', 'search', 'saved', 'earth', 'prev', 'next']
+function withList(run: () => void) {
+  void everything().then(run, () => toast('路线清单没有载入，请检查网络后重试'))
+}
 function action(name: string) {
   if (!current) return
+  if (!whole && listing.includes(name)) return withList(() => action(name))
   if (name !== 'close') returning = false
   const covers = ['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved', 'reply', 'earth']
   if (covers.includes(name) && stage.playing) {
@@ -716,7 +875,14 @@ function run(name: string) {
       return stage.changeZoom(0.8)
     case 'reset':
       return stage.reset()
+    case 'reload3d':
+      if (stage.recover(true)) warn([])
+      break
+    case 'closer':
+      warn([])
+      return stage.retry()
     case 'flat':
+      if (!stage.supports3D && stage.canReload) return run('reload3d')
       return stage.setFlat(!stage.isFlat)
     case 'contours':
       return stage.toggleContours()
@@ -764,7 +930,8 @@ document.addEventListener(
 document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest('button')
   if (!b) return
-  if (b.dataset.id) {
+  if (b.dataset.id && !whole) withList(() => b.click())
+  else if (b.dataset.id) {
     const trail = trails.find((t) => t.id === b.dataset.id)
     const from = b.closest('dialog') ? listState() : undefined
     if (from) {

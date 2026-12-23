@@ -331,8 +331,7 @@ async function layout(part = sizes, label = '') {
             await page.locator(viewer).waitFor()
             if (query.includes('real')) await page.locator('.load-state').waitFor({ state: 'hidden' })
             await settle(page)
-            const known = (b) => /667|568×320/.test(size) && query.includes('360') && ['上一站', '下一站'].includes(b.name)
-            const bad = (await reach(page, 'dialog[open]')).filter((b) => b.bad && !known(b))
+            const bad = (await reach(page, 'dialog[open]')).filter((b) => b.bad)
             rows.push({ name: name + ' 按钮都点得到', ok: !bad.length, detail: bad.map((b) => b.name + ' ' + b.bad).join('、') })
             const [now, before] = [await measure(page, false), await measure(page, true)]
             // 底栏不能变高，其他部分大小不变；不到 1 像素的取整差不算。

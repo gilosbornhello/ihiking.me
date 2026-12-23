@@ -67,7 +67,7 @@ export function surface(
 ) {
   const height = sample(data, n, x, z)
   const k = horizon ? clamp((Math.max(Math.abs(x), Math.abs(z)) - 0.475) * 40) : 0
-  return k > 0 ? lerp(height, sample(horizon!, 256, x / 3, z / 3), k) : height
+  return k > 0 ? lerp(height, sample(horizon!, Math.sqrt(horizon!.length), x / 3, z / 3), k) : height
 }
 
 // With horizon data, a second route may continue beyond the detailed grid.

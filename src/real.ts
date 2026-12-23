@@ -28,6 +28,8 @@ type Shot = {
   v?: number
 }
 
+// Phones get a copy made for them. The original is loaded only when asked for.
+const phone = matchMedia('(max-width:760px),(max-height:530px)')
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 
 // Keep one WebGL context and one texture for the current stop. Ordinary
@@ -57,14 +59,16 @@ function panorama(canvas: HTMLCanvasElement) {
   const observer = new ResizeObserver(draw)
   observer.observe(canvas)
   return {
-    set(image: HTMLImageElement, shot: Shot) {
+    set(image: HTMLImageElement, shot: Shot, keep = false) {
       mat.map?.dispose()
       mat.map = new Texture(image)
       mat.map.colorSpace = SRGBColorSpace
       mat.map.needsUpdate = true
-      yaw = (shot.u ?? 0.5) * 2 * Math.PI
-      pitch = (0.5 - (shot.v ?? 0.5)) * Math.PI
-      camera.fov = 76
+      if (!keep) {
+        yaw = (shot.u ?? 0.5) * 2 * Math.PI
+        pitch = (0.5 - (shot.v ?? 0.5)) * Math.PI
+        camera.fov = 76
+      }
       draw()
     },
     move(dx: number, dy: number, zoom = 1) {
@@ -115,6 +119,7 @@ export function realViews(
       ${panoramas ? '<button class="to-tours">360°</button>' : ''}
       <button class="fit"></button>
     </div>
+    <button class="original" title="载入原清晰度的照片，文件较大" hidden>看原图</button>
     <span class="load-state" role="status"></span>
     <div class="real-bottom">
       <div class="station-line"><div class="station" aria-live="polite"></div>
@@ -138,6 +143,8 @@ export function realViews(
   const next = get<HTMLButtonElement>('.following')
   const auto = get<HTMLButtonElement>('.auto')
   const fit = get<HTMLButtonElement>('.fit')
+  const original = get<HTMLButtonElement>('.original')
+  const originals = new Set<number>()
   const message = get('.load-state')
   const strip = get('.strip')
   const source = get<HTMLAnchorElement>('.credit a')
@@ -146,16 +153,40 @@ export function realViews(
   let index = 0,
     playing = false,
     timer = 0,
+    slow = 0,
     full = false,
     loaded = false
   let globe: ReturnType<typeof panorama> | undefined
+  // While the browser has taken the 3D context away, the plain picture stands in.
+  let dark = false
+  canvas.addEventListener('webglcontextlost', () => {
+    dark = true
+    if (loaded && shots[index].kind === 'sphere') show(index)
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    dark = false
+    if (loaded && shots[index].kind === 'sphere') show(index)
+  })
   const spherical = () => !canvas.hidden && !!globe
+  // Only the thumbnails in sight are loaded.
+  const seen = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue
+        const thumb = target.querySelector('img')!
+        thumb.src = thumb.dataset.src!
+        seen.unobserve(target)
+      }
+    },
+    { root: strip },
+  )
   const buttons = shots.map((shot, i) => {
     const button = document.createElement('button')
-    button.innerHTML = `<img loading="lazy" src="${shot.src.replace('/views/', '/views/small/')}" alt="">${shot.kind === 'sphere' ? '<b>360°</b>' : ''}`
+    button.innerHTML = `<img data-src="${shot.src.replace('/views/', '/views/small/')}" alt="">${shot.kind === 'sphere' ? '<b>360°</b>' : ''}`
     button.setAttribute('aria-label', `第 ${i + 1} 站，${km(shot.metres)} 公里`)
     button.onclick = () => pick(i)
     strip.append(button)
+    seen.observe(button)
     return button
   })
   function play(active: boolean) {
@@ -180,9 +211,11 @@ export function realViews(
     box.classList.toggle('uncropped', full)
     fit.textContent = spherical() ? '回正' : full ? '铺满' : '全图'
   }
-  function show(i: number) {
+  // With keep, a sphere stays turned the way it is.
+  function show(i: number, again = '', keep = false) {
     index = i
     clearTimeout(timer)
+    clearTimeout(slow)
     loaded = false
     const shot = shots[i]
     prior.disabled = i === 0
@@ -203,38 +236,59 @@ export function realViews(
     const kind = get('.view-kind')
     const label = shot.year ? shot.year + ' 年 · ' : ''
     kind.textContent = label + (shot.kind === 'sphere' ? shot.title : '沿途实拍')
-    canvas.hidden = image.hidden = fit.hidden = true
+    canvas.hidden = image.hidden = fit.hidden = original.hidden = true
     message.hidden = false
     message.textContent = '正在载入实景…'
     image.alt = shot.title
+    const offer = (text: string) => {
+      message.textContent = text
+      message.classList.add('again')
+      message.onclick = () => {
+        // Back to the phone copy when it was the original that failed.
+        originals.delete(i)
+        // The same address would join the request that hangs.
+        show(i, '?again=' + Date.now(), keep)
+      }
+    }
     image.onerror = () => {
+      clearTimeout(slow)
       play(false)
-      message.textContent = '此站读取失败，点此重试'
-      message.onclick = () => show(i)
+      offer('此站读取失败，点此重试')
     }
     message.onclick = null
+    message.classList.remove('again')
+    slow = window.setTimeout(() => offer('这一站载入较慢，点此重试'), 10000)
     image.onload = () => {
       if (signal.aborted || index !== i) return
+      clearTimeout(slow)
       message.hidden = true
       if (shot.kind === 'sphere') {
         try {
+          if (dark) throw Error('3D 画面中断')
           globe ??= panorama(canvas)
           canvas.hidden = false
-          globe.set(image, shot)
+          globe.set(image, shot, keep)
         } catch {
           canvas.hidden = true
-          globe?.dispose()
-          globe = undefined
+          // A lost context may still come back to the same renderer.
+          if (!dark) {
+            globe?.dispose()
+            globe = undefined
+          }
         }
         kind.textContent = label + shot.title + (spherical() ? ' · 拖动环顾' : ' · 全景原图')
       }
       image.hidden = spherical()
       fit.hidden = false
+      original.hidden = !small
       fitImage()
       loaded = true
       play(playing)
     }
-    image.src = shot.src
+    // The candidate in srcset wins over src, which keeps naming the original.
+    const small = phone.matches && !originals.has(i)
+    image.srcset = small ? shot.src.replace('/views/', '/views/mobile/') + again : ''
+    image.src = shot.src + again
   }
   fit.onclick = () => {
     if (spherical()) globe!.set(image, shots[index])
@@ -242,6 +296,11 @@ export function realViews(
       full = !full
       fitImage()
     }
+  }
+  original.onclick = () => {
+    play(false)
+    originals.add(index)
+    show(index, '', true)
   }
   auto.onclick = () => {
     if (!playing && index === shots.length - 1) show(0)
@@ -302,6 +361,8 @@ export function realViews(
     'abort',
     () => {
       clearTimeout(timer)
+      clearTimeout(slow)
+      seen.disconnect()
       image.onload = image.onerror = null
       globe?.dispose()
       box.close()

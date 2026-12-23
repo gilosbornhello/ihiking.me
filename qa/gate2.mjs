@@ -725,9 +725,7 @@ async function arrive() {
           const got = await seen(page, part)
           if (part !== '.leave') check('没盖住 ' + part, !got.bad, got.bad)
         }
-        // 横屏 667×375 的全景窗口，上一站、下一站本来就被站名挤窄（b2c737d3e2cf 也一样），已知未修，只记下来。
-        const known667 = (b) => size.includes('667') && view === '360' && ['上一站', '下一站'].includes(b.name) && !b.stolen.some((s) => /本段|没有实拍/.test(s))
-        const blocked = (await reach(page)).filter((b) => b.width < 44 || b.height < 44 || b.stolen.length).filter((b) => !known667(b) || console.log('已知未修', size, t.name, b.name, b.width + '×' + b.height))
+        const blocked = (await reach(page)).filter((b) => b.width < 44 || b.height < 44 || b.stolen.length)
         check('按钮都点得到', !blocked.length, JSON.stringify(blocked))
         const only = await page.evaluate(() => document.querySelectorAll('dialog[open]').length)
         check('没有另外弹窗', only === 1)

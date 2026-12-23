@@ -1,5 +1,5 @@
 import { companionOf } from './directory'
-import { at, type Point, type Trail } from './model'
+import { at, clamp, lerp, type Point, type Trail } from './model'
 
 export type Pixel = { x: number; y: number; visible: boolean }
 type Project = (p: Point) => Pixel
@@ -84,10 +84,18 @@ export function drawPath(
   ctx.lineJoin = 'round'
   const line = new Path2D(),
     done = new Path2D()
+  // Points of the drawn line no more than a few pixels apart, to keep labels off it.
+  const drawn: Pixel[] = []
   let prev = false
   for (const pt of path) {
     const p = project(pt)
     if (p.visible) {
+      if (!following) {
+        const from = prev ? drawn.at(-1)! : p
+        const steps = Math.min(200, Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / 4)) || 1
+        for (let k = 1; k <= steps; k++)
+          drawn.push({ ...p, x: lerp(from.x, p.x, k / steps), y: lerp(from.y, p.y, k / steps) })
+      }
       if (prev) line.lineTo(p.x, p.y)
       else line.moveTo(p.x, p.y)
       if (pt.distance <= progress * t.length) {
@@ -139,26 +147,50 @@ export function drawPath(
       last = p
     }
   }
+  const crossed = (b: Box) =>
+    drawn.some((p) => p.x > b.left - 3 && p.x < b.right + 3 && p.y > b.top - 3 && p.y < b.bottom + 3)
   function label(p: Pixel, title: string, finish: boolean) {
     const height = phone ? 28 : 34
     ctx.font = 'bold ' + (phone ? 12 : 13) + 'px Manrope, "PingFang SC", sans-serif'
     const width = ctx.measureText(title).width + height + 12
     // Keep clear of the tools along the right edge of a phone.
     const side = phone && p.x < w - 62 ? 62 : 5
-    const left = Math.max(5, Math.min(w - width - side, p.x - width / 2))
+    let left = Math.max(5, Math.min(w - width - side, p.x - width / 2))
+    const home = left
     const place = (side: number): Box => {
       const top = p.y + (side < 0 ? -height - 26 : 26)
-      return { left, right: left + width, top, bottom: top + height }
+      return { left: home, right: home + width, top, bottom: top + height }
     }
     let pos = p.y < (phone ? 145 : 125) || (!finish && p.y < h - 130) ? 1 : -1
     if (hits(place(pos), avoid) && !hits(place(-pos), avoid)) pos = -pos
-    const { top } = place(pos)
-    avoid.push(place(pos))
+    let box = place(pos)
+    // Off the line as well, a little to the side or further away if need be. While
+    // walking the map moves all the time, and a label must not jump about.
+    if (!following) {
+      const cost = (b: Box) =>
+        (b.left < 5 || b.right > w - 5 || b.top < 5 || b.bottom > h - 5 ? 8 : 0) +
+        (hits(b, avoid) ? 4 : 0) +
+        (crossed(b) ? 2 : 0)
+      let least = cost(box)
+      for (const far of [26, 44, 66, 90])
+        for (const dx of [0, 0.6, -0.6, 1.1, -1.1])
+          for (const way of [pos, -pos, 0]) {
+            if (!least) break
+            const x = p.x + dx * width + Math.sign(dx) * (far - 26) - width / 2
+            const top = way ? p.y + (way < 0 ? -height - far : far) : p.y - height / 2
+            const next = { left: x, right: x + width, top, bottom: top + height }
+            const c = cost(next)
+            if (c < least) [box, least] = [next, c]
+          }
+    }
+    const { top } = box
+    left = box.left
+    avoid.push(box)
     ctx.shadowColor = '#06140780'
     ctx.shadowBlur = 8
     ctx.beginPath()
     ctx.moveTo(p.x, p.y)
-    ctx.lineTo(p.x, p.y + pos * 26)
+    ctx.lineTo(clamp(p.x, box.left, box.right), clamp(p.y, box.top, box.bottom))
     ctx.strokeStyle = '#fff'
     ctx.lineWidth = 1.5
     ctx.stroke()

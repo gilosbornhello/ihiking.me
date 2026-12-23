@@ -48,7 +48,8 @@ async function screenshot(page, name) {
 }
 async function missingTrack(page) {
   // Keep the pending filter covered without publishing an incomplete catalogue.
-  await page.route('**/catalog.json', async (route) => {
+  // Since V4 lists are made from the index, not from the whole catalogue.
+  await page.route('**/routes/index.json', async (route) => {
     const response = await route.fetch()
     const routes = await response.json()
     await route.fulfill({ response, json: routes.filter((t) => t.id !== 'wufengshan') })

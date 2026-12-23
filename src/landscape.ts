@@ -122,8 +122,9 @@ function relief(
   horizon: Int16Array | undefined,
   n: number,
   y: (m: number) => number,
+  rings: number,
 ) {
-  const margin = horizon ? 84 : 0
+  const margin = horizon ? rings : 0
   const dim = n + 2 * margin
   const coords = new Float32Array(dim * dim * 3)
   const faces: number[] = []
@@ -169,6 +170,9 @@ export class Landscape {
   private center = 0
   private scale = 1
   private path?: Footpath
+  private shape?: () => BufferGeometry
+  // Rows of the distant relief on each side. Slow devices draw fewer.
+  private rings = 84
   readonly point = (x: number, altitude: number, z: number) =>
     new Vector3(x, (altitude - this.center) / this.scale, z)
 
@@ -184,21 +188,18 @@ export class Landscape {
     this.center = (trail.low + trail.peak) / 2
     const exaggeration = clamp((trail.size * 0.15) / (trail.max - trail.min || 1), 1, 4.5)
     this.scale = trail.size / exaggeration
-    const geometry = relief(data, broad, trail.samples, (alt) => (alt - this.center) / this.scale)
-    if (photo) {
-      this.texture = new CanvasTexture(photo)
-      this.texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
-    }
+    this.shape = () =>
+      relief(data, broad, trail.samples, (alt) => (alt - this.center) / this.scale, this.rings)
     const material = new ShaderMaterial({
       vertexShader,
       fragmentShader,
       uniforms: {
-        photo: { value: this.texture ?? null },
+        photo: { value: null },
         localMap: { value: null },
         patchCenter: { value: new Vector3() },
         walking: { value: 0 },
         metres: { value: trail.size },
-        imagery: { value: photo ? 1 : 0 },
+        imagery: { value: 0 },
         scale: { value: this.scale },
         datum: { value: this.center },
         nearFog: { value: 1 },
@@ -206,8 +207,31 @@ export class Landscape {
         lines: { value: 0 },
       },
     })
-    this.mesh = new Mesh(geometry, material)
+    this.mesh = new Mesh(this.shape(), material)
     this.scene.add(this.mesh)
+    if (photo) this.paint(photo)
+  }
+  // The satellite picture may arrive after the ground.
+  paint(photo: HTMLImageElement) {
+    if (!this.mesh) return
+    this.texture?.dispose()
+    this.texture = new CanvasTexture(photo)
+    this.texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
+    this.mesh.material.uniforms.photo.value = this.texture
+    this.mesh.material.uniforms.imagery.value = 1
+  }
+  simplify(rings: number) {
+    if (this.rings === rings) return
+    this.rings = rings
+    if (!this.mesh || !this.shape) return
+    this.mesh.geometry.dispose()
+    this.mesh.geometry = this.shape()
+  }
+  // Give everything back before the canvas is replaced.
+  destroy() {
+    this.dispose()
+    this.hiker.dispose()
+    this.renderer.dispose()
   }
   walk(phase: number, position?: Vector3, angle = 0, height = 0) {
     const { root, walk } = this.hiker

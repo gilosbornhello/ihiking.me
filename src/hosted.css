@@ -42,10 +42,6 @@ dialog.hosted {
 @media(max-height:500px) and (orientation:landscape){
  .host-top {padding-block:4px}
  .host-origin strong,.host-origin a {display:inline;margin-right:8px}
- .hosted .host-panel {width:100%;padding-block:4px;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px}
- .host-place {grid-column:1;grid-row:1}
- .host-meta {grid-column:1;grid-row:2}
- .host-controls {grid-column:2;grid-row:1/3;min-width:0;margin:0}
 }
 .host-valley {display:flex;align-items:center;justify-content:center;gap:5px 16px;flex-wrap:wrap;padding:7px 12px;color:#afc2bc;font-size:11px;background:#152925}
 .host-valley a {min-height:44px;display:inline-flex;gap:4px;align-items:center;color:var(--accent);font-size:13px;font-weight:650}
@@ -65,21 +61,32 @@ dialog.hosted {
  .host-place {column-gap:4px}
  .hosted .locate,.hosted .share-spot {padding:0 6px;font-size:12px}
 }
-/* The left column is as wide as the station line, which leaves no room there.
-   The line below it has some to spare. */
-@media(max-height:500px) and (orientation:landscape) {
- .host-panel {position:relative}
- .host-meta {padding-left:110px}
- .hosted .report-spot {position:absolute;left:var(--side);bottom:4px}
- .hosted .reply-spot {position:absolute;left:calc(var(--side) + 52px);bottom:4px}
-}
-/* Just enough room for both arrows beside the station line. */
-@media(max-width:600px) and (max-height:500px) and (orientation:landscape) {
+/* Small screens keep the height for the picture. All buttons stand in as few rows as
+   they need, and the words share lines of their own. The arrows and the list of
+   stations have a fixed width, whatever buttons are beside them. */
+@media(max-width:640px),(max-height:500px) and (orientation:landscape) {
  dialog.hosted {--side:max(8px,env(safe-area-inset-left),env(safe-area-inset-right))}
- .hosted .host-panel {column-gap:6px}
- .hosted .host-place {column-gap:4px}
- .host-controls {gap:2px}
- .host-distance {font-size:10px}
+ .hosted .host-panel {width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 6px;padding-block:5px calc(4px + env(safe-area-inset-bottom))}
+ .host-place,.host-meta {display:contents}
+ .host-panel::before {content:'';order:2;flex-basis:100%}
+ .host-panel :is(.host-counter,.host-title,.host-distance) {order:1;line-height:20px}
+ .host-panel :is(.locate,.share-spot,.report-spot,.reply-spot) {order:3}
+ .host-panel .host-controls {order:4;width:calc(100% - 50px);margin:2px 0;gap:4px}
+ .host-panel .retry {order:5;padding:0;font-size:12px}
+ .host-panel .retry svg {display:none}
+ .host-meta>span {order:6;font-size:11px;line-height:17px;color:#b4c8c0}
+ .host-meta>.caution {color:#ffdd9e}
+ .host-controls .host-stops {flex:1;min-width:0;padding-block:0}
+}
+@media(max-height:500px) and (orientation:landscape) {
+ .hosted .host-panel {gap:0 4px;padding-block:3px}
+ .host-panel :is(.host-counter,.host-title,.host-distance) {order:6;line-height:18px}
+ .host-panel :is(.locate,.share-spot,.report-spot,.reply-spot) {order:2}
+ .host-panel::before {order:5}
+ .host-panel .host-controls {order:1;width:calc(100% - 342px);margin:0}
+ .host-panel .retry {order:3}
+ .host-meta>span {order:7}
+ .host-panel :is(span,.host-title) {margin-inline:3px}
 }
 
 /* Links are 44 px tall and stand right on top of each other without overlapping. */

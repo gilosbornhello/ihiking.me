@@ -1,0 +1,54 @@
+import { companionOf, domestic } from './directory'
+import { sample, type Trail } from './model'
+
+// The catalogue as the site loads it: one small index for lists, search and the
+// globe, and one file per route with everything else. vite.config.ts writes both
+// from public/catalog.json, which stays in the build for older pages.
+export type Detail = Trail & {
+  // Place in the list of its half of the world, so that a shared route can say
+  // so without the index.
+  rank: [place: number, total: number]
+  // Bytes of its satellite picture.
+  picture: number
+  // Full name of the second route drawn from the same start.
+  mate?: string
+}
+const listed = [
+  'id', 'name', 'region', 'place', 'country', 'description', 'coverage', 'approach',
+  'lon', 'lat', 'length', 'ascent', 'peak', 'low', 'photoCount', 'panorama',
+] as const
+export const brief = (t: Trail) =>
+  Object.fromEntries(listed.filter((key) => key in t).map((key) => [key, t[key]]))
+export function detail(t: Trail, trails: Trail[], picture: number): Detail {
+  const group = trails.filter((x) => domestic(x) === domestic(t))
+  const mate = companionOf(t.id)
+  return {
+    ...t,
+    rank: [group.indexOf(t) + 1, group.length],
+    picture,
+    mate: mate && trails.find((x) => x.id === mate.id)?.name,
+  }
+}
+
+// A coarser terrain for the first sight of a shared route: the detailed grid, then
+// the horizon, in one file. Distances along a track do not depend on the grid.
+export const light = { samples: 160, horizon: 96 }
+export function thin(data: Int16Array, size: number) {
+  const n = Math.sqrt(data.length)
+  return Int16Array.from({ length: size * size }, (_, i) =>
+    Math.round(
+      sample(data, n, (i % size) / (size - 1) - 0.5, Math.floor(i / size) / (size - 1) - 0.5),
+    ),
+  )
+}
+export function pack(terrain: Int16Array, horizon: Int16Array) {
+  const all = new Int16Array(light.samples ** 2 + light.horizon ** 2)
+  all.set(thin(terrain, light.samples))
+  all.set(thin(horizon, light.horizon), light.samples ** 2)
+  return new Uint8Array(all.buffer)
+}
+export function unpack(all: Int16Array) {
+  const split = light.samples ** 2
+  if (all.length !== split + light.horizon ** 2) throw Error('轻地形不完整')
+  return { data: all.slice(0, split), broad: all.slice(split) }
+}

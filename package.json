@@ -22,6 +22,7 @@
   "devDependencies": {
     "@types/three": "0.187.0",
     "playwright": "1.66.0",
+    "sharp": "0.35.6",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
     "vite": "8.4.4"

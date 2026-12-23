@@ -1,18 +1,19 @@
 import { Vector3, WebGLRenderer } from 'three'
-import { at, clamp, lerp, trace, type Trail, type Point } from './model'
+import { at, clamp, lerp, trace, type LonLat, type Trail, type Point } from './model'
 import { Landscape, type Pose } from './landscape'
 import { ground } from './footpath'
 import { framing } from './framing'
 import { drawCompanion, drawPath, type Pixel } from './trace'
 import { companionOf } from './directory'
+import { light, unpack, type Detail } from './routes'
 
-async function get(url: string) {
-  const r = await fetch(url)
+async function get(url: string, signal?: AbortSignal) {
+  const r = await fetch(url, { signal })
   if (!r.ok) throw Error('读取地形失败')
   return r
 }
-async function heights(url: string) {
-  return new Int16Array(await (await get(url)).arrayBuffer())
+async function heights(url: string, signal?: AbortSignal) {
+  return new Int16Array(await (await get(url, signal)).arrayBuffer())
 }
 async function raster(id: string) {
   const image = new Image()
@@ -43,6 +44,22 @@ function shade(heights: Int16Array, size: number) {
   return canvas
 }
 
+// A larger satellite picture waits until someone looks closer at a light map.
+const largestPicture = 150000
+const wait = (ms: number) => new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))
+type Ground = {
+  trail: Trail
+  data: Int16Array
+  broad?: Int16Array
+  photo?: HTMLImageElement
+  points: LonLat[]
+  second?: LonLat[]
+}
+// Share of the full resolution for the relief, step by step on slow devices. The
+// route and its labels are on a canvas of their own and stay sharp.
+const qualities = [1, 0.75, 0.55, 0.42]
+const rings = (quality: number) => (quality > 1 ? 32 : 84)
+
 // Where the user was on the map, kept while a viewer is open or reloaded.
 export type Place = {
   id: string
@@ -65,6 +82,23 @@ export class Stage {
   private request = 0
   private touches = new Map<number, [number, number]>()
   private photo?: HTMLImageElement
+  // Shaded heights for the flat map while there is no satellite picture.
+  private relief?: HTMLCanvasElement
+  private route?: Trail
+  private ground?: Ground
+  private loading?: AbortController
+  // The map shown is the light one, and its close view has not been loaded.
+  private coarse = false
+  private refused = false
+  private refining?: AbortController
+  private quality = 0
+  private paced = 0
+  private pace = { frames: 0, time: 0 }
+  private rebuilt = false
+  private lost = false
+  private wanted?: Place
+  // A route whose map is loaded later. Its place is kept until then.
+  private later?: { id: string; eye: boolean }
   private around?: HTMLCanvasElement
   private trail?: Trail
   private zoom = 1
@@ -101,6 +135,13 @@ export class Stage {
   }
   onMode = () => {}
   onError = () => {}
+  // The 3D view could not be brought back by itself.
+  onLost = () => {}
+  onCloser = (state: 'slow' | 'failed' | 'ready') => void state
+  // There was a 3D view, so asking for a new one makes sense.
+  get canReload() {
+    return this.lost
+  }
   get isFlat() {
     return this.flat || !this.scene
   }
@@ -135,60 +176,213 @@ export class Stage {
     private overlay: HTMLCanvasElement,
     private compass: HTMLElement,
   ) {
-    try {
-      const context = canvas.getContext('webgl2', { antialias: true, alpha: false })
-      if (context) {
-        this.renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: false })
-        this.scene = new Landscape(this.renderer)
-      }
-    } catch {
-      this.scene = undefined
-    }
-    canvas.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault()
-      this.scene = undefined
-      this.reset()
-      this.onError()
-    })
+    this.create(canvas)
     this.bind()
     window.addEventListener('resize', this.resize)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.play(false)
+      else if (this.scene && this.lost) this.recover()
       else this.invalidate()
     })
     this.resize()
   }
+  private create(canvas: HTMLCanvasElement) {
+    this.canvas = canvas
+    try {
+      const context = canvas.getContext('webgl2', { antialias: true, alpha: false })
+      if (!context) return false
+      this.renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: false })
+      this.scene = new Landscape(this.renderer)
+    } catch {
+      this.renderer = this.scene = undefined
+      return false
+    }
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault()
+      if (canvas !== this.canvas || !this.scene) return
+      this.lost = true
+      // Phones take the context away in the background. Nobody is looking then.
+      if (!document.hidden) this.recover()
+    })
+    return true
+  }
+  // One new canvas by itself, and after that only when asked. The route, place,
+  // mode and camera stay. Without 3D the flat map goes on from there.
+  recover(asked = false) {
+    const { animating: playing, progress } = this
+    const place = this.wanted && this.wanted.id === this.trail?.id ? this.wanted : this.place
+    const attempt = asked || !this.rebuilt
+    this.rebuilt = !asked
+    this.scene?.destroy()
+    this.scene = this.renderer = undefined
+    if (attempt) {
+      const canvas = this.canvas.cloneNode() as HTMLCanvasElement
+      this.canvas.replaceWith(canvas)
+      if (this.create(canvas)) {
+        this.lost = false
+        this.wanted = undefined
+        this.scene!.simplify(rings(this.quality))
+        this.install()
+        this.resize()
+        if (place) this.restore({ ...place, progress })
+        else this.onMode()
+        if (playing) this.play(true)
+        return true
+      }
+    }
+    this.lost = true
+    this.wanted = place
+    this.animating = this.eye = false
+    this.tween = 1
+    this.fit = undefined
+    this.resize()
+    this.onTime(this.progress, false)
+    this.onMode()
+    this.onLost()
+    return false
+  }
+  private install() {
+    const g = this.ground
+    if (g) this.scene?.install(g.trail, g.data, g.broad, g.photo)
+    this.pace = { frames: 0, time: 0 }
+  }
 
-  async load(t: Trail) {
+  // The light map is one small file. Its close view is loaded once it is needed.
+  async load(t: Trail, small = false) {
     const seq = ++this.request
+    this.loading?.abort()
+    this.refining?.abort()
+    this.refining = undefined
+    const { signal } = (this.loading = new AbortController())
+    const waited = () => this.later?.id === t.id
+    if (!waited()) this.reset()
+    const picture = !small || (t as Detail).picture <= largestPicture ? this.picture(t) : undefined
+    const ground = await (small ? this.lightGround(t, signal) : this.fullGround(t, signal))
+    // A picture that takes long comes in later. The ground does not wait for it.
+    ground.photo = picture && (await Promise.race([picture, wait(small ? 1500 : 8000)]))
+    if (seq !== this.request) return false
+    this.route = t
+    this.coarse = small
+    this.refused = false
+    const place = waited() ? this.place : undefined
+    this.later = undefined
+    this.use(ground)
     this.reset()
+    if (place) {
+      this.restore(place)
+      if (place.following) this.closer()
+    }
+    this.render()
+    if (!ground.photo)
+      void picture?.then((photo) => {
+        if (!photo || seq !== this.request || this.photo) return
+        this.photo = this.ground!.photo = photo
+        this.scene?.paint(photo)
+        this.invalidate()
+      })
+    return true
+  }
+  private async picture(t: Trail) {
+    return t.imagery ? raster(t.id).catch(() => undefined) : undefined
+  }
+  private async tracks(t: Trail, signal: AbortSignal) {
     const mate = companionOf(t.id)
-    const [track, data, broad, image, second] = await Promise.all([
-      get('/tracks/' + t.id + '.json').then((r) => r.json()),
-      heights('/terrain/' + t.id + '.bin'),
-      heights('/horizon/' + t.id + '.bin').catch(() => undefined),
-      t.imagery ? raster(t.id).catch(() => undefined) : undefined,
+    const [track, second] = await Promise.all([
+      get('/tracks/' + t.id + '.json', signal).then((r) => r.json()),
       mate &&
-        get('/tracks/' + mate.id + '.json')
+        get('/tracks/' + mate.id + '.json', signal)
           .then((r) => r.json())
           .catch(() => undefined),
     ])
-    if (seq !== this.request) return false
-    const path = trace(track.points, t, data)
-    this.scene?.install(t, data, broad, image)
+    return { points: track.points as LonLat[], second: second?.points as LonLat[] | undefined }
+  }
+  private async fullGround(t: Trail, signal: AbortSignal): Promise<Ground> {
+    const [tracks, data, broad] = await Promise.all([
+      this.tracks(t, signal),
+      heights('/terrain/' + t.id + '.bin', signal),
+      heights('/horizon/' + t.id + '.bin', signal).catch(() => undefined),
+    ])
+    return { trail: t, data, broad, ...tracks }
+  }
+  private async lightGround(t: Trail, signal: AbortSignal): Promise<Ground> {
+    const [tracks, both] = await Promise.all([
+      this.tracks(t, signal),
+      heights('/routes/' + t.id + '.bin', signal).then(unpack),
+    ])
+    const { samples } = light
+    return { trail: { ...t, samples, step: t.size / (samples - 1) }, ...both, ...tracks }
+  }
+  private use(ground: Ground) {
+    const { trail, data, broad, photo, points, second } = ground
+    this.path = trace(points, trail, data)
+    this.ground = ground
     this.data = data
-    this.trail = t
-    this.photo = image
-    this.path = path
+    this.trail = trail
+    this.photo = photo
+    this.relief = undefined
     // Its own recorded points on this terrain, never moved to meet the current route.
     this.other =
-      mate && second && broad
-        ? { path: trace(second.points, t, data, broad), name: mate.name }
+      second && broad
+        ? { path: trace(second, trail, data, broad), name: companionOf(trail.id)!.name }
         : undefined
-    this.around = this.other && broad ? shade(broad, t.size) : undefined
+    this.around = this.other && broad ? shade(broad, trail.size) : undefined
+    this.install()
+  }
+  private closer() {
+    if (!this.refused) void this.refine()
+  }
+  // Detailed terrain and picture for a light map. The camera does not move.
+  async refine() {
+    if (!this.coarse || this.refining || !this.route) return
+    const { route } = this
+    const seq = this.request
+    const control = (this.refining = new AbortController())
+    const current = () => seq === this.request && control === this.refining
+    const slow = setTimeout(() => current() && this.onCloser('slow'), 10000)
+    try {
+      const [ground, photo] = await Promise.all([
+        this.fullGround(route, control.signal),
+        this.photo ?? (route.imagery ? raster(route.id) : undefined),
+      ])
+      if (!current()) return
+      this.coarse = false
+      this.use({ ...ground, photo })
+      if (this.eye) this.scene?.prepareWalk(ground.trail, ground.data, this.path, photo)
+      this.invalidate()
+      this.onCloser('ready')
+    } catch {
+      if (!current()) return
+      this.refused = true
+      this.onCloser('failed')
+    } finally {
+      clearTimeout(slow)
+      if (control === this.refining) this.refining = undefined
+    }
+  }
+  // Start over, dropping a request that hangs.
+  retry() {
+    this.refining?.abort()
+    this.refining = undefined
+    void this.refine()
+  }
+  // Show no map yet, but keep a place on it for when it is loaded.
+  postpone(t: Trail) {
+    this.clear()
+    this.later = { id: t.id, eye: false }
+  }
+  get waiting() {
+    return !!this.later
+  }
+  // Nothing of the previous route may stand behind the words of another.
+  clear() {
+    this.trail = this.route = this.data = this.ground = this.later = undefined
+    this.other = this.photo = this.around = this.relief = undefined
+    this.path = []
+    this.scene?.dispose()
+    this.canvas.hidden = true
+    // Setting the size of the canvas also wipes it.
+    this.resize()
     this.reset()
-    this.render()
-    return true
   }
   setHidden(hidden: boolean) {
     this.hidden = hidden
@@ -198,6 +392,7 @@ export class Stage {
   setFlat(flat: boolean) {
     this.flat = flat
     this.reset()
+    if (flat) this.closer()
   }
   toggleContours() {
     this.contours = !this.contours
@@ -221,14 +416,17 @@ export class Stage {
     this.invalidate()
   }
   get place(): Place | undefined {
-    if (!this.trail) return
-    const { progress, yaw, pitch, zoom, eye, following, flat } = this
+    const id = this.trail?.id ?? this.later?.id
+    if (!id) return
+    const { progress, yaw, pitch, zoom, following, flat } = this
+    const eye = this.eye || !!this.later?.eye
     const offset = this.offset.toArray()
-    return { id: this.trail.id, progress, yaw, pitch, zoom, offset, eye, following, flat }
+    return { id, progress, yaw, pitch, zoom, offset, eye, following, flat }
   }
   restore(p: Place) {
-    if (p.id !== this.trail?.id) return
+    if (p.id !== (this.trail ?? this.later)?.id) return
     this.setFlat(p.flat)
+    if (this.later) this.later.eye = p.eye
     if (p.eye) this.setFirstPerson(true, false)
     this.following = p.following
     this.yaw = p.yaw
@@ -239,7 +437,7 @@ export class Stage {
   }
   // Move to a station on request and bring it into view.
   locate(f: number) {
-    if (!this.eye) {
+    if (!this.place?.eye) {
       this.following = true
       this.zoom = 1
       this.offset.set(0, 0, 0)
@@ -247,10 +445,12 @@ export class Stage {
       this.pitch = 0.84
       this.tween = 1
     }
+    this.closer()
     this.seek(f)
   }
   changeZoom(factor: number) {
     this.zoom = clamp(this.zoom * factor, 0.65, this.eye ? 2.8 : 36)
+    if (factor > 1) this.closer()
     this.invalidate()
   }
   north() {
@@ -318,7 +518,8 @@ export class Stage {
       2,
       Math.sqrt(pixelBudget / Math.max(w * h, 1)),
     )
-    this.renderer?.setSize(Math.round(w * ratio), Math.round(h * ratio), false)
+    const fine = ratio * qualities[this.quality]
+    this.renderer?.setSize(Math.round(w * fine), Math.round(h * fine), false)
     this.overlay.width = Math.round(w * ratio)
     this.overlay.height = Math.round(h * ratio)
     this.overlay.getContext('2d')!.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -327,6 +528,7 @@ export class Stage {
 
   play(active: boolean) {
     if (!this.trail) return
+    if (active) this.closer()
     if (active && !this.following) {
       this.following = true
       this.zoom = 1
@@ -357,6 +559,7 @@ export class Stage {
     this.zoom = 1
     this.tween = 1
     this.offset.set(0, 0, 0)
+    if (active) this.closer()
     if (active) this.scene!.prepareWalk(this.trail, this.data, this.path, this.photo)
     this.play(play)
     this.onMode()
@@ -387,6 +590,9 @@ export class Stage {
     const sec = clamp((now - this.previous) / 1000, 0, 0.15)
     this.previous = now
     this.elapsed = sec
+    const moving = this.animating || this.tween < 1
+    if (moving && this.paced && !this.isFlat) this.measure(now - this.paced)
+    this.paced = moving ? now : 0
     if (this.tween < 1) this.tween = Math.min(1, this.tween + sec * 1.15)
     else if (this.animating) {
       this.progress = Math.min(
@@ -399,6 +605,21 @@ export class Stage {
     }
     this.render()
     if (this.animating || this.tween < 1) this.invalidate()
+  }
+
+  // Under 25 frames a second on average over 30 frames: draw the relief more simply.
+  private measure(gap: number) {
+    // A pause of the whole page says nothing about drawing.
+    if (gap > 500) return
+    this.pace.frames++
+    this.pace.time += gap
+    if (this.pace.frames < 30) return
+    const slow = this.pace.time / this.pace.frames > 40
+    this.pace = { frames: 0, time: 0 }
+    if (!slow || this.quality === qualities.length - 1) return
+    this.quality++
+    this.scene!.simplify(rings(this.quality))
+    this.resize()
   }
 
   private walkingCamera(w: number, h: number): Pose {
@@ -491,14 +712,13 @@ export class Stage {
           3 * size,
           3 * size,
         )
-      if (this.photo)
-        ctx.drawImage(
-          this.photo,
-          cx * w - (0.5 + focus.x) * size,
-          cy * h - (0.5 + focus.z) * size,
-          size,
-          size,
-        )
+      ctx.drawImage(
+        this.photo ?? (this.relief ??= shade(this.data!, this.trail.size / 3)),
+        cx * w - (0.5 + focus.x) * size,
+        cy * h - (0.5 + focus.z) * size,
+        size,
+        size,
+      )
     } else {
       if (this.following) {
         const prev = at(this.path, this.progress - 0.006),
@@ -535,7 +755,7 @@ export class Stage {
     // On a phone the buttons and text above and below the map leave little room.
     const avoid =
       w <= 760 && !this.following
-        ? [...document.querySelectorAll('.lens button, article')].map((e) => e.getBoundingClientRect())
+        ? [...document.querySelectorAll('.lens button, article, #controls, .switch, header')].map((e) => e.getBoundingClientRect())
         : []
     if (this.other) drawCompanion(ctx, w, h, this.other, this.path, project, this.following, avoid)
     drawPath(

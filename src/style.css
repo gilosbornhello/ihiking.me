@@ -634,3 +634,26 @@ button.gap::after,.pair button::after,.place button::after {
   .real-top:has(.facts)>div,.host-top:has(.facts)>div {flex:1 1 0;min-width:0}
   .real .facts {flex-basis:auto;padding:5px 12px;border-radius:12px;background:#071714a6}
 }
+
+/* Without any script these stay empty, and an empty box is no use to anyone. */
+#profile:empty,#controls:empty {display:none}
+/* Fonts of the device, so that nothing moves when the web font arrives. */
+#card {font-family:'PingFang SC','Microsoft YaHei',sans-serif}
+#status button {min-width:44px;min-height:44px;font-weight:650}
+#status {max-width:calc(100vw - 24px)}
+.lens button {white-space:nowrap}
+/* 568 by 320: the figures share one line, and the tools use every pixel. */
+@media(max-height:345px) and (orientation:landscape) {
+  #controls {top:49px;gap:0}
+  .compass {width:44px;height:44px}
+  article {max-width:55vw}
+  .stats,article:has(.gap) .stats,article:has(.range) .stats {margin:2px 0 6px}
+  .stats div {display:flex;align-items:baseline;gap:3px;font-size:10px;white-space:nowrap}
+  .stats small {margin:0}
+  .stats small svg {display:none}
+  .stats strong {font-size:14px}
+  .stats div+div {margin-left:7px;padding-left:7px}
+  h1,h1.long,article:has(.gap) h1,article:has(.range) h1 {font-size:21px;margin:0}
+  .range,.gap,.pair {margin-bottom:1px}
+  .pair {gap:0 8px;font-size:10px;margin-bottom:4px}
+}
