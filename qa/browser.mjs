@@ -109,6 +109,8 @@ async function explore() {
   assert.match(await page.locator('#sample').innerText(), /2.7 km/)
   await go('share')
   const link = new URL(await page.locator('#share-url').inputValue())
+  assert.equal(link.pathname, '/r/yubeng/')
+  assert.match(await page.locator('#share-text').inputValue(), /^雨崩冰湖线 · 本段 [\d.]+ km · 爬升约 [\d,]+ m。整段没有站内实景。\nhttp\S+$/)
   assert.equal(link.searchParams.get('trail'), 'yubeng')
   assert.ok(Math.abs(Number(link.searchParams.get('at')) - 0.5) < 0.01)
   await go('close')

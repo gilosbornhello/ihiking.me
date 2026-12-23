@@ -10,7 +10,7 @@ function lane(name: string, metres: number[], length: number) {
   return `<div data-lane="${name}"><b>${name}</b>${marks.join('')}</div>`
 }
 
-export function profile(t: Trail, stage: Stage) {
+export function profile(t: Trail, stage: Stage, moved: () => void) {
   const host = el('#profile')
   const n = t.profile.length - 1
   const span = Math.max(1, t.peak - t.low)
@@ -66,6 +66,7 @@ export function profile(t: Trail, stage: Stage) {
     const f = seek.valueAsNumber / 1000
     stage.seek(f)
     show(f, true)
+    moved()
   }
   seek.onpointermove = (e) => {
     if (stage.tour || e.buttons) return

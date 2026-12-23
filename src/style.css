@@ -545,6 +545,8 @@ button.gap::after,.pair button::after,.place button::after {
 @media(max-height:530px) and (orientation:landscape) {
   #controls {top:50px;gap:2px}
   .lens {top:98px}
+  /* The line at the bottom starts right below these, so they reach upwards. */
+  .actions button::after {transform:translate(-50%,calc(-50% - 4px))}
 }
 
 /* On short screens the open profile leaves the column of map tools free. */
@@ -555,6 +557,71 @@ button.gap::after,.pair button::after,.place button::after {
 @media(max-width:359px) and (max-height:700px) and (orientation:portrait) {
   #atlas.tour:has(#profile:not(.fold) .lane-note) h1 {bottom:278px}
   #atlas.tour:has(#profile:not(.fold) .with-lanes) h1 {bottom:308px}
+}
+/* Room for the line about missing pictures on the smallest screens. */
+@media(max-width:760px) and (max-height:690px) {
+  article:has(.gap) h1 {margin:2px 0}
+  article:has(.gap) .stats {margin:6px 0 9px}
+}
+@media(max-height:530px) and (orientation:landscape) {
+  article:has(.gap) h1 {margin:1px 0}
+  article:has(.gap) .stats {margin:3px 0 6px}
+}
+/* The words of a shared page, readable before the map or without any script. */
+#card {position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px 24px;border:var(--edge);border-radius:20px;background:#13211ff5;transition:opacity .3s}
+#card.leaving {opacity:0;pointer-events:none}
+.global #card {display:none}
+#card h1 {width:auto;margin:0 0 12px;font-size:26px;letter-spacing:-.02em}
+#card dl {display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;margin:0 0 12px}
+#card dt {font-size:12px;color:#c1cdc9}
+#card dd {margin:0;font-size:16px;font-weight:650;line-height:1.4}
+#card p {margin-top:6px;font-size:14px;color:#e2ede8}
+#card .warning {color:#ffdd9e;font-weight:650}
+#app:has(#card) #status {z-index:3;top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);white-space:nowrap;padding:8px 18px}
+@media(max-height:530px) {
+  #card {padding:12px 20px;width:min(560px,calc(100vw - 28px))}
+  #card h1 {font-size:20px;margin-bottom:6px}
+  #card dl {gap:4px 20px;margin-bottom:6px}
+  #card p {margin-top:2px;font-size:13px}
+  #app:has(#card) #status {bottom:6px;padding:4px 14px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce) {#card {transition:none}}
+
+/* The same button on the route page and in the viewers. It opens the four answers. */
+.actions .reply,.real .reply-spot,.hosted .reply-spot {flex:none;border:1px solid #d0fb6290;border-radius:26px;color:var(--accent);font-weight:700;white-space:nowrap}
+.actions .reply {width:auto;min-width:49px;padding:0 12px;font-size:14px}
+.real .reply-spot,.hosted .reply-spot {height:44px;min-width:44px;padding:0 13px;font-size:13px}
+.replies {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.replies button {min-width:44px;height:48px;padding:0;border:1px solid #d0fb6290;border-radius:14px;color:var(--accent);font-size:15px;font-weight:700;white-space:nowrap}
+.replies [aria-pressed=true] {background:var(--accent);color:#101a0d}
+.share-panel {max-height:96dvh}
+.share-panel textarea {height:122px;margin-bottom:10px}
+.share-panel p {margin:8px 0 10px;font-size:13px}
+.share-panel input {margin:10px 0 8px;font-size:16px}
+.send {display:flex;gap:8px}
+.send button {flex:1;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid #d0fb6270;color:var(--accent);font-weight:650}
+.send .system {background:var(--accent);color:#101a0d}
+@media(max-width:760px) {
+  .actions .reply {min-width:46px;padding:0 4px;font-size:12px}
+}
+@media(max-width:400px) {.actions {gap:6px}}
+/* These buttons and the one for the profile share a single line of 292 px. */
+@media(max-width:340px) {.primary {min-width:92px;gap:5px}}
+/* Four equal answers in one line would squeeze the longest one here. */
+@media(max-width:380px) {.replies {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:530px) and (orientation:landscape) {
+  .actions .reply {min-width:44px;padding:0 4px;font-size:12px}
+  .share-panel .reading {display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+  .share-panel .replies {grid-column:1/-1;margin:0}
+  .share-panel .replies button {height:44px}
+  .share-panel textarea {grid-row:span 4;height:100%;min-height:104px;margin:0}
+  .share-panel :is(p,input) {margin:0}
+}
+/* Words alone, so that one more button fits on the same line. */
+@media(max-width:900px),(max-height:530px) {
+  dialog:is(.real,.hosted) :is(.locate,.share-spot) svg {display:none}
+  dialog:is(.real,.hosted) :is(.locate,.share-spot,.reply-spot) {padding:0 6px;font-size:12px}
+  .station-line,.host-place {column-gap:6px}
 }
 /* Shown in a viewer that was opened from a link. */
 .facts {flex:none;margin:0;padding-left:14px;border-left:1px solid #ffffff40;font-size:13px;font-weight:600;line-height:1.5;color:#f3f7f4}

@@ -54,6 +54,19 @@ export function reportText(now: {
   ].join('\n')
 }
 
+export type Message = { title: string; text: string; url: string }
+// Closing the share sheet is a choice, not a failure, and nothing was sent.
+export async function systemShare(message: Message, by: Pick<Navigator, 'share'>) {
+  try {
+    await by.share(message)
+    return 'shared'
+  } catch (e) {
+    // A second tap while the sheet is still open is refused with InvalidStateError.
+    const name = e instanceof Error ? e.name : ''
+    return ['AbortError', 'InvalidStateError'].includes(name) ? 'cancelled' : 'failed'
+  }
+}
+
 // Plain http pages have no clipboard at all, others may refuse it.
 export async function copyText(text: string, clipboard?: Pick<Clipboard, 'writeText'>) {
   try {

@@ -21,7 +21,9 @@ import {
 } from './directory'
 import { el, icon, km, meters, pad, tool } from './icons'
 import type { Trail } from './model'
+import { copyText, systemShare } from './report'
 import { origins, type Origin } from './sources'
+import { headline, replies, replyText, shareText } from './stations'
 
 const dialog = el<HTMLDialogElement>('dialog')
 const close = tool('close', '关闭', 'X')
@@ -464,10 +466,10 @@ export function information(t: Trail) {
       <p>画面不对时，点一下复制现场，再发给我们。只含版本、当前画面的链接、浏览器、屏幕尺寸、3D 开关和时间，不会自动发送。</p>
       <p><button data-act="report" class="panorama-link">报告问题</button></p>
       <h3>沿途实景</h3>
-      ${stopsFor(t.id) ? `<p><a class="panorama-link" href="?trail=${t.id}&amp;view=360">${camera} ${stopLabel(t.id)} ${icon('ChevronRight', 16)}</a></p>` : ''}
+      ${stopsFor(t.id) ? `<p><a class="panorama-link" href="/?trail=${t.id}&amp;view=360">${camera} ${stopLabel(t.id)} ${icon('ChevronRight', 16)}</a></p>` : ''}
       ${works.length ? `<p><button data-act="outside" class="panorama-link">原网站上的画面 · ${works.length} 个 ${icon('ChevronRight', 16)}</button></p>` : ''}
       <p>${views}<br>在路线清单中点「可看实景」，可筛选有照片或全景的路线。</p>
-      <p><a class="panorama-link" href="?trail=plan-aiguille&amp;view=real">${camera} 体验霞慕尼蓝湖沿途全景 ${icon('ChevronRight', 16)}</a></p>
+      <p><a class="panorama-link" href="/?trail=plan-aiguille&amp;view=real">${camera} 体验霞慕尼蓝湖沿途全景 ${icon('ChevronRight', 16)}</a></p>
       <p>站内照片可查看全图或自动播放。打开 360° 全景后，拖动环顾，点击站名或左右箭头切换。关闭后回到打开前的里程和视角，点「在地图上看这里」才会移到该站。沿线站点按里程排列。若 Google 地图无法加载，可看站内照片。许可不明的画面只给原网站链接，打开后会离开本站，部分作品可能有广告或收费。</p>
       <h3>探索与漫游</h3>
       <p>从「中国索引」按省市找路线，也可直接搜索地名。收藏只保存在当前浏览器。</p>
@@ -512,21 +514,87 @@ export function manualReport(text: string) {
   box.showModal()
   select()
 }
-export function manualShare(url: string, station = false) {
-  open(
-    'information',
-    station ? '分享这一站' : '分享路线',
-    `<div class="reading"><p>复制下方链接，分享${station ? '这一站' : '当前路线'}。</p><input id="share-url" aria-label="分享链接" readonly>
-      <p><button id="copy-url">复制链接</button></p></div>`,
-  )
-  const field = el<HTMLInputElement>('#share-url')
-  field.value = url
-  field.select()
-  const copy = el('#copy-url')
-  copy.onclick = () => {
-    field.focus()
-    field.setSelectionRange(0, url.length)
-    // Works without the clipboard permission, which plain http pages never get.
-    copy.textContent = document.execCommand('copy') ? '已复制' : '请长按上面的链接复制'
+// The words to send, with four answers to choose from. Nothing leaves this window
+// until the user shares or copies it.
+export async function sharePanel(
+  t: Trail,
+  url: string,
+  sheet?: Pick<Navigator, 'share'>,
+  refused = false,
+) {
+  // Until the panel is painted, the browser still hands taps to the embedded panorama
+  // underneath. So the panorama stops taking them first, and the panel opens after that.
+  const player = document.querySelector<HTMLElement>('.host-player')
+  if (player) {
+    player.style.pointerEvents = 'none'
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+    if (!player.isConnected) return
   }
+  document.querySelector<HTMLDialogElement>('.share-panel')?.close()
+  const box = document.createElement('dialog')
+  box.className = 'information share-panel'
+  box.setAttribute('aria-label', '回话与分享')
+  box.innerHTML = `<div class="heading"><h2>去不去？</h2>${close}</div>
+    <div class="reading">
+      <div class="replies" role="group" aria-label="选一句回话">${replies.map((r) => `<button aria-pressed="false">${r}</button>`).join('')}</div>
+      <textarea id="share-text" aria-label="要发送的文字" readonly></textarea>
+      <div class="send">${sheet ? '<button class="system">分享</button>' : ''}<button id="copy-text"></button></div>
+      ${sheet ? '' : `<p>${refused ? '没有自动复制成功。' : ''}微信里点右上角 ··· 发给朋友，或复制文字后粘贴。</p>`}
+      <input id="share-url" aria-label="分享链接" readonly>
+      <button id="copy-url"></button>
+    </div>`
+  const get = <T extends HTMLElement>(s: string) => box.querySelector<T>(s)!
+  const field = get<HTMLTextAreaElement>('#share-text')
+  const link = get<HTMLInputElement>('#share-url')
+  const copyWords = get<HTMLButtonElement>('#copy-text')
+  const copyLink = get<HTMLButtonElement>('#copy-url')
+  const choices = [...box.querySelectorAll<HTMLButtonElement>('.replies button')]
+  let text = ''
+  const select = (from: HTMLTextAreaElement | HTMLInputElement) => {
+    from.focus()
+    from.setSelectionRange(0, from.value.length)
+  }
+  function write(words: string) {
+    text = words
+    field.value = text + '\n' + url
+    copyWords.textContent = '复制文字和链接'
+    copyLink.textContent = '只复制链接'
+  }
+  async function copy(
+    from: HTMLTextAreaElement | HTMLInputElement,
+    button: HTMLButtonElement,
+    name: string,
+  ) {
+    let done = await copyText(from.value, navigator.clipboard)
+    if (!done) {
+      select(from)
+      // Works without the clipboard permission, which plain http pages never get.
+      done = document.execCommand('copy')
+    }
+    button.textContent = done ? '已复制' : `请长按上面的${name}复制`
+  }
+  for (const button of choices)
+    button.onclick = () => {
+      const chosen = button.getAttribute('aria-pressed') !== 'true'
+      for (const b of choices) b.setAttribute('aria-pressed', String(chosen && b === button))
+      write(chosen ? replyText(t, button.textContent!) : shareText(t))
+    }
+  copyWords.onclick = () => void copy(field, copyWords, '文字')
+  copyLink.onclick = () => void copy(link, copyLink, '链接')
+  if (sheet)
+    get('.system').onclick = async () => {
+      const result = await systemShare({ title: headline(t), text, url }, sheet)
+      if (result === 'failed') await copy(field, copyWords, '文字')
+    }
+  link.value = url
+  write(shareText(t))
+  get('.tool').onclick = () => box.close()
+  box.onclose = () => {
+    box.remove()
+    if (player && !document.querySelector('.share-panel')) player.style.pointerEvents = ''
+  }
+  el('#app').append(box)
+  box.showModal()
+  if (refused) select(field)
+  else choices[0].focus()
 }

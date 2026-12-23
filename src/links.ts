@@ -11,6 +11,29 @@ function pictures(trail: Trail) {
   if (outlinksFor(trail.id).length) return { act: 'outside', label: '看原网站链接' }
   return { act: 'dismiss', label: '知道了' }
 }
+// A shared page has the route in its path, older links have it in ?trail=.
+const page = /^\/r(?:\/(.*?))?(?:\/(?:index\.html)?)?$/
+export const routePath = (id: string) => `/r/${id}/`
+// The address style someone arrived with is kept, never the previous route.
+export const pagePath = (pathname: string, id: string) =>
+  page.test(pathname) ? routePath(id) : pathname
+// Both styles as one set of parameters. The path comes first, so that a second
+// route in the parameters is reported like any other repeated value.
+export function readLink({ pathname, search }: { pathname: string; search: string }) {
+  const q = new URLSearchParams(search)
+  const found = page.exec(pathname)
+  if (!found) return q
+  let id = found[1] ?? ''
+  try {
+    id = decodeURIComponent(id)
+  } catch {
+    /* 编码损坏时按原文提示。 */
+  }
+  return new URLSearchParams([
+    ['trail', id],
+    ...[...q].filter(([key, value]) => key !== 'trail' || value !== id),
+  ])
+}
 export type Note = {
   text: string
   act: string
@@ -55,12 +78,17 @@ export function checkLink(q: URLSearchParams, trails: Trail[]) {
       label: '搜索原路线',
     })
   }
-  if (new Set(q.getAll('trail')).size > 1)
+  if (new Set(q.getAll('trail')).size > 1) {
+    // The place belongs to one of the two, and the link does not say which.
+    const placed = ['at', 'spot'].some((key) => q.has(key)) || (q.get('view') || 'globe') !== 'globe'
+    drop('at', 'spot')
+    if (q.get('view') !== 'globe') drop('view')
     notes.push({
-      text: `链接里有两个不同的路线，现在显示的是第一个“${trail!.name}”。`,
+      text: `链接里有两个不同的路线，现在显示的是第一个“${trail!.name}”。${placed ? '画面和位置不知道属于哪一条，没有打开。' : ''}`,
       act: 'search',
       label: '搜索另一条',
     })
+  }
   const several = (key: string) => {
     const n = new Set(q.getAll(key)).size
     return n > 1 ? `链接里有${n > 2 ? ` ${n} 个` : '两个'}不同的` : ''

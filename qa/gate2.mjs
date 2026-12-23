@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { chromium } from 'playwright'
+import { expected } from './expected.mjs'
 
 const site = process.env.SITE || 'http://127.0.0.1:4196/'
 const out = process.env.OUT || join(tmpdir(), 'ihiking-gate2')
@@ -76,6 +77,14 @@ const seek = (page, f) =>
   }, f * 1000)
 const text = (page, selector) =>
   page.locator(selector).allInnerTexts().then((t) => t.join(' ').replace(/\s+/g, ' ').trim())
+
+// V3 起分享复制两行：带数字的正文，和 /r/<id>/ 新链接。两行都逐字核对。
+function unpack(copied, id) {
+  const [body, link, ...rest] = copied.split('\n')
+  const { title, gap } = expected(trail(id))
+  const exact = !rest.length && body === `${title}。${gap}。` && new URL(link).pathname === `/r/${id}/`
+  return { link, exact }
+}
 
 // R5：剖面上的标记与素材里程逐个相符，最长空白算得对，八都岕直接写明。
 async function profile() {
@@ -151,7 +160,7 @@ async function station() {
           await page.locator(view === 'real' ? `.strip button:nth-child(${i + 1})` : `[data-stop="${i + 1}"]`).click()
           await page.locator('.share-spot').click()
           await page.waitForFunction(() => window.copied.length)
-          row.link = await page.evaluate(() => window.copied.at(-1))
+          Object.assign(row, unpack(await page.evaluate(() => window.copied.at(-1)), id))
           row.told = await page.locator('.share-spot').innerText()
           await page.locator('dialog[open] .leave').click()
           await settle(page)
@@ -168,7 +177,7 @@ async function station() {
           await receiver.locator('dialog[open] .leave').click()
           const at = Number(new URL(receiver.url()).searchParams.get('at'))
           row.error = +Math.abs(at * t.length - s.metres).toFixed(2)
-          row.ok = row.same && !row.notice && row.error <= 10 && !row.sender.length && q.get('spot') === s.id && row.keys === 'trail,view,spot,at' && /已复制/.test(row.told)
+          row.ok = row.exact && row.same && !row.notice && row.error <= 10 && !row.sender.length && q.get('spot') === s.id && row.keys === 'trail,view,spot,at' && /已复制/.test(row.told)
           row.detail = `误差 ${row.error} 米；发送者变化 ${row.sender.join() || '无'}；参数 ${row.keys}`
         } catch (e) {
           row.detail = e.message.split('\n')[0]
@@ -212,8 +221,14 @@ async function station() {
         const url = new URL(await field.inputValue())
         // 弹窗画出来之前，浏览器仍把点击交给下面的全景网页，所以先等它画完。
         await settle(page)
-        const picked = await field.evaluate((i) => i.selectionEnd - i.selectionStart === i.value.length)
+        // V3 起先选中正文加链接，点「只复制链接」后改选中纯链接。
+        const whole = (i) => document.activeElement === i && i.selectionEnd - i.selectionStart === i.value.length
+        const words = page.locator('#share-text')
+        const sent = unpack(await words.inputValue(), id)
+        const first = await words.evaluate(whole)
         await page.click('#copy-url')
+        await page.waitForFunction(() => /已复制|长按/.test(document.querySelector('#copy-url').textContent))
+        const picked = first && (await field.evaluate(whole)) && sent.exact && sent.link === url.href
         const told = await page.locator('#copy-url').innerText()
         await page.click('dialog.information [data-act=close]')
         const still = await page.locator('dialog.real[open],dialog.hosted[open]').count()
@@ -258,7 +273,7 @@ async function route() {
         const url = page.url()
         await page.locator('[data-act=share]:visible,[data-act=share-eye]:visible').first().click()
         await page.waitForFunction(() => window.copied.length)
-        const link = await page.evaluate(() => window.copied.at(-1))
+        const { link, exact } = unpack(await page.evaluate(() => window.copied.at(-1)), id)
         await settle(page)
         const sender = differ(before, await state(page))
         await visit(receiver, link)
@@ -268,7 +283,7 @@ async function route() {
         const same = (await receiver.locator('#route h1').textContent()) === t.name
         rows.push({
           name: `${size} ${t.name} ${mode} 第 ${i + 1} 次`, size, route: t.name, mode, link, metres: +(f * t.length).toFixed(1), error: +error.toFixed(2),
-          ok: same && error <= 10 && !sender.length && page.url() === url && !(await receiver.locator('.notice:visible').count()),
+          ok: exact && same && error <= 10 && !sender.length && page.url() === url && !(await receiver.locator('.notice:visible').count()),
           detail: `误差 ${error.toFixed(2)} 米；发送者变化 ${sender.join() || '无'}`,
         })
       }
@@ -686,10 +701,11 @@ async function arrive() {
       const check = (item, ok, detail = '') => rows.push({ name: `${size} ${t.name} ${kind} ${item}`, ok: !!ok, detail })
       try {
         // 期望值由路线目录和素材里程算出，不经过被测代码。
-        const known = stations[id]
-        const edges = known && [0, ...[...known.real, ...known[360]].map((s) => s.metres).sort((a, b) => a - b), t.length]
-        const gap = edges?.slice(1).map((b, i) => [edges[i], b]).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0].map((m) => (m / 1000).toFixed(2)).join('–')
-        const want = `本段 ${(t.length / 1000).toFixed(1)} km` + (t.peak - t.low < 50 ? '' : ` · 爬升约 ${Math.round(t.ascent).toLocaleString('en-US')} m`) + (gap ? ` 没有实拍最长一段 ${gap} km` : '')
+        // V3 起没有登记编号的照片路线也写缺口，由 public/views 的里程算出。
+        const known = stations[id] ?? { real: read(`public/views/${id}.json`), 360: [] }
+        const edges = [0, ...[...known.real, ...known[360]].map((s) => s.metres).sort((a, b) => a - b), t.length]
+        const gap = edges.slice(1).map((b, i) => [edges[i], b]).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0].map((m) => (m / 1000).toFixed(2)).join('–')
+        const want = `本段 ${(t.length / 1000).toFixed(1)} km` + (t.peak - t.low < 50 ? '' : ` · 爬升约 ${Math.round(t.ascent).toLocaleString('en-US')} m`) + ` 没有实拍最长一段 ${gap} km`
         const win = view === 'real' ? 'dialog.real[open]' : 'dialog.hosted[open]'
         const ready = async () => {
           await page.locator(win).waitFor()

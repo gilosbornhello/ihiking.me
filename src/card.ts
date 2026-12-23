@@ -1,0 +1,55 @@
+import { walkOf } from './directory'
+import type { Trail } from './model'
+import { figures, gapLine, headline } from './stations'
+
+// The static page behind /r/<id>/. It is the main page with this route's words in
+// the head and a card that can be read before, or without, any script.
+const home = 'https://ihiking.me'
+const caution = '仅供预览，不能用于导航'
+const plain = (s: string) =>
+  s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+
+export function sharedPage(html: string, t: Trail, photos?: number[]) {
+  const { length, ascent } = figures(t, photos)
+  const walk = walkOf(t.id)
+  const title = plain(headline(t))
+  const gap = gapLine(t, photos)
+  const about = `${gap}。${caution}。`
+  const put = (from: string | RegExp, to: string) => {
+    if (html.split(from).length !== 2) throw Error('分享页找不到要替换的位置 ' + from)
+    html = html.replace(from, () => to)
+  }
+  put(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+  put(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${about}">`)
+  put(
+    '</head>',
+    `  <meta name="robots" content="noindex">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="iHiking.me">
+    <meta property="og:locale" content="zh_CN">
+    <meta property="og:title" content="${title}">
+    <meta property="og:description" content="${about}">
+    <meta property="og:url" content="${home}/r/${t.id}/">
+    <meta property="og:image" content="${home}/covers/${t.id}.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <noscript><style>#status{display:none}</style></noscript>
+  </head>`,
+  )
+  put(
+    '<div class="notice"',
+    `<section id="card" aria-label="路线说明">
+        <h1>${plain(t.name)}</h1>
+        <dl>
+          <div><dt>起点</dt> <dd>${plain(walk?.from ?? '未知')}</dd></div>
+          <div><dt>终点</dt> <dd>${plain(walk?.to ?? '未知')}</dd></div>
+          <div><dt>本段里程</dt> <dd>${length} km</dd></div>
+          <div><dt>估算爬升</dt> <dd>${ascent ? `约 ${ascent} m` : '未知'}</dd></div>
+        </dl>
+        <p>${gap}</p>
+        <p class="warning">${caution}</p>
+        <noscript><p>打开 JavaScript 后可看地图和实景。</p></noscript>
+      </section>
+      <div class="notice"`,
+  )
+  return html
+}

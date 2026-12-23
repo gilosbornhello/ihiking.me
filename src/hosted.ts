@@ -14,6 +14,7 @@ export function hostedViews(
   photos: () => void,
   share: (button: HTMLButtonElement) => void,
   report: (button: HTMLButtonElement) => void,
+  reply: () => void,
   facts = '',
 ) {
   const stops = stopsFor(trail.id)!
@@ -51,6 +52,7 @@ export function hostedViews(
         <button class="locate" hidden>${icon('MapPin', 15)}在地图上看这里</button>
         <button class="share-spot">${icon('Share2', 15)}分享这一站</button>
         <button class="report-spot">报告问题</button>
+        <button class="reply-spot" title="回一句话" aria-label="去不去，回一句话">去不去</button>
       </div>
       <div class="host-controls">
         <button class="prior" aria-label="上一站">${icon('ChevronLeft', 21)}</button>
@@ -74,6 +76,7 @@ export function hostedViews(
   shareSpot.onclick = () => share(shareSpot)
   const reportSpot = get<HTMLButtonElement>('.report-spot')
   reportSpot.onclick = () => report(reportSpot)
+  get('.reply-spot').onclick = reply
   const strip = get('.host-stops'),
     status = get('.host-meta span')
   const player = get('.host-player')

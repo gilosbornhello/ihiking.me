@@ -1,0 +1,24 @@
+// 分享页和分享文案的期望值。直接由目录和素材文件算出，不经过被测代码。
+import { readFileSync } from 'node:fs'
+
+const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta.url)))
+export const trails = read('public/catalog.json')
+const ground = read('data/street-views.json')
+export const low = ['li-river', 'qingdao', 'suzhou-creek', 'santaishan', 'qingshanhu', 'nanhuang', 'dingshan']
+export const ends = {
+  jiuxi: ['九溪烟树旁', '上龙井路口'],
+  xiongying: ['龙殿', '龙殿'],
+  'badu-wulong': ['乌龙古道山脚', '未知'],
+  'badu-ginkgo': ['乌龙古道山脚', '杏福方一站附近（未到园门）'],
+}
+export function expected(t) {
+  const length = `本段 ${(t.length / 1000).toFixed(1)} km`
+  const climb = low.includes(t.id) ? '爬升未知' : `爬升约 ${t.ascent.toLocaleString('en-US')} m`
+  const metres = [...(t.photoCount ? read(`public/views/${t.id}.json`) : []), ...(ground[t.id] ?? [])].map((v) => v.metres)
+  const edges = [0, ...metres.sort((a, b) => a - b), t.length]
+  const [from, to] = edges.slice(1).map((b, i) => [edges[i], b]).reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a))
+  const gap = metres.length
+    ? `没有实拍最长一段 ${(from / 1000).toFixed(2)}–${(to / 1000).toFixed(2)} km`
+    : '整段没有站内实景'
+  return { title: `${t.name} · ${length} · ${climb}`, gap, length, climb }
+}

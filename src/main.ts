@@ -7,17 +7,17 @@ import {
   listState,
   locations,
   manualReport,
-  manualShare,
   outside,
+  sharePanel,
   sources,
   type ListState,
 } from './library'
-import { checkLink, type Note } from './links'
+import { checkLink, pagePath, readLink, routePath, type Note } from './links'
 import { cityOf, companionOf, coverageOf, domestic as local, hasMedia, localRoutes, regional, surroundOf, walkOf } from './directory'
 import { Stage, type Place } from './stage'
 import { compact, profile } from './profile'
-import { copyText, reportText } from './report'
-import { facts, figures } from './stations'
+import { copyText, reportText, systemShare } from './report'
+import { coverage, facts, figures, headline, shareText } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
 import type { Trail } from './model'
 
@@ -56,12 +56,22 @@ let trails: Trail[] = [],
   updateGraph: (time: number) => void
 let pending: Trail | undefined
 let toastTimer = 0
+const toastBox = el('.toast')
 function toast(message: string) {
-  const box = el('.toast')
-  box.textContent = message
-  box.hidden = false
+  // An open window covers the page, so the message goes inside it.
+  const host = [...document.querySelectorAll('dialog[open]')].at(-1) ?? el('#app')
+  if (toastBox.parentElement !== host) host.append(toastBox)
+  toastBox.textContent = message
+  toastBox.hidden = false
   clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => (box.hidden = true), 2600)
+  toastTimer = window.setTimeout(() => (toastBox.hidden = true), 2600)
+}
+// The words of a shared page stay until the route itself is on screen.
+function dismissCard() {
+  const card = document.querySelector('#card')
+  if (!card || card.classList.contains('leaving')) return
+  card.classList.add('leaving')
+  setTimeout(() => card.remove(), 350)
 }
 function warn(notes: Note[]) {
   const box = el('.notice')
@@ -174,7 +184,7 @@ function paint(t: Trail) {
       <div class="place">${icon('MapPin', 17)} ${location}<button data-act="sources" title="查看范围与来源">${coverageOf(t)} · 来源${icon('ChevronRight', 13)}</button></div>
       <h1 class="${t.name.length > 7 ? 'long' : ''}">${t.name}</h1>
       ${walk ? `<p class="range"><span>${walk.from} → ${walk.to === '未知' ? '终点未知' : walk.to}</span> <span>· ${walk.back}</span></p>` : ''}
-      ${gap ? (compact() ? `<button class="gap" data-act="gap">没有实拍最长一段 ${gap} ${icon('ChartArea', 14)}</button>` : `<p class="gap">没有实拍最长一段 ${gap}</p>`) : ''}
+      ${gap ? (compact() && coverage(t.id, t.length) ?`<button class="gap" data-act="gap">没有实拍最长一段 ${gap} ${icon('ChartArea', 14)}</button>` : `<p class="gap">没有实拍最长一段 ${gap}</p>`) : ''}
       ${mate ? `<p class="pair"><span><i></i>当前 ${companionOf(mate.id)!.name}</span><span><i class="dashed"></i>同起点 ${mate.name}</span><button aria-label="换到${mate.name}" data-id="${mate.id}" data-local="${inRegion}" data-province="${province}" data-city="${city}">换过去</button></p><p class="ground">${surroundOf(t.id)}</p>` : ''}
       <p class="intro ${t.description.includes('管控') ? 'restricted' : ''}">${t.description}</p>
       <div class="stats">
@@ -184,20 +194,21 @@ function paint(t: Trail) {
       </div>
       <div class="actions">
         <button class="primary" data-act="play">${icon('Play', 18, true)}<span>开始漫游</span></button>
+        <button class="action reply" data-act="reply" title="回一句话" aria-label="去不去，回一句话">去不去</button>
         ${tool('bookmark', '收藏路线', 'Bookmark', 'action')}
         ${tool('share', '分享路线', 'Share2', 'action')}
         <button class="speed" data-act="rate" title="播放速度">${stage.speed}×</button>
         <button class="exit" data-act="reset">退出漫游</button>
       </div>
     </article>`
-  document.title = t.name + ' · iHiking.me'
+  document.title = headline(t)
   el('#track').setAttribute(
     'aria-label',
     '山地模型，拖动旋转，滚轮缩放，方向键调整视角，Home 复位' +
       (mate ? '。亮线为' + t.name + '，虚线为' + trails.find((x) => x.id === mate.id)!.name : ''),
   )
   bookmark()
-  updateGraph = profile(t, stage)
+  updateGraph = profile(t, stage, placeSoon)
   updateGraph(0)
   updateView()
 }
@@ -253,7 +264,7 @@ stage.onTime = (progress, playing) => {
 async function select(t: Trail) {
   warn([])
   pending = t
-  el('.toast').hidden = true
+  toastBox.hidden = true
   status.hidden = false
   status.textContent = '正在载入地形…'
   try {
@@ -262,6 +273,7 @@ async function select(t: Trail) {
     current = t
     paint(t)
     status.hidden = true
+    dismissCard()
     if (!stage.supports3D) stage.onError()
   } catch (err) {
     if (pending !== t) return
@@ -271,25 +283,27 @@ async function select(t: Trail) {
     act('retry').onclick = () => void navigate(t)
   }
 }
+// Put the map where an address says it is.
+function arrange(q: URLSearchParams, play = false) {
+  const flat = q.get('flat') === '1'
+  const walk = q.get('view') === 'walk'
+  if ((flat || walk) && stage.isFlat !== flat) stage.setFlat(flat)
+  if (stage.firstPerson !== walk) stage.setFirstPerson(walk, play)
+  const at = Number(q.get('at')) || 0
+  if (Math.abs(stage.position - at) > 1e-5) stage.seek(at)
+}
 async function start() {
   try {
     trails = await fetch('/catalog.json').then((r) => r.json())
-    const { clean: params, notes } = checkLink(new URLSearchParams(location.search), trails)
+    const { clean: params, notes } = checkLink(readLink(location), trails)
     const initial = readRoute(params)
     inRegion = initial.region
     province = initial.province
     city = initial.city
     await select(initial.trail)
     if (!current) return
-    if (params.get('flat') === '1') stage.setFlat(true)
-    const at = Number(params.get('at'))
-    if (at > 0 && at <= 1) stage.seek(at)
-    if (params.get('view') === 'walk')
-      stage.setFirstPerson(
-        true,
-        // A link that names a place, even the start, stays there.
-        !matchMedia('(prefers-reduced-motion:reduce)').matches && !params.has('at'),
-      )
+    // A link that names a place, even the start, stays there.
+    arrange(params, !matchMedia('(prefers-reduced-motion:reduce)').matches && !params.has('at'))
     if (params.get('view') === 'globe') await view(true)
     else if (hasView(params)) await reopen(params)
     else if (initial.list && !notes.length) openIndex(initial.classics)
@@ -303,14 +317,52 @@ async function start() {
 const dialog = el<HTMLDialogElement>('dialog')
 let globe = false,
   unmount: (() => void) | undefined
-const urlFor = (t: Trail, earth = false) => {
-  const url = new URL(location.pathname, location.origin)
+const urlFor = (t: Trail, earth = false, path = pagePath(location.pathname, t.id)) => {
+  const url = new URL(path, location.origin)
   url.searchParams.set('trail', t.id)
   if (inRegion && regional(t)) url.searchParams.set('collection', 'jzh')
   if (province) url.searchParams.set('province', province)
   if (city) url.searchParams.set('city', city)
   if (earth) url.searchParams.set('view', 'globe')
   return url.href
+}
+// The map as it is now.
+function pageLink(path?: string) {
+  const link = new URL(urlFor(current, false, path))
+  // Without a place, a first-person link starts walking as soon as it opens.
+  if (stage.position > 0 || stage.firstPerson)
+    link.searchParams.set('at', stage.position.toFixed(6))
+  if (stage.firstPerson) link.searchParams.set('view', 'walk')
+  if (stage.isFlat) link.searchParams.set('flat', '1')
+  return link
+}
+// The address follows what the user did to the map, so that a reload stays there.
+// It replaces the current entry and keeps its state. A viewer has its own address.
+let placing = 0
+let placed = -Infinity
+function place() {
+  clearTimeout(placing)
+  placing = 0
+  if (!current || pending || globe || closeReal) return
+  const url = pageLink()
+  const now = url.searchParams
+  const was = new URLSearchParams(location.search)
+  const same =
+    Number(now.get('at')) === Number(was.get('at')) &&
+    (!stage.firstPerson || was.has('at')) &&
+    ['view', 'flat'].every((key) => now.get(key) === was.get(key))
+  if (!same) history.replaceState(history.state, '', url)
+}
+// Dragging the profile reports every step. Browsers limit how often an address
+// may change, so write the first one, then at most one every 400 ms.
+function placeSoon() {
+  const wait = placed + 400 - performance.now()
+  const write = () => {
+    placed = performance.now()
+    place()
+  }
+  if (wait <= 0) write()
+  else placing ||= window.setTimeout(write, wait)
 }
 async function view(earth: boolean) {
   if (globe === earth) return
@@ -351,9 +403,11 @@ async function navigate(
   nextCity = city,
   from?: ListState,
 ) {
+  if (placing && !back) place()
   closeReal?.()
   warn([])
-  document.querySelector<HTMLDialogElement>('.report-copy')?.close()
+  for (const box of document.querySelectorAll<HTMLDialogElement>('.report-copy,.share-panel'))
+    box.close()
   dialog.close()
   if (globe && !earth) await view(false)
   const changed = inRegion !== region || province !== nextProvince || city !== nextCity
@@ -374,7 +428,7 @@ async function navigate(
   if (earth) await view(true)
 }
 window.addEventListener('popstate', async () => {
-  const { clean: q, notes } = checkLink(new URLSearchParams(location.search), trails)
+  const { clean: q, notes } = checkLink(readLink(location), trails)
   const target = readRoute(q)
   // Closing a viewer with the back button leaves the map as it was.
   const kept = current === target.trail && !pending
@@ -390,15 +444,13 @@ window.addEventListener('popstate', async () => {
   )
   if (current !== target.trail) return
   warn(notes)
+  if (!kept) arrange(q)
   if (list && !notes.length) return restoreList(list)
   if (globe) return
   if (hasView(q)) return kept ? showReal(q.get('spot'), q.get('view') === '360', false, !!history.state?.linked) : reopen(q)
   if (kept && viewing) return
   if (target.list && !notes.length) openIndex(target.classics)
-  if (q.get('view') === 'walk') {
-    stage.seek(Number(q.get('at')) || 0)
-    stage.setFirstPerson(true, false)
-  }
+  if (kept && (q.has('at') || q.get('view') === 'walk')) arrange(q)
 })
 function hasView(q: URLSearchParams) {
   return (
@@ -424,16 +476,19 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
   if (closeReal || (!hosted && !trail.photoCount)) return
   warn([])
   stage.play(false)
+  const startingView = new URLSearchParams(location.search).get('view')
+  let entering = startingView !== 'real' && startingView !== '360'
+  // The entry underneath keeps the place on the map.
+  if (entering) place()
   const controller = new AbortController()
   const { signal } = controller
   closeReal = () => {
     controller.abort()
     stage.setHidden(globe)
     closeReal = undefined
+    document.title = headline(trail)
   }
   const base = urlFor(trail)
-  const startingView = new URL(location.href).searchParams.get('view')
-  let entering = startingView !== 'real' && startingView !== '360'
   const station = { spot: '', position: undefined as number | undefined }
   function change(name: string, position?: number) {
     Object.assign(station, { spot: name, position })
@@ -447,19 +502,18 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
     if (entering) history.pushState(state, '', url)
     else history.replaceState(state, '', url)
     entering = false
+    const kind = hosted ? '360° 全景' : '沿途实景'
+    const distance = position == null ? '' : ` 约 ${((position * trail.length) / 1000).toFixed(2)} km`
+    document.title = `${trail.name} · ${kind}${distance}`
   }
   function leave(locate?: number) {
     closeReal?.()
     if (locate != null) stage.locate(locate)
-    const url = new URL(base)
-    if (stage.position) url.searchParams.set('at', stage.position.toFixed(6))
-    if (stage.firstPerson) url.searchParams.set('view', 'walk')
-    if (stage.isFlat) url.searchParams.set('flat', '1')
-    history.replaceState(null, '', url)
+    history.replaceState(null, '', pageLink())
   }
   // The link carries the route, station and distance only. Nothing here changes.
-  function spotLink() {
-    const url = new URL(location.pathname, location.origin)
+  function spotLink(path = routePath(trail.id)) {
+    const url = new URL(path, location.origin)
     url.searchParams.set('trail', trail.id)
     url.searchParams.set('view', hosted ? '360' : 'real')
     url.searchParams.set('spot', station.spot)
@@ -467,9 +521,10 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
     return url.href
   }
   async function shareSpot(button: HTMLButtonElement) {
-    if (await send(spotLink(), true)) answer(button, '链接已复制')
+    if (await send(spotLink())) answer(button, '已复制')
   }
-  const reportSpot = (button: HTMLButtonElement) => void copyReport(button, spotLink())
+  const replySpot = () => sharePanel(trail, spotLink(), system())
+  const reportSpot = (button: HTMLButtonElement) => void copyReport(button, spotLink('/'))
   function switchView() {
     closeReal?.()
     void showReal(null, !hosted, false, linked)
@@ -480,7 +535,7 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
       const { hostedViews } = await import('./hosted')
       if (signal.aborted) return
       stage.setHidden(true)
-      hostedViews(trail, spot, stage.position, signal, change, leave, switchView, shareSpot, reportSpot, heading)
+      hostedViews(trail, spot, stage.position, signal, change, leave, switchView, shareSpot, reportSpot, replySpot, heading)
     } else {
       const { realViews } = await import('./real')
       const views = await fetch('/views/' + trail.id + '.json', { signal }).then((r) => r.json())
@@ -496,6 +551,7 @@ async function showReal(spot: string | null = null, sphere = false, arriving = f
         leave,
         shareSpot,
         reportSpot,
+        replySpot,
         stopsFor(trail.id) ? switchView : undefined,
         heading,
       )
@@ -511,30 +567,27 @@ function advance(direction: number) {
   const index = (list.indexOf(current) + list.length + direction) % list.length
   void navigate(list[index])
 }
-// Resolves to true when the link was copied, which the caller then confirms.
-async function send(url: string, station = false) {
-  try {
-    if (navigator.share && matchMedia('(pointer:coarse)').matches) {
-      await navigator.share({ title: document.title, url })
-      return false
-    }
-    await navigator.clipboard.writeText(url)
+const touch = matchMedia('(pointer:coarse)')
+// The share sheet of the device. WeChat and plain http pages have none.
+const system = () => (touch.matches && !!navigator.share ? navigator : undefined)
+// Resolves to true when the words were copied, which the caller then confirms.
+async function send(url: string) {
+  const sheet = system()
+  const text = shareText(current)
+  if (sheet) {
+    const result = await systemShare({ title: headline(current), text, url }, sheet)
+    if (result !== 'failed') return false
+  } else if (await copyText(text + '\n' + url, navigator.clipboard)) {
+    if (touch.matches) toast('已复制。微信里点右上角 ··· 发给朋友')
     return true
-  } catch (e) {
-    if (!(e instanceof Error && e.name === 'AbortError')) manualShare(url, station)
-    return false
   }
+  // A sheet that was refused is not offered again, only copying is.
+  sharePanel(current, url, undefined, true)
+  return false
 }
-// The map as it is now. The address bar does not follow every step or drag.
-function pageLink(digits = stage.firstPerson ? 6 : 4) {
-  const link = new URL(urlFor(current))
-  if (stage.position > 0) link.searchParams.set('at', stage.position.toFixed(digits))
-  if (stage.firstPerson) link.searchParams.set('view', 'walk')
-  if (stage.isFlat) link.searchParams.set('flat', '1')
-  return link
-}
+const shareLink = () => pageLink(routePath(current.id)).href
 async function share() {
-  if (await send(pageLink().href)) toast('路线链接已复制')
+  if ((await send(shareLink())) && !touch.matches) toast('文案和链接已复制')
 }
 // The page toast is hidden behind an open window, so the button itself answers.
 function answer(button: HTMLButtonElement, message: string) {
@@ -557,10 +610,7 @@ async function copyReport(button: HTMLButtonElement, link: string) {
   else manualReport(text)
 }
 function reportPage() {
-  const link = globe ? new URL(urlFor(current, true)) : pageLink(6)
-  // Without a place, a first-person link starts walking as soon as it opens.
-  if (link.searchParams.get('view') === 'walk' && !stage.position) link.searchParams.set('at', '0')
-  void copyReport(act('report'), link.href)
+  void copyReport(act('report'), globe ? urlFor(current, true, '/') : pageLink('/').href)
 }
 async function fullscreen() {
   try {
@@ -583,7 +633,15 @@ document.addEventListener('fullscreenchange', updateFull)
 function action(name: string) {
   if (!current) return
   if (name !== 'close') returning = false
-  if (['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved'].includes(name)) stage.play(false)
+  const covers = ['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved', 'reply', 'earth']
+  if (covers.includes(name) && stage.playing) {
+    stage.play(false)
+    place()
+  }
+  run(name)
+  if (['home', 'reset', 'flat', 'eye'].includes(name) || (name === 'play' && !stage.playing)) place()
+}
+function run(name: string) {
   switch (name) {
     case 'panoramas':
       return void showReal(null, true)
@@ -638,6 +696,8 @@ function action(name: string) {
     case 'share-eye':
     case 'share':
       return void share()
+    case 'reply':
+      return sharePanel(current, shareLink(), system())
     case 'home':
       if (globe) void navigate(current)
       else if (stage.isFlat && stage.supports3D) stage.setFlat(false)
@@ -726,7 +786,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (
     e.defaultPrevented ||
-    dialog.open ||
+    document.querySelector('dialog[open]') ||
     closeReal ||
     e.ctrlKey ||
     e.metaKey ||
@@ -769,4 +829,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '+' || e.key === '=') action('in')
   if (e.key === '-') action('out')
 })
+// The stage hears this first and has already reset itself.
+el('#track').addEventListener('dblclick', place)
 void start()
