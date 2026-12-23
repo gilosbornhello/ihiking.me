@@ -48,9 +48,18 @@ export function framing(
   }
   const x1 = landscape ? 0.44 : phone ? 0.12 : w < 1150 ? 0.425 : 0.365
   const x2 = phone ? 1 - 84 / w : Math.min(0.865, 1 - 119 / w)
-  const y1 = landscape ? 0.27 : phone ? Math.max(0.211, 200 / h) : Math.max(0.22, 137 / h)
+  // On narrow landscape screens the avatar and film buttons end 133 px from the top.
+  const y1 = landscape
+    ? phone
+      ? clamp(146 / h, 0.27, 0.5)
+      : 0.27
+    : phone
+      ? Math.max(0.211, 200 / h)
+      : Math.max(0.22, 137 / h)
   const y2 = landscape
-    ? 0.75
+    ? phone
+      ? 0.79
+      : 0.75
     : phone
       ? clamp(1 - (h <= 690 ? 273 : 333) / h, 0.5, 0.61)
       : Math.min(0.68, 1 - 208 / h)

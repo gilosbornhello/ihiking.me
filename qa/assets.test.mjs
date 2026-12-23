@@ -31,6 +31,8 @@ test('桌面、平板、横竖屏手机的初始视野包含所有路线的每�
     [320, 568],
     [390, 844],
     [844, 390],
+    [568, 320],
+    [667, 375],
     [768, 1024],
     [1024, 768],
     [1440, 900],
@@ -63,6 +65,9 @@ test('桌面、平板、横竖屏手机的初始视野包含所有路线的每�
           const x = cx + (Math.cos(yaw) * p.x - Math.sin(yaw) * p.z) / d
           const y = cy + (ar * (Math.sin(pitch) * depth - Math.cos(pitch) * height(p))) / d
           assert.ok(x > 0 && x < 1 && y > 0 && y < 1, t.id)
+          // 窄横屏的「我的形象」「智能成片」按钮行到 133px 为止，轨迹至少再低 12px。
+          if (w > h && w <= 760)
+            assert.ok(y * h >= 145, `${t.id} ${w}×${h} 轨迹顶部 ${(y * h).toFixed(1)}px`)
         }
       }
     }
