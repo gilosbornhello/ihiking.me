@@ -566,11 +566,11 @@ button.gap::after,.pair button::after,.place button::after {
 }
 
 /* On short screens the open profile leaves the column of map tools free. */
-@media(max-width:760px) and (max-height:700px) and (orientation:portrait) {
+@media(max-width:760px) and (max-height:760px) and (orientation:portrait) {
   #profile:not(.fold) {right:calc(var(--gutter) + 52px);padding-inline:12px}
 }
 /* The note then wraps to a second line. From 360 px on only the longest ones do. */
-@media(max-width:380px) and (max-height:700px) and (orientation:portrait) {
+@media(max-width:380px) and (max-height:760px) and (orientation:portrait) {
   #atlas.tour:has(#profile:not(.fold) .lane-note) h1 {bottom:278px}
   #atlas.tour:has(#profile:not(.fold) .with-lanes) h1 {bottom:308px}
 }
