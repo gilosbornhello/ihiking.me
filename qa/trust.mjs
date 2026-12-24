@@ -577,6 +577,8 @@ async function shots() {
       await fits('real')
       await shot('photo')
       await visit(page, '?trail=xiongying&view=360&spot=4')
+      // 全景窗口后载入，等它出来再量。
+      await page.locator('dialog.hosted[open] .host-valley a').first().waitFor()
       await fits('hosted')
       await shot('panorama-stub')
       await page.click('.locate')
