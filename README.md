@@ -73,6 +73,7 @@ npm run dev
 | 按钮 | 宽度 320 起，可点范围不小于 44×44 像素，外观可以更小。`node qa/gate2.mjs touch short edge` 按实际命中位置检查 |
 | 清单 | 从路线返回时保留搜索、省市、清单类型、范围、排序和滚动位置，可一键清除条件 |
 | 对照 | 八都岕两条线同一起点，当前路线为亮线，另一条为虚线，一次只显示一条剖面 |
+| 比较走法 | 在西湖群山四条路线的任一条上点「西湖群山 · 4 条走法」，或搜索「西湖群山」后点同名按钮。「查看」换成当前路线，「对照」把那条画成虚线，每次一条，可换、可取消。里程、剖面、实景、成片和分享只跟当前路线，分享链接不带对照线 |
 | 无 WebGL 2 | 自动使用卫星平面图，可平移、缩放和沿线播放，也可用清单选线 |
 
 ### 我的形象与智能成片
@@ -100,6 +101,8 @@ env TEST_WEBKIT=1 node qa/hosted.mjs
 env SITE=http://127.0.0.1:5186/ OUT=/tmp/trust node qa/trust.mjs
 # 全部站点往返、搜索、来源体检和矮屏。可分项：stations return search sources layout bare
 env SITE=http://127.0.0.1:4186/ OUT=/tmp/v5 node qa/v5.mjs
+# 西湖群山走法与对照。可分项：routes pairs switch badu search viewer modes fail low，ENGINE=webkit 换内核
+env SITE=http://127.0.0.1:4186/ OUT=/tmp/v6 node qa/v6.mjs
 ```
 
 打包重建目录，运行离线单测、类型检查和生产构建，验证两个 ZIP。浏览器测试使用本机 Chrome 和 Playwright，未安装 WebKit 时可去掉 `env TEST_WEBKIT=1`。测试覆盖收藏、分享链接、选线和漫游流程、历史记录、触屏布局、无 WebGL 回退及跨站请求检查。截图保存在 `OSSTACK_SCRATCH_ROOT` 下，未设置时使用临时目录中的 osstack。

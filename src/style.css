@@ -527,6 +527,27 @@ button.gap::after,.pair button::after,.place button::after {
   content:'';position:absolute;inset:auto;top:50%;left:50%;width:max(100% + 16px,44px);height:44px;transform:translate(-50%,-50%)
 }
 .place {width:fit-content}
+/* The walks of a destination, in place of the place name and as high as the button beside
+   it. Its margin stays within its own width, clear of that button. */
+.place .spots {margin-left:0;padding:0 5px 0 6px;gap:4px;font-size:13px;font-weight:650;border-color:#d0fb6290;background:#d0fb6221;letter-spacing:0}
+.place .spots::after {width:100%}
+.results .spots {width:100%;min-height:44px;margin-bottom:6px;border:1px solid #d0fb6270;border-radius:12px;color:var(--accent);font-size:13px;font-weight:650}
+/* A second route picked by the user: one line for each of the two. */
+.pair.chosen {gap:5px 14px}
+.pair.chosen span:first-child {flex-basis:100%}
+.pair.chosen button+button {margin-left:8px}
+@media(max-width:760px) {
+  .place .spots {font-size:12px}
+  article:has(.chosen) .intro:not(.restricted) {display:none}
+}
+@media(max-width:340px) {
+  .place .spots {padding:0 2px 0 3px;gap:2px;font-size:11px}
+  .place .spots svg {width:11px}
+}
+/* While two routes are compared on a low screen, their names take the place of words that
+   the window of the destination has as well. */
+@media(max-height:830px) {article:has(.chosen) .intro:not(.restricted),article:has(.chosen) .gap {display:none}}
+@media(max-height:650px) and (min-width:761px),(max-height:530px) and (orientation:landscape) {article:has(.chosen) .range {display:none}}
 .outlinks a,.information .panorama-link,.empty button {min-height:44px}
 .library .search-line,.library .summary {min-height:44px}
 .library .summary {padding-block:0}

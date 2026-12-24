@@ -7,13 +7,16 @@ import {
   listState,
   locations,
   manualReport,
+  open as openWindow,
   outside,
   sharePanel,
   sources,
+  walksButton,
   type ListState,
 } from './library'
 import { checkLink, pagePath, readLink, routePath, unavailable, type Note } from './links'
 import { cityOf, companionOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
+import { choicesOf, destinationOf } from './destinations'
 import { Stage, type Place } from './stage'
 import { compact, profile } from './profile'
 import { copyText, reportText, systemShare } from './report'
@@ -185,13 +188,34 @@ function openIndex(classics = false) {
   returning = true
   library(trails, current, saved, inRegion ? '江浙沪' : '中国', undefined, classics, province, city)
 }
+// The lines on the map, by name. Two routes from one start are shown without asking.
+// A second route picked by the user can be dropped again.
+function pairing(t: Trail) {
+  const { companion: name, compared: id } = stage
+  if (!id) return ''
+  const mate = companionOf(t.id)
+  const own = choicesOf(t.id).find((c) => c.id === t.id)!.name
+  return `<p class="pair${mate ? '' : ' chosen'}"><span><i></i>当前 ${own}</span><span><i class="dashed"></i>${mate ? '同起点' : '对照'} ${name}</span><button aria-label="${mate ? '换到' : '换过去：'}${name}" data-id="${id}" data-local="${inRegion}" data-province="${province}" data-city="${city}">换过去</button>${mate ? '' : `<button data-act="uncompare" aria-label="取消对照${name}">取消</button>`}</p><p class="ground">${surroundOf(t.id, true)}</p>`
+}
+// What the page says about the second route. The rest of it stays as the user left it.
+function legend(t = current) {
+  el('.legend').innerHTML = pairing(t)
+  const id = stage.compared
+  const mate = id && (trails.find((x) => x.id === id)?.name ?? (t as Detail).mate)
+  el('#track').setAttribute(
+    'aria-label',
+    '山地模型，拖动旋转，滚轮缩放，方向键调整视角，Home 复位' +
+      (mate ? '。亮线为' + t.name + '，虚线为' + mate : ''),
+  )
+  redraw?.()
+}
 function paint(t: Trail) {
+  const spot = destinationOf(t.id)
   const walk = walkOf(t.id)
   const list = group(t)
   // Without the index, the route's own file says where it stands in the full list.
   const [rank, total] = whole ? [list.indexOf(t) + 1, list.length] : (t as Detail).rank
   const { length, ascent, gap } = figures(t)
-  const mate = stage.companion && companionOf(t.id)
   const works = outlinksFor(t.id)
   const location = [t.country, t.region, t.place]
     .filter((s, i, a) => s && a.indexOf(s) === i)
@@ -214,11 +238,11 @@ function paint(t: Trail) {
       ${tool('share-eye', '分享当前视角', 'Share2', 'share-eye', 16)}
     </div>
     <article>
-      <div class="place">${icon('MapPin', 17)} ${location}${sourcesButton(t as Detail, icon('ChevronRight', 13))}</div>
+      <div class="place">${spot && !spot.paired ? walksButton(spot) : icon('MapPin', 17) + ' ' + location}${sourcesButton(t as Detail, icon('ChevronRight', 13))}</div>
       <h1 class="${t.name.length > 7 ? 'long' : ''}">${t.name}</h1>
       <p class="range"><span>${rangeOf(walk)}</span> <span>· ${walk.back}</span></p>
       ${gap ? (compact() && coverage(t.id, t.length) ?`<button class="gap" data-act="gap">没有实拍最长一段 ${gap} ${icon('ChartArea', 14)}</button>` : `<p class="gap">没有实拍最长一段 ${gap}</p>`) : ''}
-      ${mate ? `<p class="pair"><span><i></i>当前 ${companionOf(mate.id)!.name}</span><span><i class="dashed"></i>同起点 ${mate.name}</span><button aria-label="换到${mate.name}" data-id="${mate.id}" data-local="${inRegion}" data-province="${province}" data-city="${city}">换过去</button></p><p class="ground">${surroundOf(t.id)}</p>` : ''}
+      <div class="legend"></div>
       <p class="intro ${t.description.includes('管控') ? 'restricted' : ''}">${t.description}</p>
       <div class="stats">
         <div><small>${icon('Route', 16)}本段里程</small><strong>${length}</strong> km</div>
@@ -236,11 +260,7 @@ function paint(t: Trail) {
     </article>`
   // A map that comes after its viewer leaves the title to the viewer.
   if (!closeReal) document.title = headline(t)
-  el('#track').setAttribute(
-    'aria-label',
-    '山地模型，拖动旋转，滚轮缩放，方向键调整视角，Home 复位' +
-      (mate ? '。亮线为' + t.name + '，虚线为' + (t as Detail).mate : ''),
-  )
+  legend(t)
   bookmark()
   updateGraph = profile(t, stage, placeSoon)
   updateGraph(0)
@@ -921,6 +941,9 @@ function run(name: string) {
       return outside(current)
     case 'dismiss':
       return warn([])
+    case 'uncompare':
+      uncompare()
+      return focusWalks()
     case 'bookmark': {
       if (saved.has(current.id)) saved.delete(current.id)
       else saved.add(current.id)
@@ -1001,6 +1024,72 @@ dialog.addEventListener('close', () => {
   if (returning) lastList = listState() ?? lastList
   if (history.state?.list) history.replaceState({ ...history.state, list: undefined }, '')
 })
+// The walks of one destination. The window opens at once, the rest is loaded for it.
+let redraw: (() => void) | undefined
+// The list it was opened from, for the way back.
+let source: ListState | undefined
+// The whole map, at the same place along the route. A tour cannot show a second route.
+function overview() {
+  if (!stage.tour) return
+  stage.restore({ ...stage.place!, eye: false, following: false })
+  place()
+}
+function uncompare() {
+  overview()
+  if (stage.uncompare()) legend()
+}
+// The button that was used is gone. The one that opens the window takes the focus.
+const focusWalks = () =>
+  document.querySelector<HTMLElement>('.place .spots')?.focus({ preventScroll: true })
+async function openWalks(id: string) {
+  const spot = destinationOf(id)
+  if (!current || !spot) return
+  source = dialog.open ? (listState() ?? source) : undefined
+  if (source && returning) lastList = source
+  returning = false
+  if (stage.playing) {
+    stage.play(false)
+    place()
+  }
+  openWindow(
+    'choices',
+    spot.name,
+    '<div class="walks empty">正在读取这几条走法…</div><div class="say" role="status"></div>',
+  )
+  const body = dialog.querySelector<HTMLElement>('.walks')!
+  const here = () => dialog.open && body.isConnected
+  if (!dialog.contains(document.activeElement))
+    dialog.querySelector<HTMLElement>('[data-act=close]')!.focus()
+  redraw = undefined
+  try {
+    const [{ walks }] = await Promise.all([import('./choices'), whole || everything()])
+    if (!here()) return
+    redraw = walks(body, dialog.querySelector<HTMLElement>('.say')!, {
+      trails: spot.choices.map((c) => trails.find((t) => t.id === c.id)!),
+      main: () => (!globe && spot === destinationOf(current.id) ? current : undefined),
+      compared: () => stage.compared,
+      async compare(id) {
+        overview()
+        const result = await stage.compare(id)
+        if (result.state === 'drawn') legend()
+        return result
+      },
+      uncompare,
+      // Asking for what is drawn already ends a request on its way and changes nothing.
+      forget: () => void (stage.compared ? stage.compare(stage.compared) : stage.uncompare()),
+      async view(t) {
+        const from = source
+        if (from) lastList = from
+        const scope = from ? from.scope === '江浙沪' || from.filter === 'classic' : inRegion
+        await navigate(t, false, false, scope, from?.province ?? province, from?.city ?? city, from)
+        focusWalks()
+      },
+    })
+  } catch {
+    if (here())
+      body.innerHTML = `<span role="alert">走法没有载入，地图和当前路线都还在。</span><button data-spot="${id}">重试</button>`
+  }
+}
 // A held key repeats. Closing a window returns focus to the button that opened
 // it, so only zooming may repeat.
 document.addEventListener(
@@ -1033,7 +1122,8 @@ document.addEventListener('click', (e) => {
         b.dataset.city ?? '',
         from,
       )
-  } else if (b.dataset.act) action(b.dataset.act)
+  } else if (b.dataset.spot) void openWalks(b.dataset.spot)
+  else if (b.dataset.act) action(b.dataset.act)
 })
 document.addEventListener('keydown', (e) => {
   if (

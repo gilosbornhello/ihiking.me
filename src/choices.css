@@ -1,0 +1,39 @@
+/* The walks of one destination. The figures stand in the same columns in every row. */
+.walks {flex:1;min-height:0;padding:0 20px 14px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#61797566 transparent}
+.walks>p {margin:0 0 8px;font-size:13px;color:#d5ddda}
+.walks>.warning {margin:0;color:#ffdd9e}
+.walks ul {list-style:none;display:grid;gap:8px;margin:0 0 12px;padding:0}
+.walks li {min-width:0;padding:8px 12px 10px;border:1px solid #ffffff24;border-radius:12px;background:#ffffff0a}
+.walks li[aria-current] {border-color:var(--accent)}
+.who {display:flex;align-items:center;gap:8px;min-height:44px}
+.who>div {flex:1;min-width:0}
+.walks h3 {margin:0;font-size:16px;line-height:1.35}
+.who span {display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
+.who i {width:22px;border-top:3.5px solid var(--accent)}
+.who .dashed {border-top:2.5px dashed #f2f6f4}
+.walks li>p {font-size:12px;line-height:1.5;color:#e2ede8}
+.walks dl {display:grid;grid-template-columns:1fr 1.05fr 1.9fr .7fr;gap:8px;margin:6px 0 0}
+.walks dt {font-size:11px;line-height:1.5;color:#b7c9c2;white-space:nowrap}
+.walks dd {margin:0;font-size:15px;font-weight:700;line-height:1.4;white-space:nowrap;font-variant-numeric:tabular-nums}
+.walks dd small {font-size:11px;font-weight:500}
+.walks button,.say button {flex:none;min-width:52px;min-height:44px;padding:0 10px;border:1px solid #d0fb6270;border-radius:22px;color:var(--accent);font-size:13px;font-weight:650}
+.say {display:flex;flex:none;align-items:center;gap:8px;padding:6px 20px;border-top:1px solid #ffffff24;font-size:13px;line-height:1.4}
+.say:empty {padding:0;border:0}
+.say span {flex:1;min-width:0}
+@media(max-width:365px) {
+  .walks {padding-inline:12px}
+  .walks li {padding-inline:10px}
+  .walks h3 {font-size:15px}
+  .walks dl {gap:6px}
+  .walks dd {font-size:13px}
+  .who {gap:6px}
+  .walks button {min-width:46px;padding:0 8px;font-size:12px}
+  .say {padding-inline:12px}
+}
+/* Low screens: nearly the whole height, and two columns where the width allows it. */
+@media(max-height:530px) and (orientation:landscape) {
+  dialog.choices {max-height:calc(100dvh - 12px);width:min(860px,96vw)}
+  .choices .heading {padding:6px 14px 4px 20px}
+  .walks li {padding-block:4px 8px}
+}
+@media(min-width:700px) and (max-height:530px) and (orientation:landscape) {.walks ul {grid-template-columns:1fr 1fr}}

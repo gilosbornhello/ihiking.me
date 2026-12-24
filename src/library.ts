@@ -24,6 +24,7 @@ import {
   type Listing,
   type Scope,
 } from './directory'
+import { destinations, type Destination } from './destinations'
 import { el, icon, km, meters, pad, tool } from './icons'
 import type { Trail } from './model'
 import { copyText, systemShare } from './report'
@@ -54,7 +55,22 @@ export type ListState = {
 let snapshot: (() => ListState) | undefined
 export const listState = () => (dialog.className === 'library' ? snapshot?.() : undefined)
 
-function open(variant: string, title: string, body: string) {
+// Opens the window of a destination. See openWalks in main.ts.
+export const walksButton = (d: Destination) =>
+  `<button class="spots" data-spot="${d.choices[0].id}" title="查看和对照这几条走法">${icon('MapPin', 13)}${d.words[0]} · ${d.choices.length} 条走法${icon('ChevronRight', 13)}</button>`
+// Only where the user asked for the place: by its city, its name, or one of its walks.
+function hint(items: Listing[], query: string, city: string) {
+  const has = ({ id }: { id: string }) => items.some((row) => row.trail?.id === id)
+  const place = destinations.find(
+    ({ paired, choices, words }) =>
+      !paired &&
+      ((query && items.length <= choices.length && choices.some(has)) ||
+        ((city || (query && words.some((w) => w.includes(query)))) && choices.every(has))),
+  )
+  return place ? walksButton(place) : ''
+}
+
+export function open(variant: string, title: string, body: string) {
   dialog.className = variant
   dialog.innerHTML = `<div class="heading"><h2 id="modal-title">${title}</h2>${close}</div>${body}`
   dialog.setAttribute('aria-labelledby', 'modal-title')
@@ -279,6 +295,7 @@ export function library(
       (outside.length
         ? `<p class="outside"><span>当前清单外还有 ${outside.length} 条匹配：${names.join('、')}${outside.length > 3 ? ' 等' : ''}</span><button id="widen">查看全部 ${all.length} 条</button></p>`
         : '') +
+      hint(items, q.value.trim(), city) +
       (items
         .map((row, index) =>
           entry(row, index, current, saved, regional || classic, classic, province, city),
