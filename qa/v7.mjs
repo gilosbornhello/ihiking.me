@@ -156,8 +156,8 @@ async function contrast() {
   report('对比度', rows)
 }
 
-// 手机全景：画面至少这么高（括号里是 V6 从链接打开时量到的），而提示、里程、出处和每个按钮都还在、都点得到。
-const least = { '320×568': 290 /* 188 */, '360×640': 380 /* 289 */, '375×667': 405 /* 316 */, '390×844': 580 /* 493 */, '568×320': 155 /* 139 */, '667×375': 211 /* 211 */, '740×360': 196 /* 196 */ }
+// 手机全景：画面至少这么高（括号里是 V6 从链接打开时量到的），而提示、里程、出处和每个按钮都还在、都点得到。竖屏的外链要全部直接看得见，它比画面高度优先。
+const least = { '320×568': 220 /* 188 */, '360×640': 325 /* 289 */, '375×667': 350 /* 316 */, '390×844': 525 /* 493 */, '568×320': 155 /* 139 */, '667×375': 211 /* 211 */, '740×360': 196 /* 196 */ }
 async function pano() {
   const rows = [], heights = {}
   const jobs = Object.keys(least).flatMap((size) => [['jiuxi', 2], ['xiongying', 5]].flatMap(([id, n]) => Array.from({ length: n }, (_, i) => ({ size, id, spot: i + 1 }))))
@@ -195,6 +195,8 @@ async function pano() {
       add(rows, what + ' 没有东西盖住画面，窗口不横向溢出', !seen.over.length && !seen.wide, seen.over.join())
       add(rows, what + ' 看得见第一条外链', seen.peek >= 44, seen.peek)
       const links = page.locator('.host-valley a')
+      const away = await links.evaluateAll((all) => all.filter((e) => { const b = e.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth }).map((e) => e.textContent.trim()))
+      if (h > w) add(rows, what + ' 竖屏的外链不用滑就都看得见', !away.length, away.join())
       for (let i = 0; i < (await links.count()); i++) {
         await links.nth(i).scrollIntoViewIfNeeded()
         const reach = await links.nth(i).evaluate((e) => { const b = e.getBoundingClientRect(); return b.height >= 44 && b.right > 0 && e.contains(document.elementFromPoint(Math.min(innerWidth - 2, Math.max(2, b.x + b.width / 2)), b.y + b.height / 2)) })
