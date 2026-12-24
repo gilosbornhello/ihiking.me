@@ -1,6 +1,7 @@
 import { stopsFor } from './panoramas'
 import classics from '../data/classics.json'
 import walks from '../data/walks.json'
+import { choicesOf, destinationOf } from './destinations'
 import type { Trail } from './model'
 
 export type Scope = '全部' | '中国' | '江浙沪' | '海外' | '收藏' | '地图选区'
@@ -181,6 +182,7 @@ export function searchListing({ trail: t, classic: c }: Listing, terms: string[]
     t ? '3D' : '待补 3D',
     ...(t ? (aliases[t.id] ?? []) : []),
     t && nearbyPlaces[t.id],
+    ...(t ? (destinationOf(t.id)?.words ?? []) : []),
     t && coverageOf(t),
     t && t.region + placeOf(t),
     hasMedia(t) ? '实景' : '',
@@ -223,12 +225,10 @@ export function enterMatch(all: Listing[], shown: Listing[], query: string) {
 }
 
 // Two routes from one start, shown together: the current one bright, the other dashed.
-const pair = [
-  { id: 'badu-wulong', name: '乌龙古道' },
-  { id: 'badu-ginkgo', name: '银杏长廊' },
-]
+// Elsewhere the second route is only drawn once somebody picks it (see Stage.compare).
 export const companionOf = (id: string) =>
-  pair.some((r) => r.id === id) ? pair.find((r) => r.id !== id) : undefined
-// Around the satellite picture, the flat map of these two draws shaded heights.
-export const surroundOf = (id: string) =>
-  companionOf(id) ? '外围为按高程绘制的地形示意，不是卫星影像' : ''
+  destinationOf(id)?.paired ? choicesOf(id).find((r) => r.id !== id) : undefined
+// Around the satellite picture, the flat map with a second route draws shaded heights.
+// Pass whether there is one now, or leave it out for what a route shows by itself.
+export const surroundOf = (id: string, drawn = !!companionOf(id)) =>
+  drawn ? '外围为按高程绘制的地形示意，不是卫星影像' : ''

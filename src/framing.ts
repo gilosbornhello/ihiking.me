@@ -71,6 +71,12 @@ export function framing(
     if (!b || b.right - b.left > x2 - x1 || b.bottom - b.top > y2 - y1) lo = width
     else hi = width
   }
+  // A second route may reach far beyond the terrain of the first.
+  for (let i = 0; other.length && i < 40; i++) {
+    const b = bounds(hi)
+    if (b && b.right - b.left <= x2 - x1 && b.bottom - b.top <= y2 - y1) break
+    hi *= 1.06
+  }
   const b = bounds(hi)!
   return {
     width: hi,

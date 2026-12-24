@@ -271,11 +271,14 @@ export class Landscape {
     const eye = !!pose.fov && !!this.path
     this.path?.display(eye ? focus : undefined)
     cam.fov = pose.fov ?? 30
-    cam.near = eye ? 0.14 / uniforms.metres.value : 0.00003
-    cam.far = eye ? 3.5 : 10
     this.mesh.scale.y = eye ? this.scale / uniforms.metres.value : 1
     uniforms.walking.value = eye ? 1 : 0
     const dist = (width * 0.5) / (w / h) / Math.tan((cam.fov * Math.PI) / 360)
+    // Two routes far apart need a distant camera on a tall screen. All ground is
+    // within 3 of its target, so nothing is cut off at either end.
+    const distant = !eye && dist > 7
+    cam.near = eye ? 0.14 / uniforms.metres.value : distant ? 1 : 0.00003
+    cam.far = eye ? 3.5 : distant ? dist + 3 : 10
     if (eye) {
       uniforms.localMap.value = this.path!.texture
       uniforms.patchCenter.value = this.path!.origin

@@ -4,6 +4,7 @@ import { Landscape, type Pose } from './landscape'
 import { ground } from './footpath'
 import { framing } from './framing'
 import { drawCompanion, drawPath, type Pixel } from './trace'
+import { choicesOf } from './destinations'
 import { companionOf } from './directory'
 import { light, unpack, type Detail } from './routes'
 import { Finish } from './finish'
@@ -16,6 +17,23 @@ async function get(url: string, signal?: AbortSignal) {
 }
 async function heights(url: string, signal?: AbortSignal) {
   return new Int16Array(await (await get(url, signal)).arrayBuffer())
+}
+// The horizon is a square grid. A broken file is no horizon.
+async function surroundings(url: string, signal?: AbortSignal) {
+  const broad = await heights(url, signal)
+  const n = Math.sqrt(broad.length)
+  if (n < 2 || !Number.isInteger(n)) throw Error('外围地形不完整')
+  return broad
+}
+// The recorded points of a second route. Nothing if the file is not what was asked for.
+async function pointsOf(id: string, signal: AbortSignal): Promise<Second | undefined> {
+  const track = await (await get('/tracks/' + id + '.json', signal)).json()
+  const points: unknown = track?.id === id && track.points
+  const whole =
+    Array.isArray(points) &&
+    points.length > 1 &&
+    points.every((p) => Array.isArray(p) && p.length > 1 && p.every((n) => Number.isFinite(n)))
+  return whole ? { id, points } : undefined
 }
 async function raster(id: string) {
   const image = new Image()
@@ -55,8 +73,21 @@ type Ground = {
   broad?: Int16Array
   photo?: HTMLImageElement
   points: LonLat[]
-  second?: LonLat[]
 }
+type Second = { id: string; points: LonLat[] }
+// What became of asking for a second route. After stale and failed no line was changed
+// by the request. Stage.compared says what is drawn now.
+export type Compared =
+  | { state: 'drawn'; id: string }
+  // A later choice, another route, a tour or a viewer came first. Nothing to tell.
+  | { state: 'stale' }
+  | {
+      state: 'failed'
+      // not-ready: no map yet, or in a tour. not-grouped: not another route of this
+      // destination. no-surroundings: no horizon to draw it on. unread: not loaded, so
+      // trying again makes sense. invalid: loaded, but unusable.
+      reason: 'not-ready' | 'not-grouped' | 'no-surroundings' | 'unread' | 'invalid'
+    }
 // Share of the full resolution for the relief, step by step on slow devices. The
 // route and its labels are on a canvas of their own and stay sharp.
 const qualities = [1, 0.75, 0.55, 0.42]
@@ -79,7 +110,12 @@ export class Stage {
   private renderer?: WebGLRenderer
   private scene?: Landscape
   private path: Point[] = []
-  private other?: { path: Point[]; name: string }
+  private other?: Second & { path: Point[]; name: string }
+  // The user drew or removed a second route, so the usual one stays away.
+  private chosen = false
+  private comparing?: AbortController
+  // Another map is being loaded.
+  private arriving = false
   private frame = 0
   private request = 0
   private touches = new Map<number, [number, number]>()
@@ -169,9 +205,12 @@ export class Stage {
   get speed() {
     return this.eye ? this.walkRate : this.playRate
   }
-  // Name of the second route drawn from the same start, if there is one.
+  // Short name and id of the second route on the map, if there is one.
   get companion() {
     return this.other?.name
+  }
+  get compared() {
+    return this.other?.id
   }
   get ready() {
     return !!this.trail
@@ -271,6 +310,15 @@ export class Stage {
   // The light map is one small file. Its close view is loaded once it is needed.
   async load(t: Trail, small = false) {
     const seq = ++this.request
+    this.arriving = true
+    try {
+      return await this.arrive(t, small, seq)
+    } finally {
+      if (seq === this.request) this.arriving = false
+    }
+  }
+  private async arrive(t: Trail, small: boolean, seq: number) {
+    this.dismiss()
     this.loading?.abort()
     this.refining?.abort()
     this.refining = undefined
@@ -278,7 +326,10 @@ export class Stage {
     const waited = () => this.later?.id === t.id
     if (!waited()) this.reset()
     const picture = !small || (t as Detail).picture <= largestPicture ? this.picture(t) : undefined
-    const ground = await (small ? this.lightGround(t, signal) : this.fullGround(t, signal))
+    const [ground, second] = await Promise.all([
+      small ? this.lightGround(t, signal) : this.fullGround(t, signal),
+      this.usual(t, signal),
+    ])
     // A picture that takes long comes in later. The ground does not wait for it.
     ground.photo = picture && (await Promise.race([picture, wait(small ? 1500 : 8000)]))
     if (seq !== this.request) return false
@@ -287,7 +338,8 @@ export class Stage {
     this.refused = false
     const place = waited() ? this.place : undefined
     this.later = undefined
-    this.use(ground)
+    this.chosen = false
+    this.use(ground, second)
     this.reset()
     if (place) {
       this.restore(place)
@@ -306,48 +358,106 @@ export class Stage {
   private async picture(t: Trail) {
     return t.imagery ? raster(t.id).catch(() => undefined) : undefined
   }
-  private async tracks(t: Trail, signal: AbortSignal) {
+  private async points(t: Trail, signal: AbortSignal): Promise<LonLat[]> {
+    return (await (await get('/tracks/' + t.id + '.json', signal)).json()).points
+  }
+  // The second route shown without asking. The map does without it if need be.
+  private async usual(t: Trail, signal: AbortSignal) {
     const mate = companionOf(t.id)
-    const [track, second] = await Promise.all([
-      get('/tracks/' + t.id + '.json', signal).then((r) => r.json()),
-      mate &&
-        get('/tracks/' + mate.id + '.json', signal)
-          .then((r) => r.json())
-          .catch(() => undefined),
-    ])
-    return { points: track.points as LonLat[], second: second?.points as LonLat[] | undefined }
+    return mate && pointsOf(mate.id, signal).catch(() => undefined)
   }
   private async fullGround(t: Trail, signal: AbortSignal): Promise<Ground> {
-    const [tracks, data, broad] = await Promise.all([
-      this.tracks(t, signal),
+    const [points, data, broad] = await Promise.all([
+      this.points(t, signal),
       heights('/terrain/' + t.id + '.bin', signal),
-      heights('/horizon/' + t.id + '.bin', signal).catch(() => undefined),
+      surroundings('/horizon/' + t.id + '.bin', signal).catch(() => undefined),
     ])
-    return { trail: t, data, broad, ...tracks }
+    return { trail: t, data, broad, points }
   }
   private async lightGround(t: Trail, signal: AbortSignal): Promise<Ground> {
-    const [tracks, both] = await Promise.all([
-      this.tracks(t, signal),
+    const [points, both] = await Promise.all([
+      this.points(t, signal),
       heights('/routes/' + t.id + '.bin', signal).then(unpack),
     ])
     const { samples } = light
-    return { trail: { ...t, samples, step: t.size / (samples - 1) }, ...both, ...tracks }
+    return { trail: { ...t, samples, step: t.size / (samples - 1) }, ...both, points }
   }
-  private use(ground: Ground) {
-    const { trail, data, broad, photo, points, second } = ground
+  private use(ground: Ground, second?: Second) {
+    const { trail, data, photo, points } = ground
     this.path = trace(points, trail, data)
     this.ground = ground
     this.data = data
     this.trail = trail
     this.photo = photo
     this.relief = undefined
-    // Its own recorded points on this terrain, never moved to meet the current route.
-    this.other =
-      second && broad
-        ? { path: trace(second, trail, data, broad), name: companionOf(trail.id)!.name }
-        : undefined
-    this.around = this.other && broad ? shade(broad, trail.size) : undefined
+    this.around = undefined
+    this.other = second && this.lay(second)
     this.install()
+  }
+  // Its own recorded points on this terrain, never moved to meet the current route.
+  private lay({ id, points }: Second): Stage['other'] {
+    const { trail, data, broad } = this.ground!
+    const name = choicesOf(id).find((c) => c.id === id)?.name
+    if (!broad || !name) return
+    try {
+      return { id, points, name, path: trace(points, trail, data, broad) }
+    } catch {
+      return
+    }
+  }
+  // Both routes in view, or the one again. The place along the route stays.
+  private pair(other: Stage['other']) {
+    this.other = other
+    this.chosen = true
+    this.fit = undefined
+    this.offset.set(0, 0, 0)
+    this.zoom = this.tween = 1
+    this.yaw = 0
+    this.pitch = 0.72
+    this.invalidate()
+  }
+  private dismiss() {
+    this.comparing?.abort()
+    this.comparing = undefined
+  }
+  private get comparable() {
+    return !!this.ground && !this.arriving && !this.following && !this.hidden
+  }
+  // Draw another route of the same destination, in place of the one drawn before.
+  // Loads that one track and nothing else.
+  async compare(id: string): Promise<Compared> {
+    if (!this.comparable) return { state: 'failed', reason: 'not-ready' }
+    const { broad, trail } = this.ground!
+    if (id === trail.id || !choicesOf(trail.id).some((c) => c.id === id))
+      return { state: 'failed', reason: 'not-grouped' }
+    this.dismiss()
+    if (this.other?.id === id) return { state: 'drawn', id }
+    if (!broad) return { state: 'failed', reason: 'no-surroundings' }
+    const control = (this.comparing = new AbortController())
+    const current = () => control === this.comparing && this.comparable
+    const late = setTimeout(() => control.abort(), 20000)
+    try {
+      const second = await pointsOf(id, control.signal)
+      if (!current()) return { state: 'stale' }
+      // The close view may have come in meanwhile, so this is the ground of now.
+      const next = second && this.lay(second)
+      if (!next) return { state: 'failed', reason: 'invalid' }
+      this.pair(next)
+      return { state: 'drawn', id }
+    } catch {
+      return current() ? { state: 'failed', reason: 'unread' } : { state: 'stale' }
+    } finally {
+      clearTimeout(late)
+      if (control === this.comparing) this.comparing = undefined
+    }
+  }
+  // Only the current route again. False if the map cannot be changed now.
+  uncompare() {
+    if (!this.comparable) return false
+    this.dismiss()
+    this.chosen = true
+    if (this.other) this.pair(undefined)
+    return true
   }
   private closer() {
     if (!this.refused) void this.refine()
@@ -361,13 +471,16 @@ export class Stage {
     const current = () => seq === this.request && control === this.refining
     const slow = setTimeout(() => current() && this.onCloser('slow'), 10000)
     try {
-      const [ground, photo] = await Promise.all([
+      const [ground, photo, second] = await Promise.all([
         this.fullGround(route, control.signal),
         this.photo ?? (route.imagery ? raster(route.id) : undefined),
+        this.other || this.chosen ? undefined : this.usual(route, control.signal),
       ])
       if (!current()) return
       this.coarse = false
-      this.use({ ...ground, photo })
+      // The horizon of the light map still serves if the finer one did not come.
+      const broad = ground.broad ?? this.ground?.broad
+      this.use({ ...ground, broad, photo }, this.chosen ? this.other : (this.other ?? second))
       if (this.eye) this.scene?.prepareWalk(ground.trail, ground.data, this.path, photo)
       this.invalidate()
       this.onCloser('ready')
@@ -396,6 +509,10 @@ export class Stage {
   }
   // Nothing of the previous route may stand behind the words of another.
   clear() {
+    this.dismiss()
+    this.refining?.abort()
+    this.refining = undefined
+    this.chosen = false
     this.trail = this.route = this.data = this.ground = this.later = undefined
     this.other = this.photo = this.around = this.relief = undefined
     this.path = []
@@ -407,6 +524,8 @@ export class Stage {
   }
   setHidden(hidden: boolean) {
     this.hidden = hidden
+    // The view is the same when a viewer closes, so nothing may arrive behind it.
+    if (hidden) this.dismiss()
     if (hidden) this.play(false)
     else this.resize()
   }
@@ -731,9 +850,9 @@ export class Stage {
       const size = w / width
       ctx.fillStyle = '#172628'
       ctx.fillRect(0, 0, w, h)
-      if (this.around)
+      if (this.other)
         ctx.drawImage(
-          this.around,
+          (this.around ??= shade(this.ground!.broad!, this.trail.size)),
           cx * w - (1.5 + focus.x) * size,
           cy * h - (1.5 + focus.z) * size,
           3 * size,
@@ -799,6 +918,7 @@ export class Stage {
       this.mark ?? this.progress,
       this.isFlat ? 0 : ((height * w) / width) * Math.cos(this.pose.pitch),
       avoid,
+      !!this.other,
     )
     // From above the hat hides the face, so the same picture also stands over the head.
     if (portrait && this.following && this.tween >= 1) {

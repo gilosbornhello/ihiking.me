@@ -91,6 +91,8 @@ export function drawPath(
   progress: number,
   hikerSize: number,
   avoid: Box[],
+  // A second route is on the map, which is then framed from further away.
+  paired = false,
 ) {
   const phone = w <= 760,
     thickness = phone ? 3.5 : 4.5
@@ -254,7 +256,8 @@ export function drawPath(
     ctx.restore()
   }
   // Drawn with a second route, the ends may look close without being one place.
-  const same = !companionOf(t.id) && start && end && Math.hypot(start.x - end.x, start.y - end.y) < 90
+  const near = start && end && Math.hypot(start.x - end.x, start.y - end.y) < 90
+  const same = near && !paired && !companionOf(t.id)
   const yubeng = t.id === 'yubeng'
   if (start && (!following || progress > 0.08))
     label(start, same ? '起终点' : yubeng ? '上雨崩村' : '起点', false)
