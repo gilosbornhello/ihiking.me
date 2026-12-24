@@ -87,6 +87,14 @@ async function visit(page, path) {
 const facts = read('data/find.json')
 const closures = read('data/closures.json')
 const shut = (id, kind) => closures.some((c) => c.id === id && c.kind === kind)
+// 登记里的一条在界面上该怎么说。这里照约定另写一遍，不借用页面自己的函数。
+const beijing = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
+const told = (c, text) => {
+  if (c.kind === 'closed' && c.what === '整片山') return text.includes('已封山，禁止进入')
+  if (!text.includes(c.what)) return false
+  if (c.until && c.until < beijing) return /公告写到[^；]*是否恢复没有核对/.test(text)
+  return text.includes(c.act ?? (c.kind === 'closed' ? '封闭' : c.kind === 'seasonal' ? c.when ?? '季节性封闭' : '临时封闭')) && (c.kind !== 'temporary' || Boolean(c.since) || /起始和恢复日期未知|公告写到/.test(text))
+}
 const barred = (id) => shut(id, 'closed') || shut(id, 'temporary')
 const all = Object.keys(facts.routes)
 const box = 'dialog.discover[open]'
@@ -227,7 +235,7 @@ async function results() {
       if (f.walkIn?.m == null || !f.arrive?.drivable) need('到起点未核实', text.includes('到起点怎么走未核实'))
       need('开放情况', /开放情况核对于 \d{4}-\d\d-\d\d，出发前看景区公告|开放情况已超过一个月没有核对/.test(text))
       if (!f.limits && !barred(id)) need('没查到限制的说法', text.includes('没查到限制，不等于确认开放'))
-      if (shut(id, 'temporary')) need('临时封闭', /月 \d+ 日起临时封闭，恢复时间未知/.test(text))
+      for (const c of closures.filter((c) => c.id === id && c.kind !== 'closed')) need('封闭登记 ' + c.what, told(c, text))
       if (shut(id, 'closed')) lost.push('封山的路线出了卡片')
       need('实拍', /实景|实拍/.test(text))
       if (/false|true|undefined|null|NaN|\[object/.test(text)) lost.push('印出了程序里的字')
@@ -236,7 +244,7 @@ async function results() {
       count.done = (count.done ?? 0) + 1
     }
     check('卡片逐张核对', count.done > 40, count.done + ' 张')
-    for (const id of all.filter((id) => shut(id, 'closed'))) check('写明已封山 ' + id, (await page.locator(box + ' .closed').allInnerTexts()).some((x) => x.includes('已封山，禁止进入')))
+    for (const c of closures.filter((c) => c.kind === 'closed' && all.includes(c.id))) check('写明不能去 ' + c.id, (await page.locator(box + ' .closed').allInnerTexts()).some((x) => told(c, x)))
     check('写明仅供预览', (await page.locator(box).innerText()).includes('仅供预览，不能用于导航'))
     await quiet(check, page)
   })
