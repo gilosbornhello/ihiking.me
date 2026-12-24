@@ -230,6 +230,7 @@ async function results() {
       if (shut(id, 'temporary')) need('临时封闭', /月 \d+ 日起临时封闭，恢复时间未知/.test(text))
       if (shut(id, 'closed')) lost.push('封山的路线出了卡片')
       need('实拍', /实景|实拍/.test(text))
+      if (/false|true|undefined|null|NaN|\[object/.test(text)) lost.push('印出了程序里的字')
       if (/总分|评分|推荐|★/.test(text)) lost.push('出现了评分或推荐')
       if (lost.length) check('卡片 ' + id, false, lost.join() + ' | ' + text)
       count.done = (count.done ?? 0) + 1

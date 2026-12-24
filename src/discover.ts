@@ -79,7 +79,7 @@ function entry({ t, lacks }: Verdict, now: Conditions) {
   const remarks = [t.parking ? '' : '停车未核实', ...t.limits.map((x) => '注意：' + x)]
   // Finding nothing is not the same as knowing that it is open.
   const opening = [
-    !t.limits.length && !t.paused && '没查到限制，不等于确认开放',
+    t.limits.length || t.paused ? '' : '没查到限制，不等于确认开放',
     openingLine(t.checked, new Date()),
   ]
   const pictures =
