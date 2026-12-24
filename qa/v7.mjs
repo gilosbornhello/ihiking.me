@@ -417,6 +417,35 @@ async function resize() {
   await settle(page)
   add(rows, '手机宽度里自己展开的剖面，微调宽度不收起', !(await folded()))
   await page.context().close()
+  // 小屏上自己展开的，转屏或分屏越过大小屏的界线再回来，照旧展开；没动过的照旧收起。
+  await share([
+    ['小平板转屏', [600, 960], [960, 600]],
+    ['矮横窗', [900, 520], [900, 540]],
+    ['手机转大屏', [390, 844], [1200, 800]],
+  ].flatMap((x) => ['按钮', '没有实拍', '没动过'].map((how) => [...x, how])), async ([name, from, to, how]) => {
+    const page = await open(...from)
+    const at = async ([width, height]) => { await page.setViewportSize({ width, height }); await settle(page) }
+    const folded = () => page.evaluate(() => document.querySelector('#profile').classList.contains('fold'))
+    try {
+      await page.goto(`${site}r/west-lake/`, { waitUntil: 'domcontentloaded' })
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      if (how !== '没动过') await page.locator(how === '按钮' ? '[data-act=fold]' : '[data-act=gap]').click()
+      await at(to)
+      add(rows, `${name} ${how} 大屏上展开`, !(await folded()))
+      await at(from)
+      add(rows, `${name} ${how} 转回来照旧`, (await folded()) === (how === '没动过'))
+      if (how === '按钮') {
+        await page.locator('[data-act=fold]').click()
+        await at(to)
+        await at(from)
+        add(rows, `${name} 又收起后转回来照旧收着`, await folded())
+      }
+    } catch (e) {
+      add(rows, `${name} ${how} 中断`, false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
   report('变宽变窄', rows)
 }
 
