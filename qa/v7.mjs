@@ -1,5 +1,5 @@
-// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄、成片里的路线带。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film]
+// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄、成片里的路线带、封闭标记。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film closures]
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -556,7 +556,85 @@ async function film() {
   report('成片路线带', rows)
 }
 
-const groups = { contrast, pano, lines, search, resize, profile, words, film }
+// 登记为封闭的路线：路名下方写明、点开看来源，清单和搜索有短标记，最窄的屏也不遮里程和按钮。
+async function closures() {
+  const rows = []
+  const list = JSON.parse(readFileSync(new URL('../data/closures.json', import.meta.url)))
+  const ids = [...new Set(list.map((c) => c.id))]
+  const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [844, 390], [820, 1180], [1024, 768], [1440, 900]]
+  await share(sizes.flatMap(([w, h]) => [...ids, 'baizhangling'].map((id) => [w, h, id])), async ([w, h, id]) => {
+    const what = `${w}×${h} ${id}`
+    const page = await open(w, h)
+    try {
+      await page.goto(`${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      await settle(page)
+      const line = page.locator('button.closure')
+      if (!ids.includes(id)) {
+        add(rows, what + ' 没登记的不显示', !(await line.count()) && !/封山|临时封闭/.test(await page.locator('#route').innerText()))
+        return
+      }
+      const kind = list.find((c) => c.id === id).kind
+      add(rows, what + ' 路名下方写明', (kind === 'closed' ? /^已封山，禁止进入$/ : /^12 月 1[89] 日起临时封闭，恢复时间未知$/).test((await line.innerText()).trim()), await line.innerText())
+      const bad = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect()
+        const items = ['.switch', '.lens', '#mapScale', '.place', '#route h1', 'button.closure', '.range', '.intro', '.stats', '.actions .primary', '.actions .reply', '[data-act=bookmark]', '[data-act=share]', '#controls', '#profile', 'footer']
+          .map((s) => [s, document.querySelector(s)]).filter(([, e]) => e && box(e).width && e.checkVisibility({ visibilityProperty: true }))
+        const bad = []
+        for (const s of ['#route h1', 'button.closure', '.stats', '.actions .primary']) if (!items.some(([n]) => n === s)) bad.push('不见了 ' + s)
+        for (const [s, e] of items) { const r = box(e); if (r.left < -1 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1) bad.push('出屏 ' + s) }
+        items.forEach(([s, e], i) => items.slice(i + 1).forEach(([o, f]) => {
+          const a = box(e), b = box(f)
+          if (!e.contains(f) && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) bad.push(s + '×' + o)
+        }))
+        for (const s of ['button.closure', '.place [data-act=sources]', '.actions .primary', '.actions .reply', '[data-act=bookmark]', '[data-act=share]']) {
+          const e = document.querySelector(s), r = box(e)
+          if (!e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) bad.push('点不到 ' + s)
+        }
+        return bad
+      })
+      add(rows, what + ' 不遮里程和按钮', !bad.length, bad.join('、'))
+      if (process.env.SHOTS) await page.screenshot({ path: join(out, `封闭-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 85 })
+      await line.click()
+      const said = await page.locator('dialog[open]').innerText()
+      const own = list.filter((c) => c.id === id)
+      const links = await page.locator('dialog[open] .outlinks a').evaluateAll((all) => all.map((a) => a.href))
+      add(rows, what + ' 点开有来源、日期和说明', own.every((c) => said.includes(c.note) && said.includes(c.source) && said.includes('核对日期 ' + c.checked) && links.includes(c.url)) && links.length === own.length && said.includes('不能用于导航'))
+      if (process.env.SHOTS && id === 'tianmu-dashuwang') await page.screenshot({ path: join(out, `封闭-${w}×${h}-点开.jpg`), type: 'jpeg', quality: 85 })
+      await page.locator('dialog[open] [data-act=close]').click()
+      if (id !== ids[0]) return
+      await page.keyboard.press('/')
+      await page.locator('#q').waitFor()
+      for (const own of ids) {
+        await page.fill('#q', JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url))).find((t) => t.id === own).name)
+        const tag = await page.locator(`.entry[data-id=${own}] .closure-tag`).innerText()
+        add(rows, `${w}×${h} 搜索结果 ${own} 有短标记`, tag === (own === 'changshanao' ? '已封山' : '临时封闭'), tag)
+      }
+      await page.fill('#q', '')
+      const tagged = await page.locator('.entry:has(.closure-tag)').evaluateAll((all) => all.map((e) => e.dataset.id).sort().join())
+      add(rows, `${w}×${h} 清单里只有登记的有标记`, tagged === [...ids].sort().join(), tagged)
+      if (process.env.SHOTS) { await page.fill('#q', '临安'); await page.screenshot({ path: join(out, `封闭-${w}×${h}-搜索.jpg`), type: 'jpeg', quality: 85 }) }
+    } catch (e) {
+      add(rows, what + ' 中断', false, e.message.split('\n')[0])
+    } finally {
+      await page.context().close()
+    }
+  })
+  // 关掉脚本，分享页自己说清楚。
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 568 } })
+  const page = await context.newPage()
+  for (const id of ids) {
+    await page.goto(`${site}r/${id}/`)
+    const text = await page.locator('#card').innerText()
+    add(rows, `无脚本 ${id}`, /已封山，禁止进入|日起临时封闭，恢复时间未知/.test(text) && list.filter((c) => c.id === id).every((c) => text.includes(c.note) && text.includes(c.checked)))
+    if (process.env.SHOTS && id === ids[0]) await page.screenshot({ path: join(out, '封闭-无脚本.jpg'), type: 'jpeg', quality: 85 })
+  }
+  await context.close()
+  report('封闭标记', rows)
+}
+
+const groups = { contrast, pano, lines, search, resize, profile, words, film, closures }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {

@@ -1,0 +1,65 @@
+[
+  {
+    "id": "changshanao",
+    "kind": "closed",
+    "since": null,
+    "checked": "2026-12-25",
+    "note": "南京发布 2026 年 7 月 28 日说，江宁佘村十里长山凹已实施全域封山管控，禁止游客进入。2026 年 1 月有游客误入后被困，由消防员救出。公告没写从哪天开始，也没有查到重新开放的消息。",
+    "source": "南京发布（澎湃新闻转载），2026-07-28",
+    "url": "https://m.thepaper.cn/newsDetail_forward_33672015"
+  },
+  {
+    "id": "dongbaishan",
+    "kind": "temporary",
+    "since": "2026-12-18",
+    "checked": "2026-12-25",
+    "note": "东白山省级风景名胜区 12 月 18 日 18 时起暂停开放，所有人员和车辆禁止进入。原因是低温冰冻，核心区道路也在封闭施工。公告由东阳一侧发布，本线从诸暨上山，经过太白峰观景台附近并多次穿过市界，哪些路段在封闭范围内还没有查清。没有查到恢复开放的公告。",
+    "source": "东阳发布（澎湃新闻转载），2026-12-19",
+    "url": "https://m.thepaper.cn/newsDetail_forward_34749756"
+  },
+  {
+    "id": "tianmu-dashuwang",
+    "kind": "temporary",
+    "since": "2026-12-19",
+    "checked": "2026-12-25",
+    "note": "受雨雪影响，天目山景区暂停营业。19 日这个起始日期来自当天的新闻报道，转载页上没有写。没有查到恢复开放的公告。",
+    "source": "杭州发布（澎湃新闻转载），2026-12-20",
+    "url": "https://www.thepaper.cn/newsDetail_forward_34747977"
+  },
+  {
+    "id": "tianmu-dashuwang",
+    "kind": "temporary",
+    "since": "2026-12-18",
+    "checked": "2026-12-25",
+    "note": "天目山保护区西关至龙峰尖区域临时交通管控，除执行任务、景区接驳和原住民的车辆外，社会车辆禁止驶入。没有查到解除的公告。",
+    "source": "天目山保护区管理局通告（光明网转载），2026-12-19",
+    "url": "https://m.gmw.cn/2026-12/19/content_1304596672.htm"
+  },
+  {
+    "id": "taizijian",
+    "kind": "temporary",
+    "since": "2026-12-19",
+    "checked": "2026-12-25",
+    "note": "进山的华浪线，峡谷源村至浪广村路段禁止所有车辆通行，解除时间另行通告。太子尖当时也暂停了预约和游览，原文写的是「今明两天」。没有查到解除或恢复的公告。",
+    "source": "临安交警通告（临安新闻网），2026-12-21",
+    "url": "http://www.lanews.com.cn/content/2026-12/21/content_9953012.html"
+  },
+  {
+    "id": "taizijian-maxiaoling",
+    "kind": "temporary",
+    "since": "2026-12-19",
+    "checked": "2026-12-25",
+    "note": "进山的华浪线，峡谷源村至浪广村路段禁止所有车辆通行，解除时间另行通告。公告没有点名本线，按位置判断，本线的进山公路在这一段内。没有查到解除的公告。",
+    "source": "临安交警通告（临安新闻网），2026-12-21",
+    "url": "http://www.lanews.com.cn/content/2026-12/21/content_9953012.html"
+  },
+  {
+    "id": "zhexi-tianchi",
+    "kind": "temporary",
+    "since": "2026-12-19",
+    "checked": "2026-12-25",
+    "note": "进山的太千线，童玉哨卡至千顷塘门楼路段禁止一切车辆通行，解除时间另行通告。没有查到解除的公告。",
+    "source": "临安交警通告（临安新闻网），2026-12-21",
+    "url": "http://www.lanews.com.cn/content/2026-12/21/content_9953012.html"
+  }
+]

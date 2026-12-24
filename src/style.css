@@ -434,7 +434,16 @@ footer {z-index:1}
 .place button svg {width:13px;margin:0}
 .range {font-size:14px;font-weight:600;line-height:1.5;margin:0 0 8px;max-width:min(32em,31vw)}
 .range span {display:inline-block}
-.tour .range {display:none}
+.tour .range,.tour .closure {display:none}
+/* A route that is shut says so right under its name. */
+button.closure {position:relative;gap:5px;margin:0 0 8px;padding:3px 6px 3px 9px;border-radius:6px;background:#ffcf70;color:#2b1a02;font-size:14px;font-weight:700;line-height:20px;white-space:nowrap}
+@media(max-width:760px),(max-height:530px) {
+  button.closure {margin-bottom:4px;padding-block:2px;font-size:12px;line-height:17px}
+}
+/* No height to spare. The two ends are in the list, and the notice says more than the words. */
+@media(max-height:530px) and (orientation:landscape) {article:has(.closure) :is(.range,.intro) {display:none}}
+@media(max-height:345px) and (orientation:landscape) {article:has(.closure) .gap {display:none}}
+.closure-tag {display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;background:#ffcf70;color:#2b1a02;font-size:11px;font-weight:700;line-height:17px}
 .entry-title .ends {color:#eef5f1}
 .notice {position:absolute;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 20px));z-index:5;border-radius:14px;background:#1d2413f5;border:1px solid #ffdd9e80;padding:4px 16px;font-size:14px}
 .notice p {display:flex;align-items:center;gap:14px;justify-content:space-between;padding:6px 0;overflow-wrap:anywhere}
@@ -527,7 +536,7 @@ button.gap {position:relative;gap:5px;text-decoration:underline;text-underline-o
 #controls .rack {padding:0}
 .switch .tool {width:44px}
 .lens .share-eye,.walking .lens .share-eye {width:44px}
-button.gap::after,.pair button::after,.place button::after {
+button.gap::after,button.closure::after,.pair button::after,.place button::after {
   content:'';position:absolute;inset:auto;top:50%;left:50%;width:max(100% + 16px,44px);height:44px;transform:translate(-50%,-50%)
 }
 .place {width:fit-content}
@@ -625,6 +634,7 @@ button.gap::after,.pair button::after,.place button::after {
 #card dt {font-size:12px;color:#c1cdc9}
 #card dd {margin:0;font-size:16px;font-weight:650;line-height:1.4}
 #card p {margin-top:6px;font-size:14px;color:#e2ede8}
+#card .closure {margin:0 0 10px;color:#ffcf70;font-size:16px;font-weight:700}
 #card .warning {color:#ffdd9e;font-weight:650}
 #app:has(#card) #status {z-index:3;top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);white-space:nowrap;padding:8px 18px}
 @media(max-height:530px) {

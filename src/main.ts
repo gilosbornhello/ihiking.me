@@ -8,6 +8,7 @@ import {
   locations,
   manualReport,
   open as openWindow,
+  closure,
   outside,
   sharePanel,
   sources,
@@ -20,6 +21,7 @@ import { choicesOf, destinationOf } from './destinations'
 import { Stage, type Place } from './stage'
 import { choose as chooseFold, compact, followSize, profile, toggleFold } from './profile'
 import { copyText, reportText, systemShare } from './report'
+import { closureLine } from './closures'
 import { absence, coverage, facts, figures, headline, shareText, sourcesButton, viewTitle } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
 import type { Trail } from './model'
@@ -240,6 +242,7 @@ function paint(t: Trail) {
     <article>
       <div class="place">${spot && !spot.paired ? walksButton(spot) : icon('MapPin', 17) + ' ' + location}${sourcesButton(t as Detail, icon('ChevronRight', 13))}</div>
       <h1 class="${t.name.length > 7 ? 'long' : ''}">${t.name}</h1>
+      ${closureLine(t.id) && `<button class="closure" data-act="closure" title="查看来源和核对日期">${closureLine(t.id)}${icon('ChevronRight', 14)}</button>`}
       <p class="range"><span>${rangeOf(walk)}</span> <span>· ${walk.back}</span></p>
       ${gap ? (compact() && coverage(t.id, t.length) ?`<button class="gap" data-act="gap">没有实拍最长一段 ${gap} ${icon('ChartArea', 14)}</button>` : `<p class="gap">没有实拍最长一段 ${gap}</p>`) : ''}
       <div class="legend"></div>
@@ -970,6 +973,8 @@ function run(name: string) {
       return reportPage()
     case 'sources':
       return void sources(current)
+    case 'closure':
+      return closure(current)
     case 'outside':
       return outside(current)
     case 'dismiss':

@@ -1,3 +1,4 @@
+import { closureLine, closuresOf } from './closures'
 import { coverageOf, returnOf, walkOf } from './directory'
 import type { Trail } from './model'
 import { figures, gapLine, headline } from './stations'
@@ -14,7 +15,8 @@ export function sharedPage(html: string, t: Trail, doubts: string[]) {
   const walk = walkOf(t.id)
   const title = plain(headline(t))
   const gap = gapLine(t)
-  const about = `${gap}。${caution}。`
+  const shut = closureLine(t.id)
+  const about = `${shut && shut + '。'}${gap}。${caution}。`
   const put = (from: string | RegExp, to: string) => {
     if (html.split(from).length !== 2) throw Error('分享页找不到要替换的位置 ' + from)
     html = html.replace(from, () => to)
@@ -44,7 +46,8 @@ export function sharedPage(html: string, t: Trail, doubts: string[]) {
   put(
     '<div class="notice"',
     `<section id="card" aria-label="路线说明">
-        <h1>${plain(t.name)}</h1>
+        <h1>${plain(t.name)}</h1>${shut && `
+        <p class="closure">${shut}</p>`}
         <dl>
           <div><dt>起点</dt> <dd>${plain(walk.from)}</dd></div>
           <div><dt>终点</dt> <dd>${plain(walk.to)}</dd></div>
@@ -55,7 +58,7 @@ export function sharedPage(html: string, t: Trail, doubts: string[]) {
         </dl>
         <p>${gap}</p>
         <p class="warning">${caution}</p>
-        <noscript>${doubts.length ? `<p>待核原因：${plain(doubts.join(''))}以上由构建时自动核对得出，未经实地核验。</p>` : ''}<p>打开 JavaScript 后可看地图和实景。</p></noscript>
+        <noscript>${closuresOf(t.id).map((c) => `<p>${plain(c.note)}来源：${plain(c.source)}。核对日期 ${c.checked}。</p>`).join('')}${doubts.length ? `<p>待核原因：${plain(doubts.join(''))}以上由构建时自动核对得出，未经实地核验。</p>` : ''}<p>打开 JavaScript 后可看地图和实景。</p></noscript>
       </section>
       <div class="notice"`,
   )

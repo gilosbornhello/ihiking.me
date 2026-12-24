@@ -3,6 +3,7 @@
 // Doubts are facts a reader should know, shown as 待核 in the route's sources window.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import type { Closure } from '../src/closures.ts'
 import { coverageOf } from '../src/directory.ts'
 import { stats, trace, type LonLat, type Trail } from '../src/model.ts'
 import { allStops, outlinksFor, stopsFor } from '../src/panoramas.ts'
@@ -121,6 +122,30 @@ export function audit(read: Reader, known: Elevation = elevation) {
       errors.push(
         `${id} 站点登记表里${kind === 'real' ? '照片' : ' 360° '}已发布的前 ${count} 个编号被改动、换序或删除，旧链接会打开别的站。只能在末尾追加`,
       )
+  }
+
+  // What is said about shut routes: every entry names its route, its notice and its dates.
+  const real = (date: unknown) => {
+    const time = typeof date === 'string' && /^\d{4}-\d\d-\d\d$/.test(date) ? Date.parse(date) : NaN
+    return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === date
+  }
+  try {
+    const closures: Closure[] = json('data/closures.json')
+    closures.forEach((c, i) => {
+      const bad = (text: string) => errors.push(`封闭登记第 ${i + 1} 项 ${c.id} ${text}`)
+      if (!trails.some((t) => t.id === c.id)) bad('没有这条路线')
+      if (!['closed', 'temporary', 'seasonal'].includes(c.kind)) bad('类型不认识')
+      if (!real(c.checked)) bad('核对日期缺失或无效')
+      if (c.since !== null && !real(c.since)) bad('起始日期无效，查不到要写 null')
+      if (c.kind === 'temporary' && c.since === null) bad('临时封闭缺起始日期')
+      if (c.kind === 'seasonal' && c.since !== null) bad('季节性封闭的起始日期要写 null')
+      if (c.since && c.since > c.checked) bad('起始日期晚于核对日期')
+      if (!c.note?.trim()) bad('缺说明')
+      if (!c.source?.trim()) bad('缺来源名')
+      if (!/^https?:\/\/[^\s"<>]+$/.test(c.url ?? '')) bad('来源链接缺失或无效')
+    })
+  } catch (e) {
+    errors.push(`封闭登记 data/closures.json 读取失败 ${(e as Error).message}`)
   }
 
   const rows = trails.map((t): Row => {

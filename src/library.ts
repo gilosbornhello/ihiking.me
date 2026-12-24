@@ -22,6 +22,7 @@ import {
   type Listing,
   type Scope,
 } from './directory'
+import { closureLine, closuresOf, closureTag } from './closures'
 import { destinations, type Destination } from './destinations'
 import { el, icon, km, meters, pad, tool } from './icons'
 import type { Trail } from './model'
@@ -138,7 +139,7 @@ function entry(
     ${number}
     <img src="/covers/${t.id}.jpg" loading="lazy" alt="" width="78" height="56">
     <span class="entry-title">${label} ${saved.has(t.id) ? icon('Bookmark', 14, true) : ''}
-      ${badge}
+      ${badge}${closureTag(t.id) && `<span class="closure-tag">${closureTag(t.id)}</span>`}
       <small class="ends">${rangeOf(walk)}</small>
       <small>本段 ${km(t.length)} km · 估算爬升${t.peak - t.low < 50 ? '未知' : ' ' + meters(t.ascent) + ' m'} · <span class="coverage">${coverage}</span></small>
       <small>${where(t)} · ${walk.back}${linked ? ' · 没有站内实景' : ''}</small>
@@ -464,6 +465,26 @@ export async function sources(t: Trail) {
   } catch {
     box.textContent = '来源读取失败，请关闭后重试。'
   }
+}
+
+// The notices that say a route is shut.
+export function closure(t: Trail) {
+  open(
+    'information',
+    '封闭信息',
+    `<div class="reading">
+      <h3>${t.name}</h3>
+      <p class="warning">${closureLine(t.id)}</p>
+      <ul class="outlinks">${closuresOf(t.id)
+        .map(
+          (c) =>
+            `<li><p>${c.note}</p><a href="${c.url}" target="_blank" rel="noopener">${c.source} ${icon('ArrowUpRight', 15)}</a><small>${c.since ? `起始日期 ${c.since} · ` : ''}核对日期 ${c.checked}</small></li>`,
+        )
+        .join('')}</ul>
+      <p>这里只写查到的公告，可能已有变化。出发前请看当地最新公告。</p>
+      <p class="warning">仅供预览，不能用于导航。</p>
+    </div>`,
+  )
 }
 
 // Works this site may not display. Each opens on its own site in a new window.

@@ -7,7 +7,7 @@ import { build } from 'vite'
 import { audit, disk } from '../scripts/audit.ts'
 import { coverageOf } from '../src/directory.ts'
 import * as stations from '../src/stations.ts'
-import { ends, expected, low, oneway, trails } from './expected.mjs'
+import { ends, expected, low, oneway, trails, shutLine } from './expected.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const attribute = (html, pattern) => {
@@ -36,7 +36,7 @@ test('标题、说明、封面和卡片逐页与路线数据相符', () => {
   for (const t of trails) {
     const html = pages.get(`r/${t.id}/index.html`)
     const want = expected(t)
-    const about = want.gap + '。仅供预览，不能用于导航。'
+    const about = (shutLine[t.id] ? shutLine[t.id] + '。' : '') + want.gap + '。仅供预览，不能用于导航。'
     assert.equal(attribute(html, /<title>([^<]*)<\/title>/g), want.title)
     assert.equal(meta(html, 'description'), about, t.id)
     assert.equal(meta(html, 'robots'), 'noindex')

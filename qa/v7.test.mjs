@@ -1,12 +1,16 @@
-// V7 小修的离线检查：城市加地名的搜索、成片里的路线带。
+// V7 小修的离线检查：城市加地名的搜索、成片里的路线带、封闭登记。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { direct, reliefOf, script, tall } from '../src/director.ts'
+import { audit, disk } from '../scripts/audit.ts'
+import { sharedPage } from '../src/card.ts'
+import { closureLine, closuresOf, closureTag } from '../src/closures.ts'
 import { aliases, ask, directory, explicitMatch, rankListing, searchListing } from '../src/directory.ts'
 import { trace } from '../src/model.ts'
 import { band } from '../src/ribbon.ts'
 import { choose } from '../src/shots.ts'
+import { headline, replyText, shareText } from '../src/stations.ts'
 
 const read = (file) => JSON.parse(readFileSync(new URL('../' + file, import.meta.url)))
 const trails = read('public/catalog.json')
@@ -113,4 +117,50 @@ test('成片里的路线带贴在地面上，不被地形盖掉一块，人始�
     const said = `${id} 埋进地面 ${share(buried, all)}%，悬空 ${share(high, all)}%，脚边没有带子 ${share(off, steps)}%`
     assert.ok(buried / all < 0.01 && high / all < 0.01 && off / steps < 0.002, said)
   }
+})
+
+const shut = { changshanao: '已封山', dongbaishan: '临时封闭', 'tianmu-dashuwang': '临时封闭', taizijian: '临时封闭', 'taizijian-maxiaoling': '临时封闭', 'zhexi-tianchi': '临时封闭' }
+test('登记为封闭的六条路线，路线页、分享文案和无脚本分享页都写明；别的路线一个字不提', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.equal(closureLine('changshanao'), '已封山，禁止进入')
+  assert.equal(closureLine('dongbaishan'), '12 月 18 日起临时封闭，恢复时间未知')
+  for (const t of trails) {
+    const tag = shut[t.id] ?? ''
+    assert.equal(closureTag(t.id), tag, t.id)
+    const page = sharedPage(html, t, [])
+    if (!tag) {
+      assert.equal(closureLine(t.id), '')
+      for (const text of [headline(t), shareText(t), replyText(t, '去'), page]) assert.doesNotMatch(text, /封山|封闭|开放中|正常开放/, t.id)
+      continue
+    }
+    for (const text of [headline(t), shareText(t), replyText(t, '去')]) assert.ok(text.includes(tag), text)
+    for (const name of ['og:title', 'og:description']) assert.ok(new RegExp(`${name}" content="[^"]*${tag}`).test(page), t.id + name)
+    const quiet = page.match(/<noscript>(?!<style)[\s\S]*?<\/noscript>/)[0]
+    for (const c of closuresOf(t.id)) assert.ok(quiet.includes(c.source) && quiet.includes(c.checked) && quiet.includes(c.note), t.id)
+  }
+})
+test('封闭登记缺一项、写错路线或日期，构建就停下', () => {
+  const real = disk(new URL('../', import.meta.url))
+  const list = read('data/closures.json')
+  // 只看登记本身，其余文件一律读不到也不影响这里的结论。
+  const errors = (change) => {
+    const all = structuredClone(list)
+    change(all)
+    return audit((path) => path === 'data/closures.json' ? Buffer.from(JSON.stringify(all)) : path === 'public/catalog.json' || path === 'data/stations.json' ? real(path) : (() => { throw Error('略') })()).errors.filter((e) => e.startsWith('封闭登记')).join('\n')
+  }
+  assert.equal(errors(() => {}), '')
+  for (const [change, want] of [
+    [(l) => (l[1].id = 'no-such-route'), /没有这条路线/],
+    [(l) => (l[1].kind = 'open'), /类型不认识/],
+    [(l) => delete l[1].checked, /核对日期/],
+    [(l) => (l[1].checked = '2026-02-30'), /核对日期/],
+    [(l) => (l[1].since = null), /临时封闭缺起始日期/],
+    [(l) => delete l[0].since, /起始日期无效/],
+    [(l) => (l[1].since = '2027-01-01'), /晚于核对日期/],
+    [(l) => (l[1].kind = 'seasonal'), /要写 null/],
+    [(l) => (l[1].note = ' '), /缺说明/],
+    [(l) => delete l[1].source, /缺来源名/],
+    [(l) => delete l[1].url, /来源链接/],
+    [(l) => (l[1].url = 'javascript:alert(1)'), /来源链接/],
+  ]) assert.match(errors(change), want)
 })

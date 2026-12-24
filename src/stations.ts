@@ -1,4 +1,5 @@
 import registry from '../data/stations.json'
+import { closureTag } from './closures'
 import { coverageOf, hasMedia } from './directory'
 import { km, meters } from './icons'
 import type { Trail } from './model'
@@ -69,7 +70,7 @@ export function figures(t: Trail) {
 const effort = (ascent: string) => (ascent ? `爬升约 ${ascent} m` : '爬升未知')
 export function headline(t: Trail) {
   const { length, ascent } = figures(t)
-  return `${t.name} · 本段 ${length} km · ${effort(ascent)}`
+  return [t.name, closureTag(t.id), `本段 ${length} km`, effort(ascent)].filter(Boolean).join(' · ')
 }
 const none = '整段没有站内实景'
 export function gapLine(t: Trail) {
@@ -104,7 +105,8 @@ export const shareText = (t: Trail) => [headline(t), gapLine(t)].filter(Boolean)
 export const replies = ['去', '不去', '换一条', '还不确定']
 export function replyText(t: Trail, reply: string) {
   const { length, ascent } = figures(t)
-  return `我看完${t.name}（本段 ${length} km，${effort(ascent)}）：${reply}`
+  const shut = closureTag(t.id)
+  return `我看完${t.name}（${shut && shut + '，'}本段 ${length} km，${effort(ascent)}）：${reply}`
 }
 // The heading line of a viewer opened from a shared link.
 export function facts(t: Trail) {

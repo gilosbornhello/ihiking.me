@@ -4,6 +4,16 @@ import { readFileSync } from 'node:fs'
 const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta.url)))
 export const trails = read('public/catalog.json')
 const ground = read('data/street-views.json')
+// 登记为封闭的路线，文案里紧跟路名写明。一条路线有几项时取最严的。
+export const shut = {}
+export const shutLine = {}
+for (const [kind, tag] of [['seasonal', '季节性封闭'], ['temporary', '临时封闭'], ['closed', '已封山']])
+  for (const c of read('data/closures.json')) if (c.kind === kind) {
+    const [, month, day] = (c.since ?? '').split('-').map(Number)
+    // 同一档里有几项时，取登记在前的一项。
+    if (shut[c.id] !== tag) shutLine[c.id] = { seasonal: '有季节性封闭，出发前看当地公告', temporary: `${month} 月 ${day} 日起临时封闭，恢复时间未知`, closed: '已封山，禁止进入' }[kind]
+    shut[c.id] = tag
+  }
 export const low = ['li-river', 'qingdao', 'suzhou-creek', 'santaishan', 'qingshanhu', 'nanhuang', 'dingshan']
 // 起终点另由 v5.test.mjs 逐个对照路线说明和选线文档的原话。
 export const ends = Object.fromEntries(Object.entries(read('data/walks.json')).map(([id, [from, to]]) => [id, [from, to]]))
@@ -33,5 +43,5 @@ export function expected(t) {
   const gap = metres.length
     ? `没有实拍最长一段 ${(from / 1000).toFixed(2)}–${(to / 1000).toFixed(2)} km`
     : '整段没有站内实景'
-  return { title: `${t.name} · ${length} · ${climb}`, gap, length, climb }
+  return { title: [t.name, shut[t.id], length, climb].filter(Boolean).join(' · '), gap, length, climb }
 }
