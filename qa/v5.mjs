@@ -809,10 +809,10 @@ async function returns() {
   report('返程', rows)
 }
 
-// 待核标记：四种范围各取有疑问的，另取没有疑问的。分享入口和普通入口都看。
+// 待核标记：取有疑问的和没有疑问的。雨崩和南黄古道已核对登记，不该再写待核；接驳段目前没有待核的。分享入口和普通入口都看。
 async function doubts() {
   const rows = []
-  const ids = ['yubeng', 'qingcheng', 'dingshan', 'nanhuang', 'kosciuszko', 'preikestolen', 'jiuxi', 'mont-blanc', 'wufengshan', 'genglou-approach']
+  const ids = ['three-gorges', 'yubeng', 'qingcheng', 'dingshan', 'nanhuang', 'kosciuszko', 'preikestolen', 'jiuxi', 'mont-blanc', 'wufengshan', 'genglou-approach']
   await share([[360, 640], [320, 568], [568, 320]], async (page, [w, h]) => {
     await page.setViewportSize({ width: w, height: h })
     for (const id of ids)
@@ -854,7 +854,7 @@ async function doubts() {
       }
   }, phone(360, 640))
   // 报告读不到时仍写明待核。
-  await share(['yubeng', 'jiuxi'], (page, id) => {
+  await share(['three-gorges', 'yubeng', 'jiuxi'], (page, id) => {
     const check = job(rows, '报告断网 ' + id)
     return guard(check, async () => {
       await visit(page, `r/${id}/`)
@@ -862,13 +862,13 @@ async function doubts() {
       await page.click('[data-act=sources]')
       await page.locator('.health', { hasText: '没有读到' }).waitFor()
       const words = await page.locator('.doubts').innerText()
-      check('标记不丢', id === 'yubeng' ? /待核[\s\S]*原因没有读到/.test(words) : !words.trim(), words)
+      check('标记不丢', id === 'three-gorges' ? /待核[\s\S]*原因没有读到/.test(words) : !words.trim(), words)
     })
   }, phone(360, 640))
   // 不运行脚本。
   await share([[320, 568], [360, 640], [568, 320]], async (page, [w, h]) => {
     await page.setViewportSize({ width: w, height: h })
-    for (const [id, range] of [['yubeng', '全线 · 待核'], ['qingcheng', '选段 · 待核'], ['dingshan', '相关段 · 待核'], ['nanhuang', '接驳段 · 待核'], ['jiuxi', '选段']]) {
+    for (const [id, range] of [['three-gorges', '全线 · 待核'], ['yubeng', '全线'], ['qingcheng', '选段 · 待核'], ['dingshan', '相关段 · 待核'], ['nanhuang', '接驳段'], ['jiuxi', '选段']]) {
       const check = job(rows, `${w}×${h} 无脚本 ${id}`)
       await guard(check, async () => {
         await page.goto(`${site}r/${id}/`)

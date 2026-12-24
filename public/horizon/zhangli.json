@@ -5,19 +5,14 @@
   "size": 18000.0,
   "samples": 256,
   "step": 70.58823529411765,
-  "source": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
-  "zoom": 11,
-  "min": 78,
-  "max": 1485,
-  "sha256": "3973c6e63c114341c6b5ab77b89416935b06af23283f2c0b8eeb9b47be7c7310",
+  "source": "https://copernicus-dem-30m.s3.amazonaws.com/",
+  "min": 77,
+  "max": 1499,
+  "sha256": "4c5926a9c6abbf970c26a772ba36fcffb3e84bf3cead892fa47d08d3f227794a",
   "sources": [
-    "gmted/30N090E_20101117_gmted_mea075.tif",
-    "srtm/N30E119.tif"
+    "Copernicus DEM GLO-30"
   ],
   "tiles": {
-    "11/1702/841.png": "6c93aff6fa8318727cde4b15c42c2f9678930cb6dbc20e44e22be3ee2e1ec415",
-    "11/1703/841.png": "9a374cbd7c89e47eff911280d1f6c752a25efb13b927ddf259e96ab75f55fd09",
-    "11/1702/842.png": "0cc23f2e1c2b2a022badc0225330d4bc4100b9562f00ad81005cf1621ddab365",
-    "11/1703/842.png": "4a4bc8454a5bcdd03bb878b9ea07cd8eb142eed00580dc94347e65022b6ddf9b"
+    "Copernicus_DSM_COG_10_N30_00_E119_00_DEM/Copernicus_DSM_COG_10_N30_00_E119_00_DEM.tif": "6ec4f2aa21cfcdc23fdeeace4b42fdc0ce7244757ff7bb91dff01cb38f20b234"
   }
 }

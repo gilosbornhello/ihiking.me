@@ -24,8 +24,18 @@ OUTPUT = ATLAS / "public"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "ihiking/terrarium"
 URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/"
 GLO30 = "https://copernicus-dem-30m.s3.amazonaws.com/"
-# Severe SRTM voids near Machapuchare, Putuo and Jiulong. Keep both layers consistent.
-USE_GLO30 = {"annapurna", "putuo", "jiulong-peak"}
+# Severe SRTM voids near Machapuchare, Putuo and Jiulong. Along the others SRTM is off by
+# 10 to 50 m in places where GLO-30 agrees with a second source. Keep both layers consistent.
+USE_GLO30 = {
+    "annapurna", "putuo", "jiulong-peak",
+    "wudang", "songshan", "qingdao", "suzhou-creek", "tianmu-dashuwang", "zhangli",
+    "qingliangfeng", "chuishan", "huishan-flower", "qingshanhu", "yixing-longji",
+    "huihang", "dragons-back", "jizu", "yading", "bonan", "kunpeng", "lantau",
+}
+# USGS bare-earth lidar, 1 m along the Mist Trail. Beside the falls the 10 m tile is up to
+# 44 m off. Only the near grid: the horizon step of 70 m gains nothing from it.
+USGS = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/"
+USE_USGS = {"yosemite"}
 LOCAL = threading.local()
 LAYERS = ("terrain", "horizon")
 METRES = 111195
@@ -59,6 +69,8 @@ def layout(points, layer="terrain", source=URL):
     if source == GLO30:
         if np.abs(north).max() >= 50:
             raise ValueError("GLO-30 fallback requires 1 arcsecond east-west spacing")
+        return meta, east, north
+    if source == USGS:
         return meta, east, north
     # Terrain tiles encode samples at raster cell centres, not cell boundaries.
     pixels = 256 * (1 << zoom)
@@ -180,6 +192,35 @@ def glo30(east, north):
     return map_coordinates(raster, coords, order=1), hashes, ["Copernicus DEM GLO-30"]
 
 
+def usgs(east, north):
+    # About three pixels per step. The service widens the box to keep pixels square,
+    # so positions come from the file it returns, never from the request.
+    dx, dy = (east[-1] - east[0]) / (len(east) - 1), (north[0] - north[-1]) / (len(north) - 1)
+    box = east[0] - dx, north[-1] - dy, east[-1] + dx, north[0] + dy
+    rows = round(1500 * (box[3] - box[1]) / (box[2] - box[0]))
+    key = ("exportImage?bbox=" + ",".join(f"{v:.7f}" for v in box) + f"&bboxSR=4326&imageSR=4326&size=1500,{rows}"
+           "&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image")
+    dst = CACHE.parent / "3dep" / (sha256(key.encode())[:16] + ".tif")
+    if not dst.exists():
+        response = requests.get(USGS + key, timeout=(10, 150))
+        response.raise_for_status()
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(response.content)
+    data = dst.read_bytes()
+    with Image.open(io.BytesIO(data)) as tile:
+        if tile.mode != "F":
+            raise ValueError("Invalid 3DEP image")
+        px, py = tile.tag_v2[33550][:2]
+        _, _, _, west, top, _ = tile.tag_v2[33922]
+        raster = np.asarray(tile)
+    # Tie point is the outer corner, samples are at pixel centres.
+    x, y = (east - west) / px - 0.5, (top - north) / py - 0.5
+    if min(x[0], y[0]) < 0 or x[-1] > raster.shape[1] - 1 or y[-1] > raster.shape[0] - 1:
+        raise ValueError("3DEP image does not cover the grid")
+    coords = np.meshgrid(y, x, indexing="ij")
+    return map_coordinates(raster, coords, order=1), {key: sha256(data)}, ["3dep/ImageServer"]
+
+
 def denoise_horizon(heights, step):
     # Isolated spikes and negative pits at coastlines are present in some
     # low-zoom tiles. Preserve ordinary variations and extended low areas.
@@ -194,7 +235,7 @@ def generate(trail, pool, force, check, layer="terrain"):
     key = trail["id"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", key):
         raise ValueError(f"Invalid trail id {key!r}")
-    source = GLO30 if key in USE_GLO30 else URL
+    source = GLO30 if key in USE_GLO30 else USGS if key in USE_USGS and layer == "terrain" else URL
     meta, x, y = layout(trail["points"], layer, source)
     dst = OUTPUT / layer / (key + ".bin")
     info = dst.with_suffix(".json")
@@ -202,7 +243,10 @@ def generate(trail, pool, force, check, layer="terrain"):
         return
     if check:
         raise ValueError(f"{layer}/{key}: missing or invalid terrain, regenerate this grid")
-    values, hashes, sources = glo30(x, y) if source == GLO30 else terrarium(meta, x, y, pool)
+    if source == URL:
+        values, hashes, sources = terrarium(meta, x, y, pool)
+    else:
+        values, hashes, sources = glo30(x, y) if source == GLO30 else usgs(x, y)
     if not np.isfinite(values).all() or values.min() < -11500 or values.max() > 9000:
         raise ValueError(f"{key}: source contains voids")
     if layer == "horizon" and source == URL:

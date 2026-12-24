@@ -5,28 +5,15 @@
   "size": 9551.325620297035,
   "samples": 512,
   "step": 18.691439570052907,
-  "source": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
-  "zoom": 13,
+  "source": "https://copernicus-dem-30m.s3.amazonaws.com/",
   "min": 1746,
-  "max": 3241,
-  "sha256": "91b6ddffae679bcaff508cf1ea6131ef00a8855673329af07862d1ae59fb8b70",
+  "max": 3248,
+  "sha256": "aef2e6c734553959b1ae50c02305c61a624059bc77c8b8c807279f8e79b0f367",
   "sources": [
-    "gmted/10N090E_20101117_gmted_mea075.tif",
-    "srtm/N25E100.tif",
-    "srtm/N26E100.tif"
+    "Copernicus DEM GLO-30"
   ],
   "tiles": {
-    "13/6379/3482.png": "66dd53f0eb9916e2a7298daaaad9a8e5bad98b40f55b2858d55f78a33a229366",
-    "13/6380/3482.png": "373d2f1e6f8e0e63c889cfd1db88a42557e265a10127cd2b3c828908508b9c14",
-    "13/6381/3482.png": "c964082e1ea69d1af756fc25afa339cf3502502ddc24b32d23cf17aff3d46fbe",
-    "13/6379/3483.png": "84d58e8119a95280331d1ea7c5d17b692cdce1606c72460314c74e1d0f11d5eb",
-    "13/6380/3483.png": "ea5631c961b911b7a6e598e743508fd79a6f6129b285fbb5eb4e928447fe3fc6",
-    "13/6381/3483.png": "60be7318bc5e31e301ff7fbaedcd5f50c3a52f9fb57b588fcee7543b4f5c30c4",
-    "13/6379/3484.png": "1cc119f9bda66ec3fd6a48a1c544e2859a209daebea6608f77abed62c0b1bef1",
-    "13/6380/3484.png": "c79728544d21fefa5cdbf18cf412825d87e3e6cf17d0e90c03394f34d7a6ec4b",
-    "13/6381/3484.png": "783eb6907d00adc58be71469dfd21559bc623ba075c645d4d46c83c60860cf20",
-    "13/6379/3485.png": "16bf83c48ad9abe06fec17673c2a2844746cd05f25426c1417a84dbce0a1faac",
-    "13/6380/3485.png": "f9badd2d61a1aae8343d1c63d1b5403ee03617cf2df507cd137253b9add8ddd6",
-    "13/6381/3485.png": "427dcddaa89437081eecd4e34388bd298800e11ca49b38a25f79112fe6b813cb"
+    "Copernicus_DSM_COG_10_N26_00_E100_00_DEM/Copernicus_DSM_COG_10_N26_00_E100_00_DEM.tif": "b34018725fe4e382afe1d3a18e2ef1695e00db0e39ea3d23f5f02b8f33e8ce34",
+    "Copernicus_DSM_COG_10_N25_00_E100_00_DEM/Copernicus_DSM_COG_10_N25_00_E100_00_DEM.tif": "dfaf5744822bd27c165434ecfd21a9f49f156888c477b97e6bbde34ccb74c79a"
   }
 }

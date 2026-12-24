@@ -1,0 +1,205 @@
+{
+  "checked": [
+    {
+      "id": "li-river",
+      "kind": "relief",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程在这里的高差是 36、27、39 m，路线本来就平",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+      ],
+      "date": "2026-12-25",
+      "track": "b0515cbefe19f90ff79a3e59656328bd123ebf8ffe15d31d8f49a94d44135ade",
+      "terrain": "926b7cd135caf58565b68bf43e5492b4dae7803c53854c5eea6593d1fdcfc0a0"
+    },
+    {
+      "id": "santaishan",
+      "kind": "relief",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程在这里的高差是 28、26、25 m，路线本来就平",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+      ],
+      "date": "2026-12-25",
+      "track": "99bda6d0c88a26fa6ce447d8eaa3970c054fb25779022cb82a5ea943eb0f248b",
+      "terrain": "77e394ded2ba591a5c02bc78cbdafd05e62f75b0e2629b0d570b72a1b0073edb"
+    },
+    {
+      "id": "nanhuang",
+      "kind": "relief",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程在这里的高差是 32、32、39 m，路线本来就平",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+      ],
+      "date": "2026-12-25",
+      "track": "19f8ec56ba2b07a01a8c78da5ae5175d208c59441cca89e7e161e864cd89ef70",
+      "terrain": "44ff6056f5f1a5de5afaadd8ade77086c483bebcf27241fe477f14e7f7800d04"
+    },
+    {
+      "id": "qingdao",
+      "kind": "relief",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程在这里的高差是 19、19、22 m，路线本来就平",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+      ],
+      "date": "2026-12-25",
+      "track": "de27e4ffaf29895cf3417fec9cef2f322b72000738e02f0053f16f255f372691",
+      "terrain": "dc85ccaa2d63bd07d2fba238eaa2ad25a648691cfb0bad8f409933bcc7a51b6c"
+    },
+    {
+      "id": "suzhou-creek",
+      "kind": "relief",
+      "basis": "GLO-30、NASADEM 两套高程在这里的高差是 7、34 m，城市河岸本来就平。ALOS 受高楼影响，没有采用",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+      ],
+      "date": "2026-12-25",
+      "track": "f3ae7c04a3ff73c716d0b204918a7a06f57f59ab15b9f84ec8f9946723f3b9a8",
+      "terrain": "64c37b53156730edcf8f5c95d82be5d6bc783a4cd403db09b2c20a05cc2e9f9d"
+    },
+    {
+      "id": "qingshanhu",
+      "kind": "relief",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程在这里的高差是 30、21、22 m，路线本来就平",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+      ],
+      "date": "2026-12-25",
+      "track": "55b23b55c8b6e7e508e75ece10ba011f349149d21fffab26014fe13e0fb63d70",
+      "terrain": "2b3ddcb7a4fafa63ecffdfab6427363c571cd808a4aa0da6d97a0c49ed5310f4"
+    },
+    {
+      "id": "dingshan",
+      "kind": "relief",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程在这里的高差是 31、32、32 m，路线本来就平",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+      ],
+      "date": "2026-12-25",
+      "track": "f0dfaf301c151703122bd65fe272a16c321a01c6c1ccae0858806910eb361dd5",
+      "terrain": "7f8ee87dbf81ad11b968d6405df2330f9ffffecabb74bdad23d76b7fc0e39ca5"
+    },
+    {
+      "id": "yubeng",
+      "kind": "slope",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程在此处的坡度是 81%、83%、66%，山路陡，但没有异常",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+      ],
+      "date": "2026-12-25",
+      "track": "87f1f9005e21fe2920d8523b1ea89b8efbff55287bc97d040ee798c38882cdb6",
+      "terrain": "64a634b7b52e9f8db405b0a806a6d8e8266cfe14f46bfe9896c9e882e2a79c7e"
+    },
+    {
+      "id": "fanjing",
+      "kind": "slope",
+      "basis": "全程是石阶，GLO-30、ALOS、NASADEM 三套高程在此处的坡度是 102%、92%、111%，石阶本来就陡",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem",
+        "https://www.openstreetmap.org/way/800911943",
+        "https://m.yunnan.cn/system/2018/07/13/030021024.shtml"
+      ],
+      "date": "2026-12-25",
+      "track": "536accf8d37af5cc5bf868f979382aa874aa485999f7393819c63a96604c4350",
+      "terrain": "76ec4b6bf1f4983d50c9b1d4e6c8be9884f3a6bbd4f1adcf0497ae2b23bf5e22"
+    },
+    {
+      "id": "qiniang",
+      "kind": "climb",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程算得 334、335、334 m，陡台阶登山道，本来就陡",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem",
+        "https://www.openstreetmap.org/relation/16465432"
+      ],
+      "date": "2026-12-25",
+      "track": "9d196aee5832bb1926de3a88dd02ac14f0fbd967b196815b12cbac48c5ea55f7",
+      "terrain": "0a0c27de6ac3718de874d2decc075d88e1c5ba4b06660824e717fbf5a4196904"
+    },
+    {
+      "id": "songshan",
+      "kind": "slope",
+      "basis": "按不短于 30 m 的一段算，GLO-30、ALOS、NASADEM 是 96%、99%、78%，台阶登山道，本来就陡",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem",
+        "https://www.openstreetmap.org/way/942634626"
+      ],
+      "date": "2026-12-25",
+      "track": "aeb5c482fc3122f1f04216b693847cca9794d5b2eef479111ea51af7467d2195",
+      "terrain": "f4704fbd71c2d01b8098052101ee0832f8823acda32f316699e66f9ea8b79bac"
+    },
+    {
+      "id": "songshan",
+      "kind": "climb",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程算得 379、378、377 m，台阶登山道，本来就陡",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem",
+        "https://www.openstreetmap.org/way/942634626"
+      ],
+      "date": "2026-12-25",
+      "track": "aeb5c482fc3122f1f04216b693847cca9794d5b2eef479111ea51af7467d2195",
+      "terrain": "f4704fbd71c2d01b8098052101ee0832f8823acda32f316699e66f9ea8b79bac"
+    },
+    {
+      "id": "tianmu-dashuwang",
+      "kind": "slope",
+      "basis": "这一带 GLO-30、ALOS、NASADEM 三套高程的坡度是 97%、105%、162%，都陡",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem",
+        "https://www.openstreetmap.org/way/636022166"
+      ],
+      "date": "2026-12-25",
+      "track": "5718441208d68403384968b08dd9ef254e30de413be4af3c4139d322e5b5f029",
+      "terrain": "ba2093ab634097fb13718fb2c00c15c5d3657017bc024809f3c38897c05cd5eb"
+    },
+    {
+      "id": "tianmu-dashuwang",
+      "kind": "climb",
+      "basis": "GLO-30、ALOS、NASADEM 三套高程算得 313、312、314 m，本来就陡",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem",
+        "https://planetarycomputer.microsoft.com/dataset/nasadem",
+        "https://www.openstreetmap.org/way/636022166"
+      ],
+      "date": "2026-12-25",
+      "track": "5718441208d68403384968b08dd9ef254e30de413be4af3c4139d322e5b5f029",
+      "terrain": "ba2093ab634097fb13718fb2c00c15c5d3657017bc024809f3c38897c05cd5eb"
+    }
+  ],
+  "known": [
+    {
+      "id": "preikestolen",
+      "text": "终点高程可能偏低约 40 m。挪威测绘局 1 m 数据是 604 m，站内约 562 m，待核。",
+      "sources": [
+        "https://ws.geonorge.no/hoydedata/v1/",
+        "https://www.kartverket.no/en/api-and-data/terms-of-use"
+      ],
+      "date": "2026-12-25",
+      "track": "c83259302aa6c503841161d72fda42c8d04f0468d56edd670ffcbf43c12548df",
+      "terrain": "2b9602051661f6ec5c894753778215051605701459566b74dc30af3412749411"
+    }
+  ]
+}
