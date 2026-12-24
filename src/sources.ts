@@ -38,6 +38,12 @@ export const elevation: Elevation = {
   },
   eudem: { title: 'EU-DEM', author: '欧盟 Copernicus', year: '采集年份未注明', license: '须署名，条款见地形署名文件' },
   ned13: { title: '3DEP（原 NED）', author: usgs, year: '采集年份未注明', license: '须署名 USGS，条款见 Mapzen 说明' },
+  '3dep': {
+    title: 'USGS 3DEP 1 m',
+    author: usgs,
+    year: '2019（沿线采集日期 2019-09-03，周边未注明）',
+    license: '公有领域，署名 USGS',
+  },
   nzlinz: { title: '新西兰地形', author: '新西兰土地信息局（LINZ）', year: '2011（署名年份）', license: 'CC BY 3.0 NZ' },
   kartverket: { title: '挪威地形', author: 'Kartverket', year: '采集年份未注明', license: 'CC BY 4.0' },
 }
@@ -65,7 +71,7 @@ export function origins(t: Trail, near: Grid, far: Grid, image: { urls: string[]
     const known = elevation[key]
     list.push({
       group: '高程',
-      link: known && !key.startsWith('Copernicus') ? terms : '/terrain/credits.txt',
+      link: known && key !== '3dep' && !key.startsWith('Copernicus') ? terms : '/terrain/credits.txt',
       author: known?.author ?? '见地形署名文件',
       year: known?.year ?? '采集年份未注明',
       license: known?.license ?? '见地形署名文件',

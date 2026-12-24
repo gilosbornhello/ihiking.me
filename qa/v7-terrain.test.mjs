@@ -23,3 +23,11 @@ test('原来的假高低没有了', () => {
   assert.ok(trail('suzhou-creek').low >= 0 && trail('qingdao').low >= 0, '水边不该在海平面以下')
   for (const id of ['wudang', 'zhangli', 'qingliangfeng', 'huishan-flower']) assert.ok(slope(trail(id)) < 1, id)
 })
+test('迷雾步道的近景用 USGS 1 m 高程，2.1 km 处不再有 127% 的假坡', () => {
+  const near = read('public/terrain/yosemite.json')
+  assert.deepEqual(near.sources.map((s) => s.split('/')[0]), ['3dep'])
+  assert.match(near.source, /^https:\/\/elevation\.nationalmap\.gov\/.*\/ImageServer\/$/)
+  assert.ok(slope(trail('yosemite')) < 0.8)
+  assert.deepEqual(read('public/horizon/yosemite.json').sources.map((s) => s.split('/')[0]), ['ned13'])
+  assert.match(text('public/terrain/credits.txt'), /迷雾步道.*3DEP/)
+})

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-from PIL import Image
+from PIL import Image, TiffImagePlugin
 
 import terrain
 
@@ -83,6 +83,35 @@ class TerrainTest(unittest.TestCase):
                 dst.write_bytes(b"")
                 with self.assertRaises(ValueError):
                     terrain.generate(trail, pool, force=False, check=True)
+
+    def test_3dep_uses_the_extent_of_the_returned_file(self):
+        # The service widens the box to keep pixels square, so the positions must come
+        # from the file. Heights here are a plane in longitude and latitude.
+        points = [[-119.56, 37.72], [-119.53, 37.74]]
+        meta, east, north = terrain.layout(points, "terrain", terrain.USGS)
+        self.assertNotIn("zoom", meta)
+        west, top, pixel = east[0] - 0.01, north[0] + 0.004, 5e-5
+        cols, rows = (int(np.ptp(v) / pixel) + 500 for v in (east, north))
+        lon = west + (np.arange(cols) + 0.5) * pixel
+        lat = top - (np.arange(rows) + 0.5) * pixel
+        plane = 20000 * (lon - west) + 30000 * (top - lat[:, None])
+        tif = io.BytesIO()
+        tags = TiffImagePlugin.ImageFileDirectory_v2()
+        tags[33550], tags.tagtype[33550] = (pixel, pixel, 0.0), 12
+        tags[33922], tags.tagtype[33922] = (0.0, 0.0, 0.0, west, top, 0.0), 12
+        Image.fromarray(plane.astype(np.float32)).save(tif, format="TIFF", tiffinfo=tags)
+        with (tempfile.TemporaryDirectory(dir=os.getenv("OSSTACK_SCRATCH_ROOT")) as tmp,
+              patch.object(terrain, "CACHE", Path(tmp) / "terrarium"),
+              patch.object(terrain.requests, "get") as get):
+            get.return_value.content = tif.getvalue()
+            values, hashes, sources = terrain.usgs(east, north)
+            want = 20000 * (east - west) + 30000 * (top - north[:, None])
+            self.assertLess(np.abs(values - want).max(), 0.1)
+            self.assertEqual((len(hashes), sources[0].split("/")[0]), (1, "3dep"))
+            terrain.usgs(east, north)
+            self.assertEqual(get.call_count, 1)
+            with self.assertRaises(ValueError):
+                terrain.usgs(east + 0.05, north)
 
 
 if __name__ == "__main__":
