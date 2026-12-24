@@ -100,6 +100,31 @@ const work = (s: Shot) => {
 const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
 const whole = (n: number) => Math.round(n).toLocaleString('en-US')
 
+// What is said about shut routes: every entry names its route, its notice and its dates.
+export function closureErrors(closures: Closure[], ids: string[]) {
+  const errors: string[] = []
+  const real = (date: unknown) => {
+    const time = typeof date === 'string' && /^\d{4}-\d\d-\d\d$/.test(date) ? Date.parse(date) : NaN
+    return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === date
+  }
+  closures.forEach((c, i) => {
+    const bad = (text: string) => errors.push(`封闭登记第 ${i + 1} 项 ${c.id} ${text}`)
+    if (!ids.includes(c.id)) bad('没有这条路线')
+    if (!['closed', 'temporary', 'seasonal'].includes(c.kind)) bad('类型不认识')
+    if (!real(c.checked)) bad('核对日期缺失或无效')
+    if (c.since !== null && !real(c.since)) bad('起始日期无效，查不到要写 null')
+    if (c.kind === 'temporary' && c.since === null) bad('临时封闭缺起始日期')
+    if (c.kind === 'seasonal' && c.since !== null) bad('季节性封闭的起始日期要写 null')
+    if (c.since && c.since > c.checked) bad('起始日期晚于核对日期')
+    if (!c.what?.trim() || c.what.length > 12) bad('没写封的是什么，或超过 12 个字')
+    if (!c.note?.trim()) bad('缺说明')
+    if (!c.source?.trim()) bad('缺来源名')
+    if (!/^https?:\/\/[^\s"<>]+$/.test(c.url ?? '')) bad('来源链接缺失或无效')
+    if ([c.what, c.note, c.source].some((x) => /[<>]/.test(x ?? ''))) bad('文字里不能有尖括号')
+  })
+  return errors
+}
+
 export function audit(read: Reader, known: Elevation = elevation) {
   const errors: string[] = []
   const words = (path: string) => new TextDecoder().decode(read(path))
@@ -124,27 +149,8 @@ export function audit(read: Reader, known: Elevation = elevation) {
       )
   }
 
-  // What is said about shut routes: every entry names its route, its notice and its dates.
-  const real = (date: unknown) => {
-    const time = typeof date === 'string' && /^\d{4}-\d\d-\d\d$/.test(date) ? Date.parse(date) : NaN
-    return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === date
-  }
   try {
-    const closures: Closure[] = json('data/closures.json')
-    closures.forEach((c, i) => {
-      const bad = (text: string) => errors.push(`封闭登记第 ${i + 1} 项 ${c.id} ${text}`)
-      if (!trails.some((t) => t.id === c.id)) bad('没有这条路线')
-      if (!['closed', 'temporary', 'seasonal'].includes(c.kind)) bad('类型不认识')
-      if (!real(c.checked)) bad('核对日期缺失或无效')
-      if (c.since !== null && !real(c.since)) bad('起始日期无效，查不到要写 null')
-      if (c.kind === 'temporary' && c.since === null) bad('临时封闭缺起始日期')
-      if (c.kind === 'seasonal' && c.since !== null) bad('季节性封闭的起始日期要写 null')
-      if (c.since && c.since > c.checked) bad('起始日期晚于核对日期')
-      if (!c.what?.trim() || c.what.length > 8) bad('没写封的是什么，或写得太长')
-      if (!c.note?.trim()) bad('缺说明')
-      if (!c.source?.trim()) bad('缺来源名')
-      if (!/^https?:\/\/[^\s"<>]+$/.test(c.url ?? '')) bad('来源链接缺失或无效')
-    })
+    errors.push(...closureErrors(json('data/closures.json'), trails.map((t) => t.id)))
   } catch (e) {
     errors.push(`封闭登记 data/closures.json 读取失败 ${(e as Error).message}`)
   }

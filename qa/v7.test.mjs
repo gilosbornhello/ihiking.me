@@ -3,11 +3,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { direct, reliefOf, script, tall } from '../src/director.ts'
-import { audit, disk } from '../scripts/audit.ts'
+import { audit, closureErrors, disk } from '../scripts/audit.ts'
+import { merge } from '../scripts/closures.mjs'
 import { sharedPage } from '../src/card.ts'
-import { closureLine, closuresOf, closureTag } from '../src/closures.ts'
+import { closureChecked, closureLine, closureTag } from '../src/closures.ts'
 import { aliases, ask, directory, explicitMatch, rankListing, searchListing } from '../src/directory.ts'
 import { trace } from '../src/model.ts'
+import { detail } from '../src/routes.ts'
+import { shut, shutLine } from './expected.mjs'
 import { band } from '../src/ribbon.ts'
 import { choose } from '../src/shots.ts'
 import { headline, replyText, shareText } from '../src/stations.ts'
@@ -119,8 +122,8 @@ test('成片里的路线带贴在地面上，不被地形盖掉一块，人始�
   }
 })
 
-const shut = { changshanao: '已封山', dongbaishan: '临时封闭', 'tianmu-dashuwang': '临时封闭', taizijian: '临时封闭', 'taizijian-maxiaoling': '临时封闭', 'zhexi-tianchi': '临时封闭' }
-test('登记为封闭的六条路线，路线页、分享文案和无脚本分享页都写明；别的路线一个字不提', () => {
+const notices = read('data/closures.json')
+test('登记为封闭的路线，路线页、分享文案和无脚本分享页都写明；别的路线一个字不提', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   assert.equal(closureLine('changshanao'), '已封山，禁止进入')
   assert.equal(closureLine('dongbaishan'), '东阳一侧景区 12 月 18 日起临时封闭，恢复时间未知')
@@ -129,26 +132,34 @@ test('登记为封闭的六条路线，路线页、分享文案和无脚本分�
   for (const t of trails) {
     const tag = shut[t.id] ?? ''
     assert.equal(closureTag(t.id), tag, t.id)
+    assert.equal(closureLine(t.id), shutLine[t.id] ?? '', t.id)
     const page = sharedPage(html, t, [])
+    const whole = detail(t, trails, 0, false)
     if (!tag) {
-      assert.equal(closureLine(t.id), '')
-      for (const text of [headline(t), shareText(t), replyText(t, '去'), page]) assert.doesNotMatch(text, /封山|封闭|开放中|正常开放/, t.id)
+      assert.ok(!('closures' in JSON.parse(JSON.stringify(whole))), t.id)
+      for (const text of [headline(t), shareText(t), replyText(t, '去'), page]) assert.doesNotMatch(text, /封山|封闭|正常开放/, t.id)
       continue
     }
+    const own = notices.filter((c) => c.id === t.id)
+    assert.deepEqual(whole.closures, own)
     for (const text of [headline(t), shareText(t), replyText(t, '去')]) assert.ok(text.includes(tag), text)
-    for (const name of ['og:title', 'og:description']) assert.ok(new RegExp(`${name}" content="[^"]*${tag}`).test(page), t.id + name)
+    assert.ok(new RegExp(`og:title" content="[^"]*${tag}`).test(page) && page.includes(`og:description" content="${shutLine[t.id]}。`), t.id)
     const quiet = page.match(/<noscript>(?!<style)[\s\S]*?<\/noscript>/)[0]
-    for (const c of closuresOf(t.id)) assert.ok(quiet.includes(c.source) && quiet.includes(c.checked) && quiet.includes(c.note), t.id)
+    for (const c of own) assert.ok(quiet.includes(c.source) && quiet.includes(c.checked) && quiet.includes(c.note) && quiet.includes(c.what), t.id)
   }
 })
+test('提示带核对日期，按北京时间超过 30 天就说已超过一个月没有核对', () => {
+  const at = (time) => closureChecked({ checked: '2026-12-25' }, Date.parse(time))
+  assert.equal(at('2026-12-25T00:00:00+08:00'), '12 月 25 日核对')
+  assert.equal(at('2027-01-24T23:59:59+08:00'), '12 月 25 日核对')
+  assert.equal(at('2027-01-25T00:00:00+08:00'), '这条提醒已超过一个月没有核对')
+})
 test('封闭登记缺一项、写错路线或日期，构建就停下', () => {
-  const real = disk(new URL('../', import.meta.url))
-  const list = read('data/closures.json')
-  // 只看登记本身，其余文件一律读不到也不影响这里的结论。
+  const ids = trails.map((t) => t.id)
   const errors = (change) => {
-    const all = structuredClone(list)
+    const all = structuredClone(notices)
     change(all)
-    return audit((path) => path === 'data/closures.json' ? Buffer.from(JSON.stringify(all)) : path === 'public/catalog.json' || path === 'data/stations.json' ? real(path) : (() => { throw Error('略') })()).errors.filter((e) => e.startsWith('封闭登记')).join('\n')
+    return closureErrors(all, ids).join('\n')
   }
   assert.equal(errors(() => {}), '')
   for (const [change, want] of [
@@ -161,10 +172,28 @@ test('封闭登记缺一项、写错路线或日期，构建就停下', () => {
     [(l) => (l[1].since = '2027-01-01'), /晚于核对日期/],
     [(l) => (l[1].kind = 'seasonal'), /要写 null/],
     [(l) => delete l[1].what, /封的是什么/],
-    [(l) => (l[1].what = '从东阳一侧上山的整个景区'), /封的是什么/],
+    [(l) => (l[1].what = '从东阳一侧上山的整个风景名胜区'), /超过 12 个字/],
     [(l) => (l[1].note = ' '), /缺说明/],
+    [(l) => (l[1].note = '<b>'), /尖括号/],
     [(l) => delete l[1].source, /缺来源名/],
     [(l) => delete l[1].url, /来源链接/],
     [(l) => (l[1].url = 'javascript:alert(1)'), /来源链接/],
   ]) assert.match(errors(change), want)
+  // 体检真的读了这份登记。
+  const real = disk(new URL('../', import.meta.url))
+  const missing = audit((path) => ['public/catalog.json', 'data/stations.json'].includes(path) ? real(path) : (() => { throw Error('缺文件') })())
+  assert.ok(missing.errors.some((e) => e.startsWith('封闭登记 data/closures.json 读取失败')))
+})
+test('从 CSV 一次导入：引号、逗号和换行都对，重复导入不会多出来，列不对就拒绝', () => {
+  const head = 'id,kind,what,since,checked,note,source,url'
+  const text = `\uFEFF${head}\r\nfuji,seasonal,登山道,,2026-12-25,"说明，含 ""引号"", 逗号\n和换行",来源,https://example.com/a\r\njiuxi,temporary,景区,2026-12-20,2026-12-25,说明,来源,https://example.com/b\r\n`
+  const once = merge(notices, text)
+  assert.equal(once.length, notices.length + 2)
+  assert.deepEqual(once.slice(0, notices.length), notices)
+  assert.deepEqual(once.at(-2), { id: 'fuji', kind: 'seasonal', what: '登山道', since: null, checked: '2026-12-25', note: '说明，含 "引号", 逗号\n和换行', source: '来源', url: 'https://example.com/a' })
+  assert.deepEqual(closureErrors(once, trails.map((t) => t.id)), [])
+  assert.deepEqual(merge(once, text), once)
+  assert.throws(() => merge(notices, text.replace('what,', '')), /列名不符，缺 what/)
+  assert.throws(() => merge(notices, `${head}\nfuji,seasonal`), /第 2 行有 2 格/)
+  assert.throws(() => merge(notices, `${head}\n"fuji`), /引号没有闭合/)
 })

@@ -1,3 +1,5 @@
+import closures from '../data/closures.json'
+import type { Closure } from './closures'
 import { companionOf, coverageOf, domestic } from './directory'
 import { sample, type Trail } from './model'
 
@@ -15,6 +17,8 @@ export type Detail = Trail & {
   mate?: string
   // The check at build time (scripts/audit.ts) found something a reader should know.
   doubtful?: boolean
+  // Every notice that says it is shut, in full.
+  closures?: Closure[]
 }
 const listed = [
   'id', 'name', 'region', 'place', 'country', 'description', 'coverage', 'approach',
@@ -29,6 +33,7 @@ export const brief = (t: Trail) =>
 export function detail(t: Trail, trails: Trail[], picture: number, doubtful: boolean): Detail {
   const group = trails.filter((x) => domestic(x) === domestic(t))
   const mate = companionOf(t.id)
+  const shut = (closures as Closure[]).filter((c) => c.id === t.id)
   return {
     ...t,
     coverage: coverageOf(t),
@@ -37,6 +42,7 @@ export function detail(t: Trail, trails: Trail[], picture: number, doubtful: boo
     mate: mate && trails.find((x) => x.id === mate.id)?.name,
     // Left out of the file when there is nothing to say.
     doubtful: doubtful || undefined,
+    closures: shut.length ? shut : undefined,
   }
 }
 

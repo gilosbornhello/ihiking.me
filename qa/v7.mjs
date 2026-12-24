@@ -2,6 +2,7 @@
 // SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film closures]
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { shut, shutLine } from './expected.mjs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -562,12 +563,16 @@ async function closures() {
   const list = JSON.parse(readFileSync(new URL('../data/closures.json', import.meta.url)))
   const ids = [...new Set(list.map((c) => c.id))]
   const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [844, 390], [820, 1180], [1024, 768], [1440, 900]]
-  await share(sizes.flatMap(([w, h]) => [...ids, 'baizhangling'].map((id) => [w, h, id])), async ([w, h, id]) => {
-    const what = `${w}×${h} ${id}`
+  // 首页不带路线时打开默认那一条，也按同样标准看。
+  const home = JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url)))[0].id
+  const jobs = sizes.flatMap(([w, h]) => [...ids.map((id) => [w, h, id]), [w, h, 'baizhangling'], [w, h, home, true]])
+  await share(jobs, async ([w, h, id, first]) => {
+    const what = `${w}×${h} ${id}${first ? ' 首页' : ''}`
     const page = await open(w, h)
     try {
-      await page.goto(`${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
+      await page.goto(first ? site : `${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
       await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('#route h1').waitFor()
       await page.locator('#status').waitFor({ state: 'hidden' })
       await settle(page)
       const line = page.locator('button.closure')
@@ -575,8 +580,8 @@ async function closures() {
         add(rows, what + ' 没登记的不显示', !(await line.count()) && !/封山|临时封闭/.test(await page.locator('#route').innerText()))
         return
       }
-      const kind = list.find((c) => c.id === id).kind
-      add(rows, what + ' 路名下方写明', (kind === 'closed' ? /^已封山，禁止进入$/ : /^(进山公路|景区|东阳一侧景区) 12 月 1[89] 日起临时封闭，恢复时间未知$/).test((await line.innerText()).trim()), await line.innerText())
+      const words = (await line.innerText()).replace(/\s+/g, ' ').trim()
+      add(rows, what + ' 路名下方写明，带核对日期', words.startsWith(shutLine[id]) && /\d+ 月 \d+ 日核对$|已超过一个月没有核对$/.test(words), words)
       const bad = await page.evaluate(() => {
         const box = (e) => e.getBoundingClientRect()
         const items = ['.switch', '.lens', '#mapScale', '.place', '#route h1', 'button.closure', '.range', '.intro', '.stats', '.actions .primary', '.actions .reply', '[data-act=bookmark]', '[data-act=share]', '#controls', '#profile', 'footer']
@@ -595,7 +600,7 @@ async function closures() {
         return bad
       })
       add(rows, what + ' 不遮里程和按钮', !bad.length, bad.join('、'))
-      if (process.env.SHOTS) await page.screenshot({ path: join(out, `封闭-${w}×${h}-${id}.jpg`), type: 'jpeg', quality: 85 })
+      if (process.env.SHOTS) await page.screenshot({ path: join(out, `封闭-${w}×${h}-${id}${first ? '-首页' : ''}.jpg`), type: 'jpeg', quality: 85 })
       await line.click()
       const said = await page.locator('dialog[open]').innerText()
       const own = list.filter((c) => c.id === id)
@@ -609,13 +614,13 @@ async function closures() {
         const note = await page.locator('.lane-note').evaluate((e) => { const r = e.getBoundingClientRect(); return e.checkVisibility() && r.top >= 0 && r.bottom <= innerHeight && e.contains(document.elementFromPoint(r.x + 20, r.y + r.height / 2)) ? e.innerText : '' })
         add(rows, what + ' 剖面里看得到没有实拍的区间', /最长无实拍 [\d.]+–[\d.]+ km/.test(note), note)
       }
-      if (id !== ids[0]) return
+      if (id !== ids[0] || first) return
       await page.keyboard.press('/')
       await page.locator('#q').waitFor()
       for (const own of ids) {
         await page.fill('#q', JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url))).find((t) => t.id === own).name)
         const tag = await page.locator(`.entry[data-id=${own}] .closure-tag`).innerText()
-        add(rows, `${w}×${h} 搜索结果 ${own} 有短标记`, tag === (own === 'changshanao' ? '已封山' : '临时封闭'), tag)
+        add(rows, `${w}×${h} 搜索结果 ${own} 有短标记`, tag === shut[own], tag)
       }
       await page.fill('#q', '')
       const tagged = await page.locator('.entry:has(.closure-tag)').evaluateAll((all) => all.map((e) => e.dataset.id).sort().join())
@@ -627,13 +632,22 @@ async function closures() {
       await page.context().close()
     }
   })
+  // 离核对日超过 30 天再打开，提示自己说明已经旧了。
+  const later = await open(320, 568)
+  await later.clock.setFixedTime(Date.parse(list[0].checked) + 40 * 86400e3)
+  await later.goto(`${site}r/${ids[0]}/`)
+  await later.locator('button.closure').waitFor()
+  add(rows, '超过一个月没有核对', (await later.locator('button.closure').innerText()).includes('这条提醒已超过一个月没有核对'))
+  await later.locator('button.closure').click()
+  add(rows, '超过一个月没有核对 点开也写', (await later.locator('dialog[open]').innerText()).includes('这条提醒已超过一个月没有核对'))
+  await later.context().close()
   // 关掉脚本，分享页自己说清楚。
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 568 } })
   const page = await context.newPage()
   for (const id of ids) {
     await page.goto(`${site}r/${id}/`)
     const text = await page.locator('#card').innerText()
-    add(rows, `无脚本 ${id}`, /已封山，禁止进入|日起临时封闭，恢复时间未知/.test(text) && list.filter((c) => c.id === id).every((c) => text.includes(c.note) && text.includes(c.checked)))
+    add(rows, `无脚本 ${id}`, text.includes(shutLine[id]) && list.filter((c) => c.id === id).every((c) => text.includes(c.note) && text.includes(c.checked)))
     if (process.env.SHOTS && id === ids[0]) await page.screenshot({ path: join(out, '封闭-无脚本.jpg'), type: 'jpeg', quality: 85 })
   }
   await context.close()

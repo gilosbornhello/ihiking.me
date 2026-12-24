@@ -6,6 +6,7 @@ import { mobileCopies, mobileCopy } from './scripts/mobile.ts'
 import { sharedPage } from './src/card.ts'
 import type { Trail } from './src/model.ts'
 import { beijing } from './src/report.ts'
+import { short, type Closure } from './src/closures.ts'
 import { brief, detail, pack } from './src/routes.ts'
 
 // The one place to change for a new release. The help window, copied reports
@@ -47,6 +48,15 @@ export default defineConfig(() => {
       __ROUTE_IDS__: JSON.stringify(trails.map((t) => t.id)),
     },
     plugins: [
+      {
+        // The page starts with the short part of the list. See src/closures.ts.
+        name: 'short-closures',
+        enforce: 'pre',
+        load(id) {
+          if (!id.endsWith('/data/closures.json')) return
+          return JSON.stringify((JSON.parse(readFileSync(id, 'utf8')) as Closure[]).map(short))
+        },
+      },
       {
         // Copies of the finished index.html, so both load exactly the same files.
         name: 'shared-pages',

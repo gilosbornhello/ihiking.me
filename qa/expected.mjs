@@ -5,14 +5,17 @@ const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta
 export const trails = read('public/catalog.json')
 const ground = read('data/street-views.json')
 // 登记为封闭的路线，文案里紧跟路名写明。一条路线有几项时取最严的。
+const notices = read('data/closures.json')
 export const shut = {}
 export const shutLine = {}
 for (const [kind, tag] of [['seasonal', '季节性封闭'], ['temporary', '临时封闭'], ['closed', '已封山']])
-  for (const c of read('data/closures.json')) if (c.kind === kind) {
-    const [, month, day] = (c.since ?? '').split('-').map(Number)
+  for (const c of notices) if (c.kind === kind) {
+    const whole = c.what === '整片山'
+    const word = kind === 'closed' && !whole ? '有封闭' : tag
+    const [year, month, day] = (c.since ?? '').split('-').map(Number)
     // 同一档里有几项时，取登记在前的一项。
-    if (shut[c.id] !== tag) shutLine[c.id] = { seasonal: `${c.what}有季节性封闭，出发前看当地公告`, temporary: `${c.what} ${month} 月 ${day} 日起临时封闭，恢复时间未知`, closed: '已封山，禁止进入' }[kind]
-    shut[c.id] = tag
+    if (shut[c.id] !== word) shutLine[c.id] = { seasonal: `${c.what}有季节性封闭，出发前看当地公告`, temporary: `${c.what} ${String(year) === c.checked.slice(0, 4) ? '' : year + ' 年 '}${month} 月 ${day} 日起临时封闭，恢复时间未知`, closed: whole ? '已封山，禁止进入' : c.what + '已封闭' }[kind]
+    shut[c.id] = word
   }
 export const low = ['li-river', 'qingdao', 'suzhou-creek', 'santaishan', 'qingshanhu', 'nanhuang', 'dingshan']
 // 起终点另由 v5.test.mjs 逐个对照路线说明和选线文档的原话。

@@ -22,7 +22,7 @@ import {
   type Listing,
   type Scope,
 } from './directory'
-import { closureLine, closuresOf, closureTag } from './closures'
+import { closureChecked, closureLine, closureTag } from './closures'
 import { destinations, type Destination } from './destinations'
 import { el, icon, km, meters, pad, tool } from './icons'
 import type { Trail } from './model'
@@ -468,17 +468,17 @@ export async function sources(t: Trail) {
 }
 
 // The notices that say a route is shut.
-export function closure(t: Trail) {
+export function closure(t: Detail) {
   open(
     'information',
     '封闭信息',
     `<div class="reading">
       <h3>${t.name}</h3>
       <p class="warning">${closureLine(t.id)}</p>
-      <ul class="outlinks">${closuresOf(t.id)
+      <ul class="outlinks">${(t.closures ?? [])
         .map(
           (c) =>
-            `<li><p><b>${c.what}</b>　${c.note}</p><a href="${c.url}" target="_blank" rel="noopener">${c.source} ${icon('ArrowUpRight', 15)}</a><small>${c.since ? `起始日期 ${c.since} · ` : ''}核对日期 ${c.checked}</small></li>`,
+            `<li><p><b>${c.what}</b>　${c.note}</p><a href="${c.url}" target="_blank" rel="noopener">${c.source} ${icon('ArrowUpRight', 15)}</a><small>${c.since ? `起始日期 ${c.since} · ` : ''}核对日期 ${c.checked}${/没有/.test(closureChecked(c)) ? ' · ' + closureChecked(c) : ''}</small></li>`,
         )
         .join('')}</ul>
       <p>这里只写查到的公告，可能已有变化。出发前请看当地最新公告。</p>
