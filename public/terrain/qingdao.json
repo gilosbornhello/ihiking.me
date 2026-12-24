@@ -5,32 +5,14 @@
   "size": 11368.814839422008,
   "samples": 512,
   "step": 22.248169940160484,
-  "source": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
-  "zoom": 13,
-  "min": -40,
-  "max": 141,
-  "sha256": "4d22583e9dfbfabac0491e5112f2410f3177a52fd2678d86057fb9e84616dd7b",
+  "source": "https://copernicus-dem-30m.s3.amazonaws.com/",
+  "min": -6,
+  "max": 146,
+  "sha256": "dc85ccaa2d63bd07d2fba238eaa2ad25a648691cfb0bad8f409933bcc7a51b6c",
   "sources": [
-    "gmted/30N120E_20101117_gmted_mea075.tif",
-    "srtm/N35E120.tif",
-    "srtm/N36E120.tif"
+    "Copernicus DEM GLO-30"
   ],
   "tiles": {
-    "13/6832/3213.png": "4fcfdd8fbc702879e491242fc08d77e6305ca6c6847fb360c6e0994e40adf9bc",
-    "13/6833/3213.png": "ef55744cfedde705d9e3a4ca3458ef300e5098820b1ba986af075a418f28a7cd",
-    "13/6834/3213.png": "e8c8dc7961acc47d6e2eaca84ae0aaeccebba1b47fc348fef1dac429bbac658a",
-    "13/6835/3213.png": "6f3f4318b5993b2c637b92d6f2292f07c3ed34489da7bfb957b12e0f83c3ad09",
-    "13/6832/3214.png": "4fcfdd8fbc702879e491242fc08d77e6305ca6c6847fb360c6e0994e40adf9bc",
-    "13/6833/3214.png": "a6188952d519d1df61b6fb843c578a37eea8c13d6e96efb8a889e3c9dccfa696",
-    "13/6834/3214.png": "1ce3f47b77e7b1c0ba06ef67f0f590b794187563b5180963de1af3d996954d87",
-    "13/6835/3214.png": "bb0d99d9bd249d353863b9ea3a7faec865c177654431d57b9ef6443204b04968",
-    "13/6832/3215.png": "56400eec3ee5eb6892a564d72e07a5ccd9db279e6b3125cec1c81c64470f7e72",
-    "13/6833/3215.png": "35b6fdb02dd714ac87cd8989f2276de162be49c670bddc1931968a012263d067",
-    "13/6834/3215.png": "a9f5d9219c19575151470ec29997dfb036334361aa7c4dbc9ab2c822661c7dfb",
-    "13/6835/3215.png": "ca6960044a9c863bcd470d87cb274c02c3e334130fefe03b325aea69892bfb2c",
-    "13/6832/3216.png": "6812f5fa041293b5ca0b5569e9111399eb7615c19dc4a26fa036ecfe86ed0143",
-    "13/6833/3216.png": "6e53c7d6ff8f9417612dab9bc43b4b7c39afdba3c6fd8b6bf2da268f8085be63",
-    "13/6834/3216.png": "4fcfdd8fbc702879e491242fc08d77e6305ca6c6847fb360c6e0994e40adf9bc",
-    "13/6835/3216.png": "4fcfdd8fbc702879e491242fc08d77e6305ca6c6847fb360c6e0994e40adf9bc"
+    "Copernicus_DSM_COG_10_N36_00_E120_00_DEM/Copernicus_DSM_COG_10_N36_00_E120_00_DEM.tif": "5bc97f2fdbdc09aa07051543951be08812b4525e4f5985927871b5de7376cb48"
   }
 }

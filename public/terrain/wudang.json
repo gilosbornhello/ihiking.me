@@ -5,21 +5,15 @@
   "size": 6000.0,
   "samples": 512,
   "step": 11.741682974559687,
-  "source": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
-  "zoom": 13,
-  "min": 412,
-  "max": 1563,
-  "sha256": "4c67306e7b1a8e001a975b17956e7ea81edff96804cf5b85c9acf532e098f5bb",
+  "source": "https://copernicus-dem-30m.s3.amazonaws.com/",
+  "min": 402,
+  "max": 1592,
+  "sha256": "1242d5b27da0c20b8afb3db44ce4036438eec05a06f83635de97a67c1de33fd7",
   "sources": [
-    "srtm/N32E110.tif",
-    "srtm/N32E111.tif"
+    "Copernicus DEM GLO-30"
   ],
   "tiles": {
-    "13/6621/3314.png": "fc5d0df9b6e6f8e49652120c12a149ace8a0830b0e858bf86daac61813c29627",
-    "13/6622/3314.png": "34c9d1a9d26a61bc2a7a7774355da5628df64daa72b029d71b69d32554f83bb4",
-    "13/6621/3315.png": "fe5f515e5ea29b5b196c256e3614e1c765739a21234a5d4c24a6a9bcc91083e8",
-    "13/6622/3315.png": "3967453bfaad88932cad4ef4a6ca72286624e311edb0c12c3c311b473b4ae9cb",
-    "13/6621/3316.png": "5bead03e8726b77aa58c1cc0dc7c0d939d6d0aa6aa5283b36369175ae3b426b8",
-    "13/6622/3316.png": "c4288c0cbb7c5d6559f3487a63ce9c5a52e1f5a3fbc354bcf2a94e286ddbde8a"
+    "Copernicus_DSM_COG_10_N32_00_E110_00_DEM/Copernicus_DSM_COG_10_N32_00_E110_00_DEM.tif": "abc25187c2dd71e4177379d811133f8e9abb75bce5945412eb915df6208d0a08",
+    "Copernicus_DSM_COG_10_N32_00_E111_00_DEM/Copernicus_DSM_COG_10_N32_00_E111_00_DEM.tif": "5a4eebb3890e96790e9d5b5e904135c3008bff9be629428f46f7a286fe90a6e6"
   }
 }

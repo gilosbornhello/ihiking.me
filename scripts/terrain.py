@@ -24,8 +24,13 @@ OUTPUT = ATLAS / "public"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "ihiking/terrarium"
 URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/"
 GLO30 = "https://copernicus-dem-30m.s3.amazonaws.com/"
-# Severe SRTM voids near Machapuchare, Putuo and Jiulong. Keep both layers consistent.
-USE_GLO30 = {"annapurna", "putuo", "jiulong-peak"}
+# Severe SRTM voids near Machapuchare, Putuo and Jiulong. Along the others SRTM is off by
+# 10 to 50 m in places where GLO-30 agrees with a second source. Keep both layers consistent.
+USE_GLO30 = {
+    "annapurna", "putuo", "jiulong-peak",
+    "wudang", "songshan", "qingdao", "suzhou-creek", "tianmu-dashuwang", "zhangli",
+    "qingliangfeng", "chuishan", "huishan-flower", "qingshanhu", "yixing-longji",
+}
 LOCAL = threading.local()
 LAYERS = ("terrain", "horizon")
 METRES = 111195
