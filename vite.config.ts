@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { audit, disk } from './scripts/audit.ts'
+import { findFile } from './scripts/find.ts'
 import { mobileCopies, mobileCopy } from './scripts/mobile.ts'
 import { sharedPage } from './src/card.ts'
 import type { Trail } from './src/model.ts'
@@ -39,6 +40,8 @@ export default defineConfig(() => {
     const row = report().rows.find((r) => r.id + '.json' === name)
     return row && JSON.stringify(row) + '\n'
   }
+  const findJson = () =>
+    JSON.stringify(findFile(JSON.parse(readFileSync(new URL('./data/find.json', import.meta.url), 'utf8')), trails)) + '\n'
   const root = fileURLToPath(new URL('.', import.meta.url))
   const pictures = readdirSync(path('views')).filter((f) => /^[a-f0-9-]+\.webp$/.test(f))
   return {
@@ -121,6 +124,16 @@ export default defineConfig(() => {
         generateBundle() {
           for (const name of ['index.json', ...trails.flatMap((t) => [t.id + '.json', t.id + '.bin'])])
             this.emitFile({ type: 'asset', fileName: 'routes/' + name, source: routeFile(name)! })
+        },
+      },
+      {
+        // Loaded once the window of 发现下一站 is opened. The build has checked data/find.json.
+        name: 'find-file',
+        configureServer(server) {
+          server.middlewares.use('/find.json', (_, res) => res.end(findJson()))
+        },
+        generateBundle() {
+          this.emitFile({ type: 'asset', fileName: 'find.json', source: findJson() })
         },
       },
       {

@@ -8,6 +8,7 @@ import { coverageOf } from '../src/directory.ts'
 import { stats, trace, type LonLat, type Trail } from '../src/model.ts'
 import { allStops, outlinksFor, stopsFor } from '../src/panoramas.ts'
 import { elevation, sourceKey, type Elevation } from '../src/sources.ts'
+import { checkFind } from './find.ts'
 import { published } from './published.ts'
 
 export const limits = {
@@ -142,6 +143,11 @@ export function audit(read: Reader, known: Elevation = elevation) {
   const trails: Trail[] = json('public/catalog.json')
   const stations: Record<string, { real: [string, number][]; '360': string[] } | undefined> =
     json('data/stations.json')
+  try {
+    errors.push(...checkFind(json('data/find.json'), trails))
+  } catch (e) {
+    errors.push(`筛选数据 data/find.json 读取失败 ${(e as Error).message}`)
+  }
   const taken = new Map<string, string>()
   const short = (text: string) => sha256(text).slice(0, 16)
   for (const [id, kind, count, numbers] of published) {

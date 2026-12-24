@@ -1,0 +1,96 @@
+// The facts behind 发现下一站, one entry per classic route. data/find.json is written by
+// scripts/find-data.mjs from the merged survey and never edited by hand. Every value has a
+// source, a licence and a date. What could not be worked out is null, never 0.
+import classics from '../data/classics.json' with { type: 'json' }
+import type { Trail } from '../src/model.ts'
+import { origins, shareOf, type Fact, type Facts, type Proof } from '../src/find.ts'
+
+const day = /^20\d\d-\d\d-\d\d$/
+const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0
+const kinds = ['季节关闭', '雨后关闭', '门和内部道路', '险段', '通行限制']
+
+export function checkFind(data: Facts, trails: Trail[]) {
+  const errors: string[] = []
+  const wanted = classics.map((c) => c.track).sort()
+  const given = Object.keys(data.routes ?? {}).sort()
+  if (given.join() !== wanted.join()) errors.push(`筛选数据应当正好是 ${wanted.length} 条经典路线，现有 ${given.length} 条`)
+  if (data.origins?.join() !== origins.map(([id]) => id).join()) errors.push('筛选数据的出发点与页面不符')
+  for (const [id, r] of Object.entries(data.routes ?? {})) {
+    const fail = (text: string) => errors.push(`${id} 筛选数据${text}`)
+    const t = trails.find((t) => t.id === id)
+    if (!t) {
+      fail('没有对应的路线')
+      continue
+    }
+    const proven = (name: string, v: Proof | null) => {
+      if (!v) return
+      if (!/^https?:\/\//.test(v.source ?? '')) fail(`${name}缺来源`)
+      if (!v.license?.trim()) fail(`${name}缺许可`)
+      if (!day.test(v.date ?? '')) fail(`${name}缺日期`)
+    }
+    for (const [name, key] of Object.entries({
+      车程: 'driveInfo', 车程提醒: 'driveNote', 到达点: 'arrive', 步行: 'walkIn', 停车: 'parking', 路面: 'ground', 照片路面: 'seen', 限制: 'limits',
+    } as const))
+      proven(name, r[key])
+    if (r.drive?.length !== origins.length || !r.drive.every((m) => m === null || (count(m) && m > 0 && m < 1000)))
+      fail('的车程要么是 1 到 999 的整数分钟，要么是空值')
+    else {
+      const some = r.drive.some((m) => m !== null)
+      if (some && !day.test(r.driveInfo?.roads ?? '')) fail('有车程，缺计算日期或路网日期')
+      if (some && r.arrive?.drivable !== true) fail('有车程，但到达点没有核实能开车')
+      if (r.drive.includes(null) && !r.driveWhy) fail('车程未知，没有写原因')
+      if (r.driveNote && !r.driveNote.text) fail('的车程提醒是空的')
+    }
+    if (r.walkIn && r.walkIn.m !== null && !count(r.walkIn.m)) fail('的步行距离不是米数')
+    const g = r.ground
+    const parts = g && [g.paved, g.steps, g.dirt, g.unknown]
+    if (!parts?.every(count)) fail('的路面米数无效')
+    else {
+      const sum = parts.reduce((a, b) => a + b)
+      if (Math.abs(sum - t.length) > 12) fail(`的路面合计 ${sum} m，与本段 ${Math.round(t.length)} m 不符`)
+      if (g.detail.reduce((n, [, m]) => n + m, 0) !== sum) fail('的路面明细与合计不符')
+      if (g.dirtSteps !== null && !(count(g.dirtSteps) && g.dirtSteps <= g.steps + 2)) fail('的土石台阶比台阶还长')
+    }
+    if (r.seen) {
+      const { photos, at, kinds: seen, taken } = r.seen
+      if (!count(photos) || !photos || !seen.length || !/^20(1[5-9]|[2-9]\d)/.test(taken ?? '')) fail('的照片路面缺张数、路面或 2015 年以后的年份')
+      if (at?.some((km) => !(km >= 0 && km * 1000 <= t.length + 10))) fail('的照片位置不在本段内')
+    }
+    for (const { kind, text } of r.limits?.items ?? []) if (!kinds.includes(kind) || !text) fail(`有不认识的限制“${kind}”`)
+  }
+  return errors
+}
+
+// Ids of map objects and the notes of whoever collected the facts mean nothing to a reader.
+const plain = (text: string) =>
+  text
+    .replace(/[：:]?\s*[（(]?\b[NWR]\d{6,}(\s+[NWR]\d{6,})*[）)]?/g, '')
+    .replace('access=no、foot=yes', '为只许步行')
+    .trim()
+// What the page loads once the window is opened. The start above the lowest point is not in
+// the index of routes, so it comes along.
+export function findFile(data: Facts, trails: Trail[]): Record<string, Fact> {
+  return Object.fromEntries(
+    Object.entries(data.routes).map(([id, r]) => {
+      const t = trails.find((t) => t.id === id)!
+      return [
+        id,
+        {
+          drive: r.drive,
+          day: r.driveInfo?.date ?? '',
+          why: r.driveWhy ? plain(r.driveWhy.split('；')[0]) : '',
+          note: r.driveNote ? plain(r.driveNote.text) : '',
+          walkIn: r.walkIn?.m ?? null,
+          above: Math.round(t.profile[0] - t.low),
+          parking: r.parking?.open === true ? plain(r.parking.name ?? '') : '',
+          ground: [r.ground.paved, r.ground.steps, r.ground.dirt, r.ground.unknown],
+          words: r.ground.detail,
+          softSteps: r.ground.dirtSteps ?? 0,
+          share: shareOf([r.ground.paved, r.ground.steps, r.ground.dirt, r.ground.unknown]),
+          seen: r.seen ? `${r.seen.taken.slice(0, 4)} 年照片可见${r.seen.kinds.join('、')}` : '',
+          limits: r.limits?.items.map((x) => plain(x.text)) ?? [],
+        },
+      ]
+    }),
+  )
+}

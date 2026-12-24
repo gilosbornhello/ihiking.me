@@ -12,6 +12,7 @@
     "test:browser": "node qa/browser.mjs",
     "catalog": "node --import tsx scripts/catalog.mjs",
     "audit": "node --import tsx scripts/audit.mjs",
+    "find-data": "node --import tsx scripts/find-data.mjs",
     "covers": "node scripts/covers.mjs",
     "package": "npm run catalog && npm run test && npm run build && python3 scripts/package.py"
   },
