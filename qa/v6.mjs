@@ -1,5 +1,5 @@
 // V6 浏览器验收：西湖群山四条走法的入口、弹窗、12 个对照方向、替换取消、清单、实景往返、2D/3D、失败和矮屏。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v6.mjs [routes pairs switch badu search viewer modes fail low recovery lazy]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v6.mjs [routes pairs switch badu search viewer modes fail low recovery lazy narrow]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。ENGINE=webkit 换 WebKit。
 // 外部请求一律用替身并记为失败，不联网。同时最多开两个页面。每条路线的耗时写在「耗时.json」。
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -816,7 +816,79 @@ async function lazy() {
   report('按需', rows)
 }
 
-const groups = { routes, pairs, switch: change, badu, search, viewer, modes, fail, low, recovery, lazy }
+// 卡10：窄横屏。单线时线、圆、标签不碰路线文字；平面对照 12 个方向，外围说明不盖住它们。
+async function narrow() {
+  const rows = []
+  // 记下最近一帧里起终点圆和标签的位置。
+  const record = () => {
+    const pen = CanvasRenderingContext2D.prototype
+    const { clearRect, arc, roundRect } = pen
+    window.marks = []
+    pen.clearRect = function (...a) { if (this.canvas.id === 'track') window.marks = []; return clearRect.apply(this, a) }
+    pen.arc = function (x, y, r, ...a) { if (this.canvas.id === 'track' && r === 6.5) window.marks.push(['圆', x - 7.6, y - 7.6, x + 7.6, y + 7.6]); return arc.call(this, x, y, r, ...a) }
+    pen.roundRect = function (x, y, w, h, ...a) { if (this.canvas.id === 'track') window.marks.push(['标签', x, y, x + w, y + h]); return roundRect.call(this, x, y, w, h, ...a) }
+  }
+  const bare = () => {
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return /webgl/.test(kind) ? null : get.call(this, kind, ...rest) }
+  }
+  // 文字按字的实际外框量，按钮按整块量。返回碰到的圆、标签和亮线。
+  const touched = (page) => page.evaluate(() => {
+    const canvas = document.querySelector('#track')
+    const k = canvas.width / canvas.clientWidth
+    const range = document.createRange()
+    const visible = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ visibilityProperty: true }))
+    const parts = [
+      ...visible('.place button,.actions button,#profile').map((e) => [e.innerText.trim() || e.id || e.title, e.getBoundingClientRect()]),
+      ...visible('#route h1,.range,.gap,.pair>*,.stats>*,.ground').flatMap((e) => { range.selectNodeContents(e); return [...range.getClientRects()].map((r) => [e.innerText.replace(/\s+/g, ' ').slice(0, 12), r]) }),
+    ].filter(([, r]) => r.width && r.height)
+    return {
+      rings: window.marks.filter(([kind]) => kind === '圆').length,
+      bad: parts.flatMap(([name, r]) => {
+        const hits = window.marks.filter(([, left, top, right, bottom]) => left < r.right && right > r.left && top < r.bottom && bottom > r.top).map(([kind]) => kind + '×' + name)
+        const { data } = canvas.getContext('2d').getImageData(Math.floor(r.x * k), Math.floor(r.y * k), Math.ceil(r.width * k), Math.ceil(r.height * k))
+        let n = 0
+        for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - 208) < 6 && Math.abs(data[i + 1] - 251) < 6 && Math.abs(data[i + 2] - 98) < 8) n++
+        return n ? [...hits, `亮线×${name} ${n}`] : hits
+      }),
+    }
+  })
+  const sizes = [[568, 320], [667, 320], [667, 375], [740, 360]]
+  await share(sizes.flatMap((size) => [['有 WebGL', false], ['无 WebGL', true]].map((mode) => [...size, ...mode])), async ([w, h, name, without]) => {
+    const page = await open(phone(w, h), record)
+    if (without) await page.context().addInitScript(bare)
+    await guard(job(rows, `${w}×${h} ${name}`), async () => {
+      for (const id of ids) {
+        const check = job(rows, `${w}×${h} ${name} ${names[id]}`)
+        const clear = async (where) => {
+          const { rings, bad } = await touched(page)
+          check(where + '线、圆和标签不碰文字', rings === 2 && !bad.length, `圆 ${rings} ${bad.join('、')}`)
+          const hit = await clashes(page)
+          check(where + '不重叠、不出屏', !hit.length, hit.join('、'))
+          const small = await reach(page)
+          check(where + '按钮够大', !small.length, small.join('、'))
+        }
+        await visit(page, `r/${id}/`)
+        await clear('单线')
+        await shot(page, `窄横屏-${w}×${h}-${name}-${id}`)
+        for (const other of ids.filter((x) => x !== id)) {
+          await choose(page)
+          await compare(page, other)
+          if (!without) await page.press('[data-act=flat]')
+          await settle(page)
+          check(`对照 ${names[other]} 外围说明看得见`, await page.locator('.ground').isVisible())
+          await clear(`平面对照 ${names[other]} `)
+          await shot(page, `窄横屏-${w}×${h}-${name}-${id}-${other}`)
+          if (!without) await page.press('[data-act=flat]')
+        }
+      }
+    })
+    await page.context().close()
+  })
+  report('窄横屏', rows)
+}
+
+const groups = { routes, pairs, switch: change, badu, search, viewer, modes, fail, low, recovery, lazy, narrow }
 const wanted = process.argv.slice(2)
 const unknown = wanted.filter((name) => !groups[name])
 try {

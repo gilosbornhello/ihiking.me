@@ -9,6 +9,8 @@ export function framing(
   height: (p: Point) => number,
   flat: boolean,
   other: Point[] = [],
+  // Keep right of the words of the route on narrow landscape screens, marks included.
+  beside = false,
 ) {
   const ar = w / h,
     phone = w <= 760,
@@ -46,7 +48,8 @@ export function framing(
     }
     return { left, right, top, bottom }
   }
-  const x1 = landscape ? 0.44 : phone ? 0.12 : w < 1150 ? 0.425 : 0.365
+  // The words end 287 px from the left there. Below 567 px the map keeps some width instead.
+  const x1 = landscape ? (beside && phone ? clamp(306 / w, 0.44, 0.54) : 0.44) : phone ? 0.12 : w < 1150 ? 0.425 : 0.365
   const x2 = phone ? 1 - 84 / w : Math.min(0.865, 1 - 119 / w)
   // On narrow landscape screens the avatar and film buttons end 133 px from the top.
   const y1 = landscape

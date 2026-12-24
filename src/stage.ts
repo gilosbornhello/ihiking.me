@@ -818,7 +818,10 @@ export class Stage {
   }
   private camera(w: number, h: number): Pose {
     if (this.eye) return this.walkingCamera(w, h)
-    this.fit ??= framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path)
+    // Only the walks of a destination that are picked by hand.
+    const { id } = this.trail!
+    const beside = choicesOf(id).length > 0 && !companionOf(id)
+    this.fit ??= framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path, beside)
     this.initialYaw = this.fit.yaw
     const yaw = this.initialYaw + (this.isFlat ? 0 : this.yaw)
     const pitch = this.isFlat ? Math.PI / 2 : this.pitch
@@ -924,7 +927,7 @@ export class Stage {
     // On phones and tablets the buttons and text around the map leave little room.
     const avoid =
       w <= 1050 && !this.following
-        ? [...document.querySelectorAll('.lens button, article, #controls, .switch, header')].map((e) => e.getBoundingClientRect())
+        ? [...document.querySelectorAll('.lens button, article, .chosen + .ground, #controls, .switch, header')].map((e) => e.getBoundingClientRect())
         : []
     // The words of the scale stand above its bar and may be wider than it.
     const rule = avoid.length ? bar?.getBoundingClientRect() : undefined
