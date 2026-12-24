@@ -46,6 +46,12 @@ dialog.real {
 .real .credit {display:flex;flex-wrap:wrap;justify-content:center;column-gap:14px;align-items:center;color:#f3f4f1;font-size:11px;overflow-wrap:anywhere;text-align:center}
 .real .credit a {text-decoration:underline;text-underline-offset:3px}
 .real .load-state {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#081b18aa;border-radius:28px;padding:10px 20px;white-space:nowrap}
+/* Dark behind the words, as tall as they turn out to be, so that they stay readable
+   over snow or a white sky. The rest of the picture is left as it is. */
+.real-top,.real-bottom {isolation:isolate}
+.real-top::after,.real-bottom::before {content:'';position:absolute;z-index:-1;pointer-events:none;inset:0 calc(-1*var(--side))}
+.real-top::after {top:-60px;bottom:-34px;background:linear-gradient(0deg,transparent,#04101099 34px)}
+.real-bottom::before {top:-26px;bottom:-60px;background:linear-gradient(transparent,#04101080 34px)}
 @media(max-width:760px),(max-height:530px) {
   .real-top {gap:10px;top:max(14px,env(safe-area-inset-top))}
   .real-top strong {font-size:16px}
