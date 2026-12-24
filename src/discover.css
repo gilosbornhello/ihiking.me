@@ -5,8 +5,6 @@ dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(86
 .discover .heading h2 {margin-right:auto}
 .send-find {height:44px;padding:0 10px;gap:6px;color:var(--accent);font-weight:650;white-space:nowrap}
 .finder {flex:1;min-height:0;display:flex;flex-direction:column}
-.finder.waiting {display:grid;place-content:center;justify-items:center;gap:8px;padding:20px;text-align:center;color:#cbd5d2;background:none;font-size:14px;white-space:normal}
-.finder.waiting button {min-width:88px;min-height:44px;border:1px solid #d0fb6270;border-radius:22px;color:var(--accent);font-weight:650}
 .ask {flex:none;display:grid;gap:8px;padding:0 var(--inset) 10px}
 .sentence {display:flex;align-items:center;gap:8px;font-size:15px;white-space:nowrap}
 .pick {position:relative;display:block;min-width:0}

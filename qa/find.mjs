@@ -376,6 +376,8 @@ async function fail() {
       await page.locator(box + ' [role=alert]').waitFor()
       check('说清楚没载入', (await page.locator(box).innerText()).includes('资料没有载入'))
       await shot(page, '失败-' + what.replace(/\W/g, ''))
+      const again = await page.locator(box + ' .finder button').boundingBox()
+      check('重试按钮够大', again.width >= 44 && again.height >= 44, JSON.stringify(again))
       await page.unroute(stop)
       await page.press(box + ' .finder button')
       check('重试成功', await page.locator(box + ' .ask').waitFor().then(() => true, () => false))
