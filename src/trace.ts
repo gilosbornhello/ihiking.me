@@ -171,7 +171,23 @@ export function drawPath(
   const crossed = (b: Box) =>
     hits(b, dashes) ||
     drawn.some((p) => p.x > b.left - 3 && p.x < b.right + 3 && p.y > b.top - 3 && p.y < b.bottom + 3)
-  function label(p: Pixel, title: string, finish: boolean) {
+  // From a mark to the nearest edge of its label.
+  const tie = (p: Pixel, b: Box) => ({ x: clamp(p.x, b.left, b.right), y: clamp(p.y, b.top, b.bottom) })
+  let first: { p: Pixel; box: Box } | undefined
+  // One end's leader runs through the words of the other.
+  const struck = (p: Pixel, b: Box, over: Box) => {
+    const q = tie(p, b)
+    const steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 2)
+    for (let k = 0; k <= steps; k++) {
+      const x = lerp(p.x, q.x, k / (steps || 1)),
+        y = lerp(p.y, q.y, k / (steps || 1))
+      if (x > over.left && x < over.right && y > over.top && y < over.bottom) return true
+    }
+    return false
+  }
+  function label(p: Pixel, title: string, finish: boolean, mate: Pixel | null) {
+    // The mark of the other end, unless both stand on one spot.
+    const mark = mate && Math.hypot(mate.x - p.x, mate.y - p.y) > 24 && { left: mate.x - 8, right: mate.x + 8, top: mate.y - 8, bottom: mate.y + 8 }
     const height = phone ? 28 : 34
     ctx.font = 'bold ' + (phone ? 12 : 13) + 'px Manrope, "PingFang SC", sans-serif'
     const width = ctx.measureText(title).width + height + 12
@@ -192,18 +208,22 @@ export function drawPath(
       const cost = (b: Box) =>
         (b.left < 5 || b.right > w - 5 || b.top < 5 || b.bottom > h - 5 ? 8 : 0) +
         (hits(b, taken) ? 4 : 0) +
+        (first && (struck(p, b, first.box) || struck(first.p, first.box, b)) ? 3 : 0) +
+        (mark && struck(p, b, mark) ? 3 : 0) +
         (crossed(b) ? 2 : 0)
       let least = cost(box)
-      for (const far of [26, 44, 66, 90])
-        for (const dx of [0, 0.6, -0.6, 1.1, -1.1])
-          for (const way of [pos, -pos, 0]) {
-            if (!least) break
-            const x = p.x + dx * width + Math.sign(dx) * (far - 26) - width / 2
-            const top = way ? p.y + (way < 0 ? -height - far : far) : p.y - height / 2
-            const next = { left: x, right: x + width, top, bottom: top + height }
-            const c = cost(next)
-            if (c < least) [box, least] = [next, c]
-          }
+      // Further away also further to the side, and only then straight above or below that.
+      for (const lean of [1, 0])
+        for (const far of [26, 44, 66, 90])
+          for (const dx of [0, 0.6, -0.6, 1.1, -1.1])
+            for (const way of [pos, -pos, 0]) {
+              if (!least) break
+              const x = p.x + dx * width + lean * Math.sign(dx) * (far - 26) - width / 2
+              const top = way ? p.y + (way < 0 ? -height - far : far) : p.y - height / 2
+              const next = { left: x, right: x + width, top, bottom: top + height }
+              const c = cost(next)
+              if (c < least) [box, least] = [next, c]
+            }
       // Still no free place on a very narrow screen: the nearest one in any direction.
       if (least && narrow(w)) {
         const panel = document.querySelector('#profile')?.getBoundingClientRect()
@@ -220,11 +240,13 @@ export function drawPath(
     const { top } = box
     left = box.left
     taken.push(box)
+    first ??= { p, box }
+    const { x, y } = tie(p, box)
     ctx.shadowColor = '#06140780'
     ctx.shadowBlur = 8
     ctx.beginPath()
     ctx.moveTo(p.x, p.y)
-    ctx.lineTo(clamp(p.x, box.left, box.right), clamp(p.y, box.top, box.bottom))
+    ctx.lineTo(x, y)
     ctx.strokeStyle = '#fff'
     ctx.lineWidth = 1.5
     ctx.stroke()
@@ -262,8 +284,8 @@ export function drawPath(
   const same = near && !paired && !companionOf(t.id)
   const yubeng = t.id === 'yubeng'
   if (start && (!following || progress > 0.08))
-    label(start, same ? '起终点' : yubeng ? '上雨崩村' : '起点', false)
-  if (end && !same && (!following || progress < 0.93)) label(end, yubeng ? '冰湖' : '终点', true)
+    label(start, same ? '起终点' : yubeng ? '上雨崩村' : '起点', false, end)
+  if (end && !same && (!following || progress < 0.93)) label(end, yubeng ? '冰湖' : '终点', true, start)
   if (progress > 0 || following) {
     const current = node(progress)
     if (current && following && hikerSize > 8) {

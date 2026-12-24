@@ -22,12 +22,16 @@ const ring = 7.6
 
 const define = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 let labels = []
+// 每个起终点圆到自己标签的引线。路线本身画在 Path2D 上，不经过这里。
+let leaders = [], from
 const pen = new Proxy({}, {
   get: (_, key) =>
     key === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
     : key === 'measureText' ? (s) => ({ width: s.length * 12 })
     : key === 'createRadialGradient' ? () => ({ addColorStop() {} })
     : key === 'roundRect' ? (left, top, width, height) => void labels.push({ left, top, right: left + width, bottom: top + height })
+    : key === 'moveTo' ? (x, y) => void (from = { x, y })
+    : key === 'lineTo' ? (x, y) => void leaders.push([from, { x, y }])
     : () => {},
   set: () => true,
 })
@@ -57,6 +61,7 @@ function paint(stage, w, h) {
   Object.assign(stage.overlay, { clientWidth: w, clientHeight: h })
   stage.resize()
   labels = []
+  leaders = []
   stage.render()
 }
 // 画面上的像素位置，走的是真正的相机。
@@ -221,6 +226,32 @@ test('3D 对照 12 个方向：起终点标签不碰收起的剖面按钮，也�
       assert.ok(!meet(labels[0], labels[1]), `${what} 两块标签相叠`)
     }
   }
+})
+test('单线和对照 12 个方向：一端的引线不穿过另一端的标签和圆', async () => {
+  const bad = []
+  for (const solid of [false, true])
+    for (const [a, b] of [...xihu.map((id) => [id]), ...pairs]) {
+      const stage = await show(a, solid)
+      if (b) assert.equal((await stage.compare(b)).state, 'drawn')
+      for (const [w, h] of sizes) {
+        const { article, ground, tools } = layout(w, h)
+        boxes = { article, '.lens button': tools, ...(b && !solid ? { '.chosen + .ground': ground } : {}) }
+        paint(stage, w, h)
+        boxes = {}
+        const ends = labels.slice(-2), lines = leaders.slice(-2)
+        assert.equal(lines.length, 2)
+        for (const i of [0, 1]) {
+          const [p, q] = lines[i], box = ends[1 - i], mate = lines[1 - i][0]
+          const steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 2)
+          const spots = Array.from({ length: steps + 1 }, (_, k) => ({ x: p.x + ((q.x - p.x) * k) / steps, y: p.y + ((q.y - p.y) * k) / steps }))
+          const what = `${w}×${h} ${solid ? '3D' : '平面'} ${a} ${b ? '对照 ' + b : '单线'}：${i ? '终点引线穿过起点' : '起点引线穿过终点'}`
+          if (spots.some(({ x, y }) => x > box.left && x < box.right && y > box.top && y < box.bottom)) bad.push(what + '标签')
+          // 两端几乎重合时，圆本来就叠着。
+          if (Math.hypot(p.x - mate.x, p.y - mate.y) > 24 && spots.some(({ x, y }) => Math.hypot(x - mate.x, y - mate.y) < ring)) bad.push(what + '圆')
+        }
+      }
+    }
+  assert.deepEqual(bad, [])
 })
 test('平面单线：遮罩和对照时相同，不压暗地图；漫游和其他屏幕不变', () => {
   const single = '#atlas.flat-mode:not(.tour):has(.place .spots) .veil'
