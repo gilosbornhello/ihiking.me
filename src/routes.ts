@@ -1,6 +1,6 @@
 import closures from '../data/closures.json'
 import type { Closure } from './closures'
-import { companionOf, coverageOf, domestic } from './directory'
+import { companionOf, coverageOf, domestic } from './places'
 import { sample, type Trail } from './model'
 
 // The catalogue as the site loads it: one small index for lists, search and the

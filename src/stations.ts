@@ -1,6 +1,6 @@
 import registry from '../data/stations.json'
 import { closureTag } from './closures'
-import { coverageOf, hasMedia } from './directory'
+import { coverageOf, hasMedia } from './places'
 import { km, meters } from './icons'
 import type { Trail } from './model'
 import { outlinksFor, stopsFor } from './panoramas'

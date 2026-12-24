@@ -10,7 +10,7 @@ import { brief, detail } from '../src/routes.ts'
 
 registerHooks({
   load: (url, context, next) =>
-    url.split('?')[0].endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context),
+    url.split('?')[0].endsWith('.css') ? { format: 'module', source: 'export default ""', shortCircuit: true } : next(url, context),
 })
 const catalog = JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url)))
 // 名单直接写在这里，不经过被测代码。

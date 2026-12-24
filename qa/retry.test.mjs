@@ -8,7 +8,7 @@ import { detail, brief, pack } from '../src/routes.ts'
 
 registerHooks({
   load: (url, context, next) =>
-    url.split('?')[0].endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context),
+    url.split('?')[0].endsWith('.css') ? { format: 'module', source: 'export default ""', shortCircuit: true } : next(url, context),
 })
 const file = (name) => readFileSync(new URL('../public/' + name, import.meta.url))
 const read = (name) => JSON.parse(file(name))

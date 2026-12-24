@@ -5,8 +5,6 @@ dialog.library {
   --picker-border: 1px solid #ffffff24;
   --picker-muted: #b7c9c2;
   --picker-selected: #d0fb621a;
-  width: min(576px, 94vw);
-  height: min(88dvh, 800px);
 }
 .library .search-line, .library .regions {
   display: flex;
@@ -101,7 +99,7 @@ dialog.library {
 }
 .information .panorama-link:hover {background:#d0fb6229}
 @media (max-width: 760px) {
-  dialog.library {--picker-inset:16px;height:min(92dvh,800px);max-height:92dvh}
+  dialog.library {--picker-inset:16px}
   .library .areas button {padding-inline:7px;gap:4px}
   .library .results {min-height:0;padding-inline:12px}
   .library .search-line .input {gap:6px;padding:10px}
@@ -126,10 +124,9 @@ dialog.library {
   .library .entry {gap:6px}
   .library .results {padding-inline:8px}
   .library .input svg {display:none}
-  .collections button {font-size:12px;gap:4px}
 }
 @media (max-height: 530px) {
-  dialog.library {--picker-inset:14px;height:calc(100dvh - 16px);max-height:none}
+  dialog.library {--picker-inset:14px}
   .library .heading {position:absolute;right:10px;top:12px;z-index:1;padding:0}
   .library .heading h2,.library .note {display:none}
   .library .search-line {margin:10px 56px 0 var(--picker-inset)}

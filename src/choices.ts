@@ -1,7 +1,7 @@
 // The walks of one destination side by side. Loaded once somebody asks for them, with its
 // styles in the same file, so that a second try never comes without them.
 import css from './choices.css?inline'
-import { coverageOf, rangeOf, returnOf, walkOf } from './directory'
+import { coverageOf, rangeOf, returnOf, walkOf } from './places'
 import { el } from './icons'
 import type { Trail } from './model'
 import type { Compared } from './stage'

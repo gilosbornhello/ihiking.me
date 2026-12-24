@@ -1,4 +1,4 @@
-import { cityOf, domestic, regional } from './directory'
+import { cityOf, domestic, regional } from './places'
 import type { Trail } from './model'
 import { allStops, outlinksFor, stopsFor } from './panoramas'
 import { numberOf } from './stations'

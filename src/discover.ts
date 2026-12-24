@@ -1,6 +1,6 @@
 import { closureSentence, closuresOf } from './closures'
 import css from './discover.css?inline'
-import { coverageOf, directory, entryNames, placeOf, rangeOf, walkOf } from './directory'
+import { coverageOf, localRoutes, placeOf, rangeOf, walkOf } from './places'
 import {
   blank,
   choices,
@@ -36,13 +36,12 @@ const kindText: Record<string, string> = {
 }
 
 function rowsOf(trails: Trail[], facts: Record<string, Fact>): Row[] {
-  return directory(trails, new Set())('江浙沪').flatMap(({ trail, classic }) => {
-    const fact = trail && classic && facts[trail.id]
+  return localRoutes(trails).flatMap((trail) => {
+    const fact = facts[trail.id]
     if (!fact) return []
     const { length, ascent } = figures(trail)
-    const [name] = entryNames({ trail, classic }, false)
     const up = ascent ? Math.round(trail.ascent) : null
-    return { ...withClosures(fact, closuresOf(trail.id), closureSentence), id: trail.id, km: Number(length), up, trail, name }
+    return { ...withClosures(fact, closuresOf(trail.id), closureSentence), id: trail.id, km: Number(length), up, trail, name: trail.name }
   })
 }
 

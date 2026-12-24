@@ -136,6 +136,31 @@ const findWindow = {
       part('function run\\(').includes("case 'find':\n      return void openFind(!finder)") && lines(main, 'openFind') === 4
   },
 }
+// 清单、搜索和说明类窗口。只有三处会取它：点了按钮（fill 和 action），以及要求打开清单、又不带路线的地址。
+// 分享页和照片链接都带路线，照片链接在打开清单之前就已经返回。
+const listWindow = {
+  what: '清单窗口',
+  file: 'library',
+  style: /\.library \.search-line/,
+  limit: 16000,
+  clicked(main) {
+    const part = (start) => new RegExp('^' + start + '[\\s\\S]*?^\\}', 'm').exec(main)?.[0] ?? ''
+    const begin = part('async function start\\(')
+    const photos = begin.indexOf('if (photosFirst(params, initial.trail)) return void (await openPhotos(initial.trail, params, notes))')
+    const list = begin.indexOf('} else if (initial.list && !notes.length) openIndex(initial.classics)')
+    // fill 的每个调用都在清单函数、点击处理或地球选点的回调里。
+    const inside = ['function restoreList\\(', 'function openIndex\\(', 'async function view\\(', 'function run\\('].map(part)
+    const calls = (text) => text.split(/\bfill\(/).length - 1
+    return main.includes("const loadWindows = async () => (windows ??= await import('./library'))") &&
+      main.split('./library').length === 3 && main.includes("type Windows = typeof import('./library')") &&
+      lines(main, 'loadWindows') === 4 && part('function fill\\(').includes('const w = await loadWindows()') &&
+      part('function action\\(').includes("if (name === 'list' || name in areas) void loadWindows().catch(() => {})") &&
+      begin.includes("if (!link.has('trail') && ['collection', 'province', 'city'].some((key) => link.has(key)))\n      void loadWindows().catch(() => {})") &&
+      photos > 0 && list > photos && lines(main, 'openIndex(') === 4 && lines(main, 'restoreList(') === 3 &&
+      part('function readRoute\\(').includes('list: !selected && (') &&
+      inside.every((text) => calls(text) > 0) && inside.reduce((n, text) => n + calls(text), 0) === calls(main) - 1
+  },
+}
 // 下面每一项都成立才返回它的完整文件名，否则报错，不能从首屏里扣除。
 function clickOnly(output, main, part = walksWindow) {
   const { what } = part
@@ -174,7 +199,7 @@ function clickOnly(output, main, part = walksWindow) {
   assert.ok(part.clicked(main), what + '只能在点击后载入')
   return file.fileName
 }
-for (const part of [walksWindow, findWindow]) test(part.what + '只要可能被首屏带上，就不能从下载量里扣除', () => {
+for (const part of [walksWindow, findWindow, listWindow]) test(part.what + '只要可能被首屏带上，就不能从下载量里扣除', () => {
   const own = clickOnly(output, main, part)
   const name = own.slice('assets/'.length)
   const change = (pick, edit) => {
@@ -198,11 +223,16 @@ for (const part of [walksWindow, findWindow]) test(part.what + '只要可能被�
     ['主脚本载入两处', chunk('index-', (f) => ({ code: f.code + `;import("./${name}")` })), /只能有一处/],
     ['多出一个同名开头的脚本', [...output, { type: 'chunk', fileName: `assets/${part.file}-extra.js`, code: '', imports: [], dynamicImports: [] }], /只有一个文件/],
     ['样式拆成另一个文件', [...output, { type: 'asset', fileName: `assets/${part.file}-AAAAAAAA.css`, source: '.x{}' }], /只有一个文件/],
-    ['脚本里没有样式', at(own, (f) => ({ code: f.code.replaceAll('.walks', '.other').replaceAll('.finder', '.other') })), /没有样式/],
+    ['脚本里没有样式', at(own, (f) => ({ code: f.code.replaceAll('.walks', '.other').replaceAll('.finder', '.other').replaceAll('.library', '.other') })), /没有样式/],
     ['弹窗自己太大', at(own, (f) => ({ code: f.code + Array.from({ length: 3000 }, (_, i) => (i * 7919).toString(36)).join() })), new RegExp(part.what + '自己')],
-    ['一打开就载入', output, /只能在点击/, main + "\nvoid openWalks('west-lake')\nvoid openFind()\n"],
+    ['一打开就载入', output, /只能在点击/, main + "\nvoid openWalks('west-lake')\nvoid openFind()\nvoid loadWindows()\n"],
     ['不经点击直接取脚本', output, /只能在点击/, main + `\nvoid import('./${part.file}')\n`],
     ...(part === findWindow ? [['带路线的地址也打开', output, /只能在点击/, main.replace(" && !q.has('trail')", '')]] : []),
+    ...(part === listWindow ? [
+      ['带路线的地址也先取', output, /只能在点击/, main.replace("!link.has('trail') && [", '[')],
+      ['选好路线的地址也打开清单', output, /只能在点击/, main.replace('list: !selected && (', 'list: (')],
+      ['一打开就开说明', output, /只能在点击/, main + "\nfill('information', (w) => w.information(current))\n"],
+    ] : []),
   ]
   const passed = cases.filter(([, list, why, source = main]) => {
     try {
@@ -224,8 +254,8 @@ test('每张照片都有清楚的手机版，任何照片链接的下载量都�
   for (const [name, text] of files)
     if (/^(index\.html|r\/.+\.html|assets\/(index|real|hosted)-.+\.js)$/.test(name))
       for (const file of lazy) assert.doesNotMatch(String(text), new RegExp(`(from|import)\\s*["']\\./${file.slice(7)}|(src|href)="/${file}`), name)
-  // 走法弹窗和「发现下一站」也是点了才载入。只扣除通过 clickOnly 全部检查的那两个文件，按完整文件名比较。
-  const later = [clickOnly(output, main), clickOnly(output, main, findWindow)]
+  // 走法弹窗、「发现下一站」和清单窗口也是点了才载入。只扣除通过 clickOnly 全部检查的那三个文件，按完整文件名比较。
+  const later = [clickOnly(output, main), clickOnly(output, main, findWindow), clickOnly(output, main, listWindow)]
   const code = [...files].filter(([name]) => /^assets\/(?!planet|hosted|film|studio).*\.(js|css)$/.test(name) && !later.includes(name)).reduce((n, [name]) => n + size(name), 0)
   const font = [...files].find(([name]) => /manrope-latin-wght.*woff2$/.test(name))[1].length
   const seen = new Set()

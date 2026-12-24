@@ -1,6 +1,6 @@
 import list from '../data/closures.json'
 import { closureLine, closuresOf, type Closure } from './closures'
-import { coverageOf, returnOf, walkOf } from './directory'
+import { coverageOf, returnOf, walkOf } from './places'
 import type { Trail } from './model'
 import { figures, gapLine, headline } from './stations'
 

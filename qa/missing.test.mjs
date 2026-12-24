@@ -10,7 +10,7 @@ import * as links from '../src/links.ts'
 
 registerHooks({
   load: (url, context, next) =>
-    url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context),
+    url.endsWith('.css') ? { format: 'module', source: 'export default ""', shortCircuit: true } : next(url, context),
 })
 const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta.url)))
 const trails = read('public/catalog.json')

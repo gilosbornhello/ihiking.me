@@ -1,4 +1,4 @@
-import { companionOf } from './directory'
+import { companionOf } from './places'
 import { at, clamp, lerp, type Point, type Trail } from './model'
 
 export type Pixel = { x: number; y: number; visible: boolean }

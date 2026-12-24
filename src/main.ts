@@ -2,22 +2,9 @@ import { outlinksFor, stopLabel, stopsFor } from './panoramas'
 import '@fontsource-variable/manrope/index.css'
 import './style.css'
 import './entry.css'
-import {
-  information,
-  library,
-  listState,
-  locations,
-  manualReport,
-  open as openWindow,
-  closure,
-  outside,
-  sharePanel,
-  sources,
-  walksButton,
-  type ListState,
-} from './library'
+import { listState, locations, manualReport, open as openWindow, sharePanel, walksButton, type ListState } from './window'
 import { checkLink, pagePath, readLink, routePath, unavailable, type Note } from './links'
-import { cityOf, companionOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
+import { cityOf, companionOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './places'
 import { choicesOf, destinationOf } from './destinations'
 import { Stage, type Place } from './stage'
 import { choose as chooseFold, compact, followSize, profile, toggleFold } from './profile'
@@ -182,17 +169,48 @@ function readRoute(q: URLSearchParams) {
     list: !selected && (jzh || collection === 'china' || q.has('city') || q.has('province')),
   }
 }
+// The lists, the search and the pages of words come with their first use. Their window opens
+// at once, says so when they cannot be loaded, and then asks again only for them.
+type Windows = typeof import('./library')
+let windows: Windows | undefined
+const loadWindows = async () => (windows ??= await import('./library'))
+function fill(kind: 'library' | 'information', show: (w: Windows, typed?: string) => void, search = false) {
+  if (windows) return show(windows)
+  openWindow(
+    kind + ' coming',
+    kind === 'library' ? '徒步路线' : '说明',
+    `${search ? '<input class="early" type="search" autocomplete="off" placeholder="搜索路线或地点" aria-label="搜索路线、国家或城市">' : ''}<div class="finder waiting" role="status" tabindex="-1"></div>`,
+  )
+  const box = dialog.querySelector<HTMLElement>('.finder')!
+  const early = dialog.querySelector<HTMLInputElement>('.early')
+  // Not on the button that closes the window: Enter belongs to the words typed here.
+  const settle = () => (early ?? box).focus()
+  const load = async () => {
+    box.textContent = '正在打开…'
+    settle()
+    const w = await loadWindows().catch(() => undefined)
+    if (!dialog.open || !box.isConnected) return
+    if (!w) {
+      box.innerHTML = '<span role="alert">这个窗口没有载入，地图和当前路线都还在。</span><button>重试</button>'
+      box.querySelector('button')!.onclick = load
+      return
+    }
+    show(w, early?.value)
+    dialog.querySelector<HTMLElement>(early ? '#q' : '[data-act=close]')!.focus()
+  }
+  void load()
+}
 // The list a route was picked from. The list button returns to it as it was.
 let lastList: ListState | undefined
 let returning = false
 function restoreList(list: ListState) {
   returning = true
   const matches = list.matches?.map((id) => trails.find((t) => t.id === id)!)
-  library(trails, current, saved, list.scope, matches, false, list.province, list.city, list)
+  fill('library', (w) => w.library(trails, current, saved, list.scope, matches, false, list.province, list.city, list))
 }
 function openIndex(classics = false) {
   returning = true
-  library(trails, current, saved, inRegion ? '江浙沪' : '中国', undefined, classics, province, city)
+  fill('library', (w) => w.library(trails, current, saved, inRegion ? '江浙沪' : '中国', undefined, classics, province, city))
 }
 // The lines on the map, by name. Two routes from one start are shown without asking.
 // A second route picked by the user can be dropped again.
@@ -482,6 +500,9 @@ async function start() {
     const link = readLink(location)
     const finding = isFind(link)
     if (finding) void openFind()
+    // An address that asks for a list, not for a route.
+    if (!link.has('trail') && ['collection', 'province', 'city'].some((key) => link.has(key)))
+      void loadWindows().catch(() => {})
     await prepare(link)
     const { clean: params, notes } = checkLink(link, trails)
     const initial = readRoute(params)
@@ -584,8 +605,8 @@ async function view(earth: boolean) {
       lastList = undefined
       if (matched.length === 1) void navigate(matched[0], false, false, false, '', '')
       else if (matched.every(local) && matched.length === trails.filter(local).length)
-        library(trails, current, saved, '中国')
-      else library(trails, current, saved, '地图选区', matched)
+        fill('library', (w) => w.library(trails, current, saved, '中国'))
+      else fill('library', (w) => w.library(trails, current, saved, '地图选区', matched))
     })
   } catch {
     toast('地球载入失败，可通过列表选择路线')
@@ -940,7 +961,11 @@ function withList(run: () => void) {
 }
 function action(name: string) {
   if (!current) return
-  if (!whole && listing.includes(name)) return withList(() => action(name))
+  if (!whole && listing.includes(name)) {
+    // Both files at once, not one after the other. A failure is told by fill.
+    if (name === 'list' || name in areas) void loadWindows().catch(() => {})
+    return withList(() => action(name))
+  }
   if (name !== 'close') returning = false
   const covers = ['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved', 'reply', 'earth', 'me', 'movie', 'find']
   if (covers.includes(name) && stage.playing) {
@@ -950,6 +975,7 @@ function action(name: string) {
   run(name)
   if (['home', 'reset', 'flat', 'eye'].includes(name) || (name === 'play' && !stage.playing)) place()
 }
+const areas = { china: '中国', jzh: '江浙沪', world: '海外', search: '全部', saved: '收藏' } as const
 function run(name: string) {
   switch (name) {
     case 'panoramas':
@@ -964,38 +990,29 @@ function run(name: string) {
       if (lastList) return restoreList(lastList)
       if (local(current)) return openIndex()
       returning = true
-      return library(trails, current, saved, '海外')
+      return fill('library', (w) => w.library(trails, current, saved, '海外'))
     case 'china':
     case 'jzh':
     case 'world':
     case 'search':
     case 'saved':
-      return library(
-        trails,
-        current,
-        saved,
-        name === 'jzh'
-          ? '江浙沪'
-          : name === 'search'
-            ? '全部'
-            : name === 'saved'
-              ? '收藏'
-              : name === 'china'
-                ? '中国'
-                : '海外',
+      return fill(
+        'library',
+        (w, typed) => w.library(trails, current, saved, areas[name], undefined, false, '', '', undefined, typed),
+        name === 'search',
       )
     case 'find':
       return void openFind(!finder)
     case 'info':
-      return information(current)
+      return fill('information', (w) => w.information(current))
     case 'report':
       return reportPage()
     case 'sources':
-      return void sources(current)
+      return fill('information', (w) => void w.sources(current))
     case 'closure':
-      return closure(current as Detail)
+      return fill('information', (w) => w.closure(current as Detail))
     case 'outside':
-      return outside(current)
+      return fill('information', (w) => w.outside(current))
     case 'dismiss':
       return warn([])
     case 'uncompare':
