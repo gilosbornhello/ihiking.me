@@ -41,7 +41,7 @@ export function checkFind(data: Facts, trails: Trail[]) {
       if (r.drive.includes(null) && !r.driveWhy) fail('车程未知，没有写原因')
       if (r.driveNote && !r.driveNote.text) fail('的车程提醒是空的')
     }
-    if (r.walkIn && r.walkIn.m !== null && !count(r.walkIn.m)) fail('的步行距离不是米数')
+    if (r.walkIn && ![r.walkIn.m, r.walkIn.up].every((m) => m === null || count(m))) fail('的步行距离或爬升不是米数')
     const g = r.ground
     const parts = g && [g.paved, g.steps, g.dirt, g.unknown]
     if (!parts?.every(count)) fail('的路面米数无效')
@@ -79,8 +79,9 @@ export function findFile(data: Facts, trails: Trail[]): Record<string, Fact> {
           drive: r.drive,
           day: r.driveInfo?.date ?? '',
           why: r.driveWhy ? plain(r.driveWhy.split('；')[0]) : '',
-          note: r.driveNote ? plain(r.driveNote.text) : '',
-          walkIn: r.walkIn?.m ?? null,
+          // The way to the start has a line of its own on the card.
+          note: r.driveNote ? plain(r.driveNote.text.replace(/停车后还要走 \d+ m、爬升 \d+ m 才?到起点[，。]?/, '')).replace(/。$/, '') : '',
+          walkIn: r.arrive?.drivable && r.walkIn && r.walkIn.m !== null ? [r.walkIn.m, r.walkIn.up] : null,
           above: Math.round(t.profile[0] - t.low),
           parking: r.parking?.open === true ? plain(r.parking.name ?? '') : '',
           ground: [r.ground.paved, r.ground.steps, r.ground.dirt, r.ground.unknown],

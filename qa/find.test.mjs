@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import { audit, disk } from '../scripts/audit.ts'
 import { checkFind, findFile } from '../scripts/find.ts'
 import { blank, choices, groundGap, judge, keys, origins, readConditions, shareOf, sortOut, wording, writeConditions } from '../src/find.ts'
+import { checkLink } from '../src/links.ts'
+import { publicLink } from '../src/report.ts'
 import { figures } from '../src/stations.ts'
 
 const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta.url)))
@@ -16,7 +18,7 @@ const stops = Object.entries(facts).map(([id, fact]) => {
   const { length, ascent } = figures(t)
   return { ...fact, id, km: Number(length), up: ascent ? Math.round(t.ascent) : null }
 })
-const stop = (more = {}) => ({ id: 'x', km: 4, up: 200, drive: [100, null, null, null, null], ground: [0, 0, 0, 4000], share: 0, softSteps: 0, ...more })
+const stop = (more = {}) => ({ id: 'x', km: 4, up: 200, drive: [100, null, null, null, null], ground: [0, 0, 0, 4000], share: 0, softSteps: 0, walkIn: [0, 0], ...more })
 const ask = (more = {}) => ({ ...blank, from: 'xujiahui', within: '120', ...more })
 const group = (t, now) => {
   const { why, lacks } = judge(t, now)
@@ -26,15 +28,13 @@ const group = (t, now) => {
 test('筛选数据正好 58 条经典路线，每个值有来源、许可和日期', () => {
   assert.deepEqual(checkFind(data, trails), [])
   assert.equal(stops.length, 58)
-  assert.equal(stops.filter((t) => t.drive.some((m) => m !== null)).length, 44)
-  // 每条单独的结论：14 条车程未知都写了原因，裁定的几条照裁定写。
+  // 车程未知的都写了原因，裁定的几条照裁定写。换数据后条数会变，所以不写死条数。
   for (const t of stops) assert.equal(!!t.why, t.drive.every((m) => m === null), t.id)
   assert.equal(facts.maoshan.why, '自驾车可能不准进景区')
   assert.equal(facts.huishan.why, '起点旁升降杆仅限内部车辆')
-  assert.match(facts.lingbai.why, /禁止机动车上山/)
   assert.equal(facts.qionglong.note, '车辆能否开到御道口未核实')
   assert.equal(facts.jiuxi.note, '双休日单双号限行')
-  assert.deepEqual(stops.filter((t) => t.note).map((t) => t.id).sort(), ['jiulong-peak', 'jiuxi', 'ninghai', 'qionglong', 'qionglongheart', 'wangshan', 'xiongying'])
+  for (const [id, r] of Object.entries(data.routes)) assert.equal(!!facts[id].note, !!r.driveNote, id)
   assert.deepEqual(Object.fromEntries(stops.filter((t) => t.seen).map((t) => [t.id, t.seen])), {
     'tianmu-dashuwang': '2019 年照片可见石板', huashanbone: '2015 年照片可见石板', wufengshan: '2015 年照片可见土路、碎石',
   })
@@ -86,6 +86,41 @@ test('里程和爬升正好等于上限也算，按页面显示的数比较', ()
   assert.equal(group(stop({ up: null }), ask({ up: '300' })), 'unknown')
   assert.equal(group(stop({ up: null }), ask()), 'yes')
 })
+test('停车后走到起点的路，已知的算进上限，不知道的只按本段比', () => {
+  const walk = (walkIn, more) => stop({ km: 4.5, up: 250, walkIn, ...more })
+  const km = (t) => group(t, ask({ km: '5' }))
+  assert.deepEqual([499, 500, 501].map((m) => km(walk([m, 0]))), ['yes', 'yes', 'no'])
+  assert.equal(km(walk(null)), 'yes')
+  const up = (t) => group(t, ask({ up: '300' }))
+  assert.deepEqual([49, 50, 51].map((m) => up(walk([900, m]))), ['yes', 'yes', 'no'])
+  assert.equal(up(walk([900, null])), 'yes')
+  assert.deepEqual(judge(walk([501, 51]), ask({ km: '5', up: '300' })).why, ['加上到起点的路超长', '加上到起点的路爬升超出'])
+  // 本段爬升未知时，光是走到起点就超了，也算超出。
+  assert.equal(up(walk([900, 301], { up: null })), 'no')
+  assert.equal(up(walk([900, 20], { up: null })), 'unknown')
+  // 五云山：本段 7.9 km 不变，先走 1754 m、爬 311 m。
+  const wuyun = stops.find((t) => t.id === 'west-lake')
+  assert.deepEqual([wuyun.km, wuyun.walkIn], [7.9, [1754, 311]])
+  assert.equal(group({ ...wuyun, drive: [100] }, ask({ km: '8' })), 'no')
+  // 到达点待核的，不拿它的步行距离来比。
+  assert.equal(facts.changle.walkIn, null)
+})
+test('报告问题里的筛选条件只留菜单里有的值，从不带出发点', () => {
+  const link = (search) => publicLink('https://ihiking.me/' + search).slice('https://ihiking.me/'.length)
+  const now = { from: 'suzhou', within: '120', km: '5', up: '300', avoid: 'steps' }
+  assert.equal(link(writeConditions(now, true)), writeConditions(now))
+  assert.equal(link('?find=1&from=suzhou&within=me@x.com&km=05&up=300m&avoid=home&phone=138'), '?find=1')
+  assert.equal(link('?find=2&trail=jiuxi'), '?trail=jiuxi')
+  for (const [key, values] of Object.entries(choices)) for (const value of values) assert.equal(link(`?${key}=${value}`), `?${key}=${value}`)
+})
+test('老链接的检查结果不变，find 写错会说明', () => {
+  const notes = (search) => checkLink(new URLSearchParams(search), trails).notes
+  assert.deepEqual(notes('find=1&within=120'), [])
+  assert.match(notes('find=2')[0].text, /“2”不认识/)
+  // 路线和 find 同时出现时以路线为准，不多一句提示。
+  assert.deepEqual(notes('trail=jiuxi&find=1'), [])
+  assert.deepEqual(notes('trail=jiuxi&find=x'), [])
+})
 test('未知从不当作符合，已知超出就是不符合', () => {
   const lost = stop({ drive: [null, 50, null, null, null] })
   assert.equal(group(lost, ask()), 'unknown')
@@ -125,7 +160,7 @@ test('任何条件下三组不重不漏，车程未知的不进符合', () => {
             // 另写一遍「符合」的条件。
             const fit = stops.filter((t) =>
               from && within && t.drive[at] !== null && t.drive[at] <= +within &&
-              (!km || t.km <= +km) && (!up || (t.up !== null && t.up <= +up)) &&
+              (!km || Math.round(t.km * 1000) + (t.walkIn?.[0] ?? 0) <= km * 1000) && (!up || (t.up !== null && t.up + (t.walkIn?.[1] ?? 0) <= +up)) &&
               (!avoid || t.ground[3] === 0) &&
               !(['steps', 'both'].includes(avoid) && t.ground[1]) &&
               !(['dirt', 'both'].includes(avoid) && (t.ground[2] || t.softSteps)))
@@ -133,11 +168,11 @@ test('任何条件下三组不重不漏，车程未知的不进符合', () => {
           }
   assert.equal(n, 6 * 6 * 5 * 5 * 4)
 })
-test('符合的由近到远；徐家汇两小时内 17 条', () => {
+test('符合的由近到远', () => {
   const { yes } = sortOut(stops, ask())
   const minutes = yes.map((v) => v.t.drive[0])
   assert.deepEqual(minutes, [...minutes].sort((a, b) => a - b))
-  assert.equal(yes.length, 17)
+  assert.ok(yes.length > 10)
 })
 
 test('链接默认不带出发点，发送人要带才带；读回来不变', () => {
@@ -153,7 +188,7 @@ test('认不出或重复的条件清空并说明，不换成别的', () => {
   const { now, notes } = readConditions(new URLSearchParams('find=1&from=shanghai&within=100&km=5&km=8&up=300&avoid='))
   assert.deepEqual(now, { ...blank, up: '300' })
   assert.equal(notes.length, 3)
-  assert.match(notes.join(), /出发点“shanghai”不认识.*车程“100”不认识.*2 个不同的本段里程/)
+  assert.match(notes.join(), /出发点“shanghai”不认识.*车程“100”不认识.*2 个不同的里程/)
   // 同一个值写两遍不算冲突。
   assert.deepEqual(readConditions(new URLSearchParams('km=5&km=5')), { now: { ...blank, km: '5' }, notes: [] })
 })

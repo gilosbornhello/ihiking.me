@@ -1,0 +1,116 @@
+/* 发现下一站, in the style of the route list. Conditions above the results on upright
+   phones, beside them everywhere else. */
+dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(860px,calc(100dvh - 16px));max-width:none;max-height:none}
+.discover .heading {gap:6px;flex:none;padding:8px 12px 4px var(--inset)}
+.discover .heading h2 {margin-right:auto}
+.send-find {height:44px;padding:0 10px;gap:6px;color:var(--accent);font-weight:650;white-space:nowrap}
+.finder {flex:1;min-height:0;display:flex;flex-direction:column}
+.finder.waiting {display:grid;place-content:center;justify-items:center;gap:8px;padding:20px;text-align:center;color:#cbd5d2;background:none;font-size:14px;white-space:normal}
+.finder.waiting button {min-width:88px;min-height:44px;border:1px solid #d0fb6270;border-radius:22px;color:var(--accent);font-weight:650}
+.ask {flex:none;display:grid;gap:8px;padding:0 var(--inset) 10px}
+.sentence {display:flex;align-items:center;gap:8px;font-size:15px;white-space:nowrap}
+.pick {position:relative;display:block;min-width:0}
+.pick select {appearance:none;width:100%;height:44px;padding:0 26px 0 12px;border:1px solid #ffffff24;border-radius:10px;background:#ffffff0a;color:#e2ede8;font:inherit;font-size:16px;cursor:pointer;text-overflow:ellipsis}
+.pick select:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.pick option {background:#172622;color:#e2ede8}
+.pick::after {content:'';position:absolute;right:12px;bottom:19px;width:6px;height:6px;border:solid #e2ede8;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);pointer-events:none}
+.pick select.set {color:var(--accent);background:#d0fb621a;border-color:#d0fb6270;font-weight:650}
+.sentence .pick {flex:1}
+.bounds {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bounds small {display:block;margin-bottom:3px;font-size:12px;color:#b7c9c2}
+.bounds select {font-size:14px;padding:0 20px 0 10px}
+.bounds .pick::after {right:9px}
+.count {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px;font-size:12px;color:#e2ede8}
+.count button {height:44px;margin:-7px 0;padding:0 2px 0 10px;color:var(--accent);font-weight:650;white-space:nowrap}
+.discover .legend {display:none}
+
+.discover .results {min-height:0;padding:0;border-top:1px solid #fff1}
+.alert {margin:10px var(--inset) 0;padding:10px 12px;border-radius:12px;background:#f5cf9318;border:1px solid #f5cf9350;color:#ffe3b5;font-size:13px;overflow-wrap:anywhere}
+.alert p+p {margin-top:4px}
+.discover h3 {position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;margin:0;padding:10px var(--inset) 8px;font-size:15px;background:#152320}
+.discover h3 b {color:var(--accent);font-variant-numeric:tabular-nums}
+.discover h3 small {font-size:12px;font-weight:500;color:#b7c9c2}
+.discover .unknown h3 b {color:#fff}
+.discover .none {padding:2px var(--inset) 14px;font-size:13px;line-height:1.65;color:#e2ede8}
+.discover .entry {position:relative;align-items:start;gap:12px;width:calc(100% - 12px);margin:0 6px;padding:12px calc(var(--inset) - 6px)}
+.discover .entry:hover {color:#fff}
+.discover .entry:focus-visible {outline-offset:-2px}
+.discover .entry+.entry::before {content:'';position:absolute;top:0;left:var(--inset);right:var(--inset);height:1px;background:#ffffff14}
+.discover .entry>svg {margin-top:16px;color:#e2ede8}
+.discover .entry-title {min-width:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+.discover .entry-title small {margin-top:0;font-size:12px;line-height:1.55}
+.kind {display:inline-block;margin-left:4px;padding:0 6px;border:1px solid #ffffff45;border-radius:5px;font-size:12px;line-height:18px;font-weight:600;color:#e2ede8;white-space:nowrap}
+.kind:is([data-coverage=相关段],[data-coverage=接驳段]) {color:#f5cf93;border-color:#f5cf9370}
+.kind[data-coverage=全线] {color:var(--accent);border-color:#d0fb6270}
+.drive {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:6px}
+.discover strong {font-size:15px;line-height:1.35;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.discover .unsure {color:#e2ede8;font-weight:600;text-decoration:underline dashed #b7c9c2 1px;text-underline-offset:4px}
+/* What the reader must not miss: a doubt about the drive, and paths without a label. */
+.discover em,.discover .entry-title b {padding:1px 7px;border-radius:5px;font-size:12px;font-style:normal;font-weight:700;line-height:1.5;color:#1b1405;background:#f5cf93}
+.discover .entry-title b {display:inline-block;margin:1px 8px 1px 0}
+.effort {display:flex;gap:4px 22px;margin:4px 0 5px}
+.effort span {display:flex;align-items:baseline;gap:7px}
+/* Part of the effort, though not of the route itself. */
+.discover .entry-title .way {margin:-2px 0 5px;font-size:13px;font-weight:650;color:#fff}
+/* The four kinds of ground differ in texture, not in colour. */
+.surface {display:flex;height:9px;gap:2px;margin:2px 0 3px}
+:is(.surface,.discover .legend) i {display:block;min-width:3px;border-radius:2px;background:#cfe0d8}
+:is(.surface,.discover .legend) .g1 {background:repeating-linear-gradient(90deg,#cfe0d8 0 2px,transparent 2px 5px)}
+:is(.surface,.discover .legend) .g2 {background:radial-gradient(circle,#cfe0d8 1.2px,transparent 1.5px) 0 0/5px 4.5px}
+:is(.surface,.discover .legend) .g3 {background:none;border:1px dashed #cfe0d8a0}
+.discover .entry-title .remark {color:#f5cf93}
+.rest {padding:10px var(--inset);font-size:12px;line-height:1.6;color:#b7c9c2;border-top:1px solid #fff1}
+.rest a {color:#dcf7a6;text-decoration:underline;text-underline-offset:3px}
+.rest button {min-height:44px;color:var(--accent);font-weight:650}
+.discover .note {flex:none;padding:9px var(--inset);font-size:12px;line-height:1.5;color:#b7c9c2}
+.find-share label {display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:8px;cursor:pointer}
+.find-share label input {width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.find-share textarea {height:150px}
+
+@media(max-width:365px) {
+  dialog.discover {--inset:12px}
+  .sentence {gap:5px;font-size:14px}
+  .sentence select {padding:0 20px 0 9px;font-size:15px}
+  .sentence .pick::after {right:9px}
+  .bounds {gap:5px}
+  .bounds select {padding-left:8px}
+  .discover .entry img {display:none}
+}
+@media(max-width:340px) {
+  .bounds {gap:4px}
+  .bounds select {font-size:13px;padding:0 14px 0 6px}
+  .bounds .pick::after {right:6px;width:5px;height:5px}
+}
+@media(min-width:700px),(min-width:560px) and (max-height:530px) {
+  .finder:not(.waiting) {display:grid;grid-template:1fr auto/minmax(236px,320px) minmax(0,1fr)}
+  .ask {grid-area:1/1;align-content:start;overflow:auto;padding-top:6px}
+  .discover .results {grid-area:1/2/3/3}
+  .discover .results {border-left:1px solid #fff1}
+  .discover .note {grid-area:2/1}
+  .bounds {grid-template-columns:1fr;gap:10px;margin-top:4px}
+  .bounds select {font-size:15px}
+}
+@media(min-width:700px) and (min-height:531px) {
+  dialog.discover {--inset:24px}
+  .ask {gap:14px}
+  .sentence {display:grid;grid-template-columns:auto minmax(0,1fr)}
+  .discover .entry {gap:18px;padding-block:16px}
+  .discover .entry img {width:96px;height:69px}
+  .discover .legend {display:grid;gap:7px;margin-top:4px;padding-top:14px;border-top:1px solid #fff1;font-size:12px;color:#b7c9c2}
+  .discover .legend div {display:flex;align-items:center;gap:10px}
+  .discover .legend i {flex:none;width:34px;height:9px}
+}
+@media(max-height:530px) and (min-width:560px) {
+  dialog.discover {--inset:14px;width:calc(100vw - max(16px,env(safe-area-inset-left) + env(safe-area-inset-right)));height:calc(100dvh - 8px);border-radius:16px}
+  .discover .heading {padding:2px 6px 0 var(--inset)}
+  .discover .heading h2 {font-size:17px}
+  .ask {gap:6px;padding-block:0 6px}
+  .sentence {gap:5px;font-size:14px}
+  .sentence select {padding:0 18px 0 8px;font-size:14px}
+  .sentence .pick::after {right:8px}
+  .bounds {gap:6px;margin:0}
+  .bounds .pick {display:grid;grid-template-columns:62px 1fr;align-items:center}
+  .bounds small {margin:0}
+  .count {min-height:26px}
+  .discover .note {padding-block:5px;font-size:11px}
+}

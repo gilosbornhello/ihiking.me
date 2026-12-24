@@ -1,0 +1,13 @@
+/* The way into 发现下一站, always with its name. It stands with the route switch, and on
+   narrow phones, where that line is full, with the words at the bottom. */
+.switch .find {gap:5px;height:100%;margin-left:4px;padding:0 9px 0 12px;border-left:var(--edge);color:var(--accent);white-space:nowrap}
+footer .find {display:none}
+@media(max-width:479px) {
+  .switch .find {display:none}
+  footer {gap:16px}
+  footer .find {display:inline-flex;font-size:13px;font-weight:700;color:var(--accent)}
+}
+/* The open profile reaches up beside the switch here. */
+@media(max-height:345px) and (orientation:landscape) {
+  #atlas:has(#profile:not(.fold)) .switch .find {display:none}
+}

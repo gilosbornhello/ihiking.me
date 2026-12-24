@@ -40,8 +40,8 @@ export default defineConfig(() => {
     const row = report().rows.find((r) => r.id + '.json' === name)
     return row && JSON.stringify(row) + '\n'
   }
-  const findJson = () =>
-    JSON.stringify(findFile(JSON.parse(readFileSync(new URL('./data/find.json', import.meta.url), 'utf8')), trails)) + '\n'
+  const facts = () => readFileSync(new URL('./data/find.json', import.meta.url), 'utf8')
+  const findJson = () => JSON.stringify(findFile(JSON.parse(facts()), trails)) + '\n'
   const root = fileURLToPath(new URL('.', import.meta.url))
   const pictures = readdirSync(path('views')).filter((f) => /^[a-f0-9-]+\.webp$/.test(f))
   return {
@@ -131,9 +131,11 @@ export default defineConfig(() => {
         name: 'find-file',
         configureServer(server) {
           server.middlewares.use('/find.json', (_, res) => res.end(findJson()))
+          server.middlewares.use('/find-sources.json', (_, res) => res.end(facts()))
         },
         generateBundle() {
           this.emitFile({ type: 'asset', fileName: 'find.json', source: findJson() })
+          this.emitFile({ type: 'asset', fileName: 'find-sources.json', source: facts() })
         },
       },
       {

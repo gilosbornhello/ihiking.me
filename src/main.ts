@@ -1,6 +1,7 @@
 import { outlinksFor, stopLabel, stopsFor } from './panoramas'
 import '@fontsource-variable/manrope/index.css'
 import './style.css'
+import './entry.css'
 import {
   information,
   library,
@@ -27,6 +28,8 @@ import { el, icon, meters, pad, tool } from './icons'
 import type { Trail } from './model'
 import type { Look, Portrait } from './look'
 import type { Detail } from './routes'
+import type { Fact } from './find'
+import type { Found } from './discover'
 
 const header = el('header'),
   route = el('#route'),
@@ -44,6 +47,7 @@ header.innerHTML = `
   </div>`
 el('footer').innerHTML =
   `<button data-act="info">${icon('Info', 13)} 仅供预览，不能用于导航</button>
+  <button class="find" data-act="find">${icon('Compass', 15)}发现下一站</button>
   <span class="gestures">${icon('Move', 14)} 拖动旋转 <i></i> ${icon('Mouse', 14)} 滚轮缩放</span>
   <button data-act="info">© OpenStreetMap · Mapzen · Copernicus</button>`
 el('#controls').innerHTML = `
@@ -227,6 +231,7 @@ function paint(t: Trail) {
       <button data-act="list">${icon('List', 18)}${city || province || (inRegion ? '江浙沪' : local(t) ? '中国精选' : '海外精选')} ${icon('ChevronDown', 15)}</button>
       <div class="counter"><b>${pad(rank)}</b> / ${total}</div>
       ${tool('prev', '上一条路线', 'ChevronLeft', '', 18)}${tool('next', '下一条路线', 'ChevronRight', '', 18)}
+      <button class="find" data-act="find" title="按车程、里程、爬升和路面找路线">${icon('Compass', 16)}发现下一站</button>
     </div>
     <div class="lens${t.photoCount || stopsFor(t.id) || works.length ? ' has-photos' : ''}${stopsFor(t.id) || works.length ? ' has-tours' : ''}">
       <button data-act="eye" title="以徒步者视角漫游" aria-pressed="false">${icon('Footprints', 17)}<span>第一视角</span></button>
@@ -475,6 +480,8 @@ async function openPhotos(t: Trail, q: URLSearchParams, notes: Note[]) {
 async function start() {
   try {
     const link = readLink(location)
+    const finding = isFind(link)
+    if (finding) void openFind()
     await prepare(link)
     const { clean: params, notes } = checkLink(link, trails)
     const initial = readRoute(params)
@@ -483,10 +490,11 @@ async function start() {
     city = initial.city
     if (photosFirst(params, initial.trail)) return void (await openPhotos(initial.trail, params, notes))
     // A link that names a place, even the start, stays there.
-    await select(initial.trail, () =>
+    const shown = await select(initial.trail, () =>
       arrange(params, !matchMedia('(prefers-reduced-motion:reduce)').matches && !params.has('at')),
     )
     if (!current) return
+    if (finding) return void (shown && warn(notes))
     if (params.get('view') === 'globe') await view(true)
     else if (hasView(params)) {
       const lost = await reopen(params)
@@ -532,7 +540,7 @@ let placed = -Infinity
 function place() {
   clearTimeout(placing)
   placing = 0
-  if (!current || pending || globe || closeReal || failed?.href === location.href) return
+  if (!current || pending || globe || closeReal || failed?.href === location.href || isFind(readLink(location))) return
   const url = pageLink()
   const now = url.searchParams
   const was = new URLSearchParams(location.search)
@@ -583,6 +591,12 @@ async function view(earth: boolean) {
     toast('地球载入失败，可通过列表选择路线')
   }
 }
+function clearAway() {
+  closeReal?.()
+  warn([])
+  for (const box of document.querySelectorAll<HTMLDialogElement>('.report-copy,.share-panel,.studio,.film'))
+    box.close()
+}
 async function navigate(
   t: Trail,
   earth = false,
@@ -594,10 +608,8 @@ async function navigate(
   then?: () => void,
 ) {
   if (placing && !back) place()
-  closeReal?.()
-  warn([])
-  for (const box of document.querySelectorAll<HTMLDialogElement>('.report-copy,.share-panel,.studio,.film'))
-    box.close()
+  if (finder) leaveFind(back ? undefined : t.id)
+  clearAway()
   dialog.close()
   if (globe && !earth) await view(false)
   const changed = inRegion !== region || province !== nextProvince || city !== nextCity
@@ -612,7 +624,7 @@ async function navigate(
     if (back || location.href === urlFor(t, earth)) return
     // Going back from the picked route reopens the list on the page it covered.
     if (from) history.replaceState({ ...history.state, list: from }, '')
-    history.pushState(from ? { listed: true } : null, '', urlFor(t, earth))
+    history.pushState(from || history.state?.find ? { listed: true } : null, '', urlFor(t, earth))
     twin = undefined
   }
   let done = false
@@ -646,6 +658,11 @@ window.addEventListener('popstate', async () => {
     return history.back()
   }
   const link = readLink(location)
+  // The map stays as it is behind the window.
+  if (isFind(link)) {
+    clearAway()
+    return void openFind()
+  }
   const wait = prepare(link, !!history.state?.list)
   if (wait) {
     const entry = history.state
@@ -925,7 +942,7 @@ function action(name: string) {
   if (!current) return
   if (!whole && listing.includes(name)) return withList(() => action(name))
   if (name !== 'close') returning = false
-  const covers = ['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved', 'reply', 'earth', 'me', 'movie']
+  const covers = ['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved', 'reply', 'earth', 'me', 'movie', 'find']
   if (covers.includes(name) && stage.playing) {
     stage.play(false)
     place()
@@ -967,6 +984,8 @@ function run(name: string) {
                 ? '中国'
                 : '海外',
       )
+    case 'find':
+      return void openFind(!finder)
     case 'info':
       return information(current)
     case 'report':
@@ -1058,7 +1077,61 @@ function run(name: string) {
 dialog.addEventListener('close', () => {
   if (returning) lastList = listState() ?? lastList
   if (history.state?.list) history.replaceState({ ...history.state, list: undefined }, '')
+  if (!finder) return
+  // Closed by hand: back to the page it was opened from, or to the map when a link led here.
+  leaveFind()
+  if (history.state?.pushed) history.back()
+  else history.replaceState(null, '', current ? pageLink() : '/')
 })
+// 发现下一站 has its own address, with every condition except where someone sets out from.
+// That one is kept in the state of the entry, so a reload and the way back still know it.
+function isFind(q: URLSearchParams) {
+  return q.get('find') === '1' && !q.has('trail')
+}
+let finder: { read?: () => Found } | undefined
+let surveyed: Record<string, Fact> | undefined
+let lastFind = {
+  found: { now: { from: 'xujiahui', within: '120', km: '', up: '', avoid: '' } } as Found,
+  search: '?find=1&within=120',
+}
+function leaveFind(picked?: string) {
+  const found = finder?.read?.()
+  finder = undefined
+  if (current) document.title = headline(current)
+  if (picked && found) history.replaceState({ ...history.state, find: { ...found, id: picked } }, '')
+}
+async function openFind(push = false) {
+  if (push) {
+    history.pushState({ find: lastFind.found, pushed: true }, '', '/' + lastFind.search)
+    twin = undefined
+  }
+  const mine = (finder = {} as NonNullable<typeof finder>)
+  openWindow('discover', '发现下一站', '<div class="finder waiting" role="status">正在读取车程和路面资料…</div>')
+  document.title = '发现下一站 · iHiking.me'
+  const body = dialog.querySelector<HTMLElement>('.finder')!
+  try {
+    const [{ discover }, read] = await Promise.all([
+      import('./discover'),
+      surveyed ?? get('/find.json'),
+      whole || everything(),
+    ])
+    surveyed = read
+    if (finder !== mine) return
+    body.classList.remove('waiting')
+    body.removeAttribute('role')
+    mine.read = discover(dialog, trails, read, location.search, history.state?.find ?? {}, {
+      changed(now, search) {
+        lastFind = { found: { now }, search }
+        history.replaceState({ ...history.state, find: { now } }, '', '/' + search)
+      },
+      report: (button) => void copyReport(button, location.href),
+      sheet: system,
+    })
+  } catch {
+    if (finder === mine)
+      body.innerHTML = '<span role="alert">资料没有载入，地图和当前路线都还在。</span><button data-act="find">重试</button>'
+  }
+}
 // The walks of one destination. The window opens at once, the rest is loaded for it.
 let redraw: (() => void) | undefined
 // The list it was opened from, for the way back.

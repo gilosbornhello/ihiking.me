@@ -77,6 +77,12 @@ export function checkLink(q: URLSearchParams, trails: Trail[]) {
     return { clean, notes }
   }
 
+  if (!trail && q.has('find') && q.get('find') !== '1')
+    notes.push({
+      text: `链接里的“发现下一站”写法${shown('find')}不认识，没有打开。`,
+      act: 'find',
+      label: '打开发现下一站',
+    })
   // Without a route there is nothing a view, station or distance can refer to.
   const loose = ['at', 'spot'].some((key) => q.has(key)) || (q.get('view') || 'globe') !== 'globe'
   if (!trail && loose) {

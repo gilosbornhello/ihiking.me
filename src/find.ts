@@ -18,7 +18,7 @@ export type Key = 'from' | keyof typeof choices
 export type Conditions = Record<Key, string>
 export const blank: Conditions = { from: '', within: '', km: '', up: '', avoid: '' }
 export const keys = Object.keys(blank) as Key[]
-const labels = { from: '出发点', within: '车程', km: '本段里程', up: '估算爬升', avoid: '路面' }
+const labels = { from: '出发点', within: '车程', km: '里程', up: '爬升', avoid: '路面' }
 
 // As collected, see data/find.json.
 export type Proof = { source: string; license: string; date: string }
@@ -33,7 +33,7 @@ export type Facts = {
       driveWhy: string | null
       driveNote: Known<{ text: string }>
       arrive: Known<{ name: string; lat: number; lon: number; drivable: boolean | null }>
-      walkIn: Known<{ m: number | null }>
+      walkIn: Known<{ m: number | null; up: number | null }>
       parking: Known<{ name: string | null; open: boolean | null }>
       ground: Record<'paved' | 'steps' | 'dirt' | 'unknown', number> & {
         detail: [name: string, metres: number][]
@@ -51,8 +51,9 @@ export type Fact = {
   day: string
   why: string
   note: string
-  // Metres from where a car can stop to the start, and the start above the lowest point.
-  walkIn: number | null
+  // Metres to walk and to climb from where a car can stop to the start, null when unknown,
+  // and the start above the lowest point.
+  walkIn: [metres: number, climb: number | null] | null
   above: number
   parking: string
   // Metres of paving, steps, earth or gravel, and without any label on the map.
@@ -115,10 +116,17 @@ export type Verdict = { t: Stop; why: string[]; lacks: string[] }
 export function judge(t: Stop, now: Conditions): Verdict {
   const why: string[] = []
   const lacks: string[] = []
-  if (now.km && t.km > Number(now.km)) why.push('本段超长')
+  // The limits are about what the legs have to do, so the known way from the car to the
+  // start counts as well. What is not known about it is said on the card.
+  const [far, climb] = [t.walkIn?.[0] ?? 0, t.walkIn?.[1] ?? 0]
+  if (now.km) {
+    if (t.km > Number(now.km)) why.push('本段超长')
+    else if (Math.round(t.km * 1000) + far > 1000 * Number(now.km)) why.push('加上到起点的路超长')
+  }
   if (now.up) {
-    if (t.up == null) lacks.push('爬升')
-    else if (t.up > Number(now.up)) why.push('爬升超出')
+    if ((t.up ?? 0) > Number(now.up)) why.push('爬升超出')
+    else if ((t.up ?? 0) + climb > Number(now.up)) why.push('加上到起点的路爬升超出')
+    else if (t.up == null) lacks.push('爬升')
   }
   const [, steps, dirt] = t.ground
   if (now.avoid && now.avoid !== 'dirt' && steps) why.push('有台阶')

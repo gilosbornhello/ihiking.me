@@ -6,11 +6,21 @@ export const beijing = (time: Date) =>
   new Date(time.getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')
 
 const allowed = ['trail', 'collection', 'province', 'city', 'view', 'spot', 'at', 'flat']
+// What was asked of 发现下一站, only with the values its menus have. Where someone sets out
+// from is about the person and never goes along. qa/find.test.mjs compares both lists.
+const conditions: Record<string, RegExp> = {
+  find: /^1$/,
+  within: /^(60|90|120|150|180)$/,
+  km: /^(3|5|8|12)$/,
+  up: /^(150|300|600|1000)$/,
+  avoid: /^(steps|dirt|both)$/,
+}
 export function publicLink(href: string) {
   const from = new URL(href)
   const link = new URL('/', from.origin)
   for (const [key, value] of from.searchParams)
-    if (allowed.includes(key) && !link.searchParams.has(key)) link.searchParams.set(key, value)
+    if ((allowed.includes(key) || conditions[key]?.test(value)) && !link.searchParams.has(key))
+      link.searchParams.set(key, value)
   return link.href
 }
 
