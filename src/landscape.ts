@@ -37,7 +37,7 @@ varying float range;
 uniform sampler2D photo, localMap;
 uniform float walking, metres, closeup;
 uniform vec3 patchCenter;
-uniform float nearFog, farFog, datum, scale, imagery, lines;
+uniform float nearFog, farFog, wide, datum, scale, imagery, lines;
 float random(vec2 xy) {
   vec3 t=fract(xy.xyx*vec3(.1031,.1030,.0973));
   t+=dot(t,t.yzx+33.33);
@@ -82,8 +82,9 @@ void main(){
   float h=altitude/100.;
   float isoline=1.-smoothstep(0.,max(.01,fwidth(h)*1.22),abs(fract(h+.5)-.5));
   c=mix(c,base*lighting*.87+vec3(.43,.46,.34)*isoline,lines*.85);
-  float fog=max(smoothstep(nearFog,farFog,range),smoothstep(.38,.92,edge)*.77);
-  fog=max(fog,smoothstep(1.,1.46,edge));
+  float rim=mix(edge,pow(pow(abs(p.x),3.)+pow(abs(p.y),3.),1./3.),wide);
+  float fog=max(smoothstep(nearFog,farFog,range),smoothstep(.38,.92,edge)*.77*(1.-wide));
+  fog=max(fog,smoothstep(1.+.15*wide,1.46,rim));
   vec3 mist=mix(vec3(.44,.64,.73),vec3(.79,.866,.88),fog);
   c=mix(c,mist,fog);
   if(walking>0.5) {
@@ -208,6 +209,7 @@ export class Landscape {
         datum: { value: this.center },
         nearFog: { value: 1 },
         farFog: { value: 1.5 },
+        wide: { value: 0 },
         lines: { value: 0 },
       },
     })
@@ -263,7 +265,9 @@ export class Landscape {
   prepareWalk(trail: Trail, data: Int16Array, path: Point[], photo?: HTMLImageElement) {
     this.path ??= new Footpath(this.scene, trail, data, path, photo)
   }
-  draw(w: number, h: number, pose: Pose, contours: boolean) {
+  // Wide, from 0 to 1, moves the mist back behind a second route far away. The ground
+  // then ends in a rounded shape, still inside the square of the known heights.
+  draw(w: number, h: number, pose: Pose, contours: boolean, wide = 0) {
     const { width, yaw, pitch, cx, cy, focus } = pose
     const cam = this.camera
     if (!this.mesh) return
@@ -290,8 +294,9 @@ export class Landscape {
     }
     cam.setViewOffset(w, h, w * (0.5 - cx), h * (0.5 - cy), w, h)
     cam.updateProjectionMatrix()
-    uniforms.nearFog.value = eye ? 0.018 : dist - Math.min(0.28, width * 0.43)
-    uniforms.farFog.value = eye ? 0.83 : dist + 0.51
+    uniforms.nearFog.value = eye ? 0.018 : dist - Math.min(0.28, width * 0.43) + 0.6 * wide
+    uniforms.farFog.value = eye ? 0.83 : dist + 0.51 + 1.4 * wide
+    uniforms.wide.value = wide
     uniforms.lines.value = contours && !eye ? 1 : 0
     this.renderer.render(this.scene, cam)
   }

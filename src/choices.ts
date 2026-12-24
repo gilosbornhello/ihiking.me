@@ -20,7 +20,7 @@ type Desk = {
   view: (t: Trail) => void
 }
 // Said only where the tracks prove it. qa/v6.test.mjs compares their ends.
-const joined = '五云山经十里琅珰的终点，就是老和山游步道的起点，在北高峰附近。其余之间怎么走没有核实。'
+const joined = '五云山经十里琅珰的终点，就是老和山游步道的起点，在北高峰附近。其他路线之间的接驳尚未核实。'
 const reasons = {
   'not-ready': '地图还没载完，画不了',
   'not-grouped': '不能与当前路线对照',
@@ -72,7 +72,7 @@ export function walks(body: HTMLElement, say: HTMLElement, desk: Desk) {
     body.innerHTML = `<p>起点各不相同，${back}${joined}</p>
       ${main ? '' : '<p>先查看其中一条，再选另一条对照。</p>'}
       <ul>${desk.trails.map((t) => card(t, main)).join('')}</ul>
-      <p>剖面、里程、实景、成片和分享都只跟当前路线，分享链接不带对照线。</p>
+      <p>剖面、里程、实景、成片和分享都只跟当前路线，分享链接不带对照线。外围为高程示意。</p>
       <p class="warning">仅供预览，不能用于导航。</p>`
     // The button in use was replaced. Its row has the one to go on with.
     if (from) body.querySelector<HTMLElement>(`[data-choice="${from}"] button:last-of-type`)?.focus()

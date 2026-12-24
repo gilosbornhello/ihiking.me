@@ -21,6 +21,8 @@ export function drawCompanion(
   project: Project,
   following: boolean,
   avoid: Box[],
+  // The legend names it as well, so the map may leave its name out.
+  named: boolean,
 ) {
   const line = new Path2D()
   const dashes: Box[] = []
@@ -52,7 +54,7 @@ export function drawCompanion(
   ctx.strokeStyle = '#f2f6f4'
   ctx.stroke(line)
   ctx.setLineDash([])
-  if (!following) {
+  if (named && !following) {
     ctx.font = '600 12px Manrope, "PingFang SC", sans-serif'
     const text = '另一条 · ' + other.name
     const width = ctx.measureText(text).width + 16

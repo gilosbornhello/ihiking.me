@@ -843,6 +843,10 @@ export class Stage {
       this.scene!.draw(w, h, this.pose, this.contours)
       return
     }
+    // A second route chosen by the user, seen from above in 3D. The usual mist comes
+    // back while the camera moves in for a tour.
+    const chosen = this.other && !this.isFlat && !companionOf(this.trail.id)
+    const wide = !chosen ? 0 : this.following ? 1 - this.tween : 1
     // With a picture the figure is a little larger, so that it can be recognised.
     const portrait = this.style?.portrait
     const height = ((portrait ? 0.029 : 0.021) * this.tween) / Math.max(1, this.zoom)
@@ -877,7 +881,7 @@ export class Stage {
           height,
         )
       } else this.scene!.walk(0)
-      this.scene!.draw(w, h, this.pose, this.contours)
+      this.scene!.draw(w, h, this.pose, this.contours, wide)
     }
     const project = (p: Point): Pixel => {
       if (this.isFlat)
@@ -906,7 +910,7 @@ export class Stage {
     // The words of the scale stand above its bar and may be wider than it.
     const rule = avoid.length ? bar?.getBoundingClientRect() : undefined
     if (rule?.width) avoid.push(new DOMRect(rule.x - 6, rule.y - 10, rule.width + 12, rule.height + 14))
-    if (this.other) drawCompanion(ctx, w, h, this.other, this.path, project, this.following, avoid)
+    if (this.other) drawCompanion(ctx, w, h, this.other, this.path, project, this.following, avoid, !chosen)
     drawPath(
       ctx,
       w,
