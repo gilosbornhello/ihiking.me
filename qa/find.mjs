@@ -85,6 +85,9 @@ async function visit(page, path) {
   await mapped(page)
 }
 const facts = read('data/find.json')
+const closures = read('data/closures.json')
+const shut = (id, kind) => closures.some((c) => c.id === id && c.kind === kind)
+const barred = (id) => shut(id, 'closed') || shut(id, 'temporary')
 const all = Object.keys(facts.routes)
 const box = 'dialog.discover[open]'
 const door = '[data-act=find]:visible'
@@ -177,8 +180,9 @@ async function results() {
       await pick(page, 'within', within)
       const at = facts.origins.indexOf(from)
       const got = await look(page)
-      const want = all.filter((id) => facts.routes[id].drive[at] != null && facts.routes[id].drive[at] <= Number(within))
-      const none = all.filter((id) => facts.routes[id].drive[at] == null)
+      const want = all.filter((id) => facts.routes[id].drive[at] != null && facts.routes[id].drive[at] <= Number(within) && !barred(id))
+      const over = (id) => facts.routes[id].drive[at] > Number(within)
+      const none = all.filter((id) => !shut(id, 'closed') && !over(id) && (facts.routes[id].drive[at] == null || shut(id, 'temporary')))
       const n = got.count.match(/\d+/g).map(Number)
       check(`${from} ${within}`, same([...got.yes].sort(), want.sort()) && same([...got.unknown].sort(), none.sort()) && n[0] + n[1] + n[2] === all.length && n[0] === want.length, got.count)
     }
@@ -221,12 +225,17 @@ async function results() {
       // 到达点开不到或没核实的，到起点的路也写未核实。
       if (f.walkIn?.m && f.arrive?.drivable) need('停车后先走', text.includes('停车后先走'))
       if (f.walkIn?.m == null || !f.arrive?.drivable) need('到起点未核实', text.includes('到起点怎么走未核实'))
+      need('开放情况', /开放情况核对于 \d{4}-\d\d-\d\d，出发前看景区公告|开放情况已超过一个月没有核对/.test(text))
+      if (!f.limits && !barred(id)) need('没查到限制的说法', text.includes('没查到限制，不等于确认开放'))
+      if (shut(id, 'temporary')) need('临时封闭', /月 \d+ 日起临时封闭，恢复时间未知/.test(text))
+      if (shut(id, 'closed')) lost.push('封山的路线出了卡片')
       need('实拍', /实景|实拍/.test(text))
       if (/总分|评分|推荐|★/.test(text)) lost.push('出现了评分或推荐')
       if (lost.length) check('卡片 ' + id, false, lost.join() + ' | ' + text)
       count.done = (count.done ?? 0) + 1
     }
     check('卡片逐张核对', count.done > 40, count.done + ' 张')
+    for (const id of all.filter((id) => shut(id, 'closed'))) check('写明已封山 ' + id, (await page.locator(box + ' .closed').allInnerTexts()).some((x) => x.includes('已封山，禁止进入')))
     check('写明仅供预览', (await page.locator(box).innerText()).includes('仅供预览，不能用于导航'))
     await quiet(check, page)
   })

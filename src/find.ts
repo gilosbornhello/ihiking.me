@@ -40,6 +40,8 @@ export type Facts = {
         dirtSteps: number | null
       } & Proof
       seen: Known<{ kinds: string[]; photos: number; at: number[] | null; taken: string }>
+      // The day somebody last looked for closures and limits, also where none was found.
+      openChecked: string
       limits: Known<{ items: { kind: string; text: string }[] }>
     }
   >
@@ -63,6 +65,10 @@ export type Fact = {
   share: number
   seen: string
   limits: string[]
+  // Said when nobody may go there, or not at the moment. Neither is ever a yes.
+  closed: string
+  paused: string
+  checked: string
 }
 // With the two figures of the route page: kilometres as shown there, and no ascent where
 // the page has none.
@@ -110,12 +116,21 @@ export const groundGap = ({ ground, share }: Pick<Fact, 'ground' | 'share'>) =>
 export const minutesOf = (t: Fact, now: Conditions) =>
   t.drive[origins.findIndex(([id]) => id === now.from)] ?? null
 
+// How old the word on closures is, by the clock of the reader. Nothing is fetched for it.
+export function openingLine(checked: string, today: Date) {
+  const [y, m, d] = checked.split('-').map(Number)
+  const days = (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(y, m - 1, d)) / 864e5
+  return days > 30 ? '开放情况已超过一个月没有核对' : `开放情况核对于 ${checked}，出发前看景区公告`
+}
+
 export type Verdict = { t: Stop; why: string[]; lacks: string[] }
 // One known excess is enough for no. Without one, a condition that cannot be checked
 // makes it unknown, which is never a yes.
 export function judge(t: Stop, now: Conditions): Verdict {
   const why: string[] = []
   const lacks: string[] = []
+  if (t.closed) why.push(t.closed)
+  if (t.paused) lacks.push('开放情况')
   // The limits are about what the legs have to do, so the known way from the car to the
   // start counts as well. What is not known about it is said on the card.
   const [far, climb] = [t.walkIn?.[0] ?? 0, t.walkIn?.[1] ?? 0]

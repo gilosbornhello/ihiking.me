@@ -2,6 +2,7 @@
 // scripts/find-data.mjs from the merged survey and never edited by hand. Every value has a
 // source, a licence and a date. What could not be worked out is null, never 0.
 import classics from '../data/classics.json' with { type: 'json' }
+import { closureLine, closuresOf, type Closure } from '../src/closures.ts'
 import type { Trail } from '../src/model.ts'
 import { origins, shareOf, type Fact, type Facts, type Proof } from '../src/find.ts'
 
@@ -41,6 +42,7 @@ export function checkFind(data: Facts, trails: Trail[]) {
       if (r.drive.includes(null) && !r.driveWhy) fail('车程未知，没有写原因')
       if (r.driveNote && !r.driveNote.text) fail('的车程提醒是空的')
     }
+    if (!day.test(r.openChecked ?? '')) fail('没有开放情况的核对日期')
     if (r.walkIn && ![r.walkIn.m, r.walkIn.up].every((m) => m === null || count(m))) fail('的步行距离或爬升不是米数')
     const g = r.ground
     const parts = g && [g.paved, g.steps, g.dirt, g.unknown]
@@ -67,12 +69,21 @@ const plain = (text: string) =>
     .replace(/[：:]?\s*[（(]?\b[NWR]\d{6,}(\s+[NWR]\d{6,})*[）)]?/g, '')
     .replace('access=no、foot=yes', '为只许步行')
     .trim()
+// What data/closures.json means here: shut for good is a no, shut for now is not known to
+// be open, and shut every year in some months is only a reminder. The strictest comes first.
+export const shutBy = (list: Closure[], line: string) => ({
+  closed: list[0]?.kind === 'closed' ? line : '',
+  paused: list[0]?.kind === 'temporary' ? line : '',
+  yearly: list.filter((c) => c.kind === 'seasonal').map((c) => c.note),
+  checked: list.map((c) => c.checked),
+})
 // What the page loads once the window is opened. The start above the lowest point is not in
 // the index of routes, so it comes along.
 export function findFile(data: Facts, trails: Trail[]): Record<string, Fact> {
   return Object.fromEntries(
     Object.entries(data.routes).map(([id, r]) => {
       const t = trails.find((t) => t.id === id)!
+      const shut = shutBy(closuresOf(id), closureLine(id))
       return [
         id,
         {
@@ -89,7 +100,10 @@ export function findFile(data: Facts, trails: Trail[]): Record<string, Fact> {
           softSteps: r.ground.dirtSteps ?? 0,
           share: shareOf([r.ground.paved, r.ground.steps, r.ground.dirt, r.ground.unknown]),
           seen: r.seen ? `${r.seen.taken.slice(0, 4)} 年照片可见${r.seen.kinds.join('、')}` : '',
-          limits: r.limits?.items.map((x) => plain(x.text)) ?? [],
+          limits: [...shut.yearly, ...(r.limits?.items.map((x) => plain(x.text)) ?? [])],
+          closed: shut.closed,
+          paused: shut.paused,
+          checked: [r.openChecked, ...shut.checked].sort().at(-1)!,
         },
       ]
     }),

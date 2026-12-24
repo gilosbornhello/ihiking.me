@@ -6,6 +6,7 @@ import {
   groundGap,
   keys,
   minutesOf,
+  openingLine,
   origins,
   readConditions,
   sortOut,
@@ -76,6 +77,11 @@ function entry({ t, lacks }: Verdict, now: Conditions) {
   const walk = walkOf(t.id)
   const way = wayIn(t)
   const remarks = [t.parking ? '' : '停车未核实', ...t.limits.map((x) => '注意：' + x)]
+  // Finding nothing is not the same as knowing that it is open.
+  const opening = [
+    !t.limits.length && !t.paused && '没查到限制，不等于确认开放',
+    openingLine(t.checked, new Date()),
+  ]
   const pictures =
     gapLine(trail) ||
     (coverage(t.id, trail.length)?.empty ? '路线上没有实拍，只有周边画面' : '有实拍，缺口位置未知')
@@ -83,12 +89,14 @@ function entry({ t, lacks }: Verdict, now: Conditions) {
     <img src="/covers/${t.id}.jpg" loading="lazy" alt="" width="78" height="56">
     <span class="entry-title">${name} <span class="kind" data-coverage="${kind}">${kindText[kind] ?? kind}</span>
       <small class="ends">${rangeOf(walk)} · ${walk.back}</small>
+      ${t.paused && `<small><b>${t.paused}</b></small>`}
       ${driveLine(t, now)}
       <span class="effort"><span><small>本段</small><strong>${figures(trail).length} km</strong></span><span><small>估算爬升</small>${t.up == null ? '<strong class="unsure">未知</strong>' : `<strong>${meters(t.up)} m</strong>`}</span></span>
       ${way && `<small class="way">${way}</small>`}
       ${groundLines(t)}
       ${t.parking ? `<small>停车：${t.parking}</small>` : ''}
       ${remarks.map((x) => x && `<small class="remark">${x}</small>`).join('')}
+      ${opening.map((x) => x && `<small>${x}</small>`).join('')}
       <small>${pictures}</small>
       <small>${trail.region} · ${placeOf(trail)}</small>
       ${lacks.length ? `<small class="remark">不能确认：${lacks.join('、')}</small>` : ''}</span>
@@ -161,11 +169,13 @@ export function discover(
         : '没有一条符合，试试放宽条件。'
     const reasons = new Map<string, number>()
     for (const why of no.flatMap((v) => v.why)) reasons.set(why, (reasons.get(why) ?? 0) + 1)
+    const shut = no.filter(({ t }) => t.closed).map(({ t }) => `${(t as Row).name}：${t.closed}`)
     const list = (verdicts: Verdict[]) => verdicts.map((v) => entry(v, now)).join('')
     results.innerHTML = `<div class="alert" role="alert"${notes.length ? '' : ' hidden'}></div>
       <section class="yes"><h3>符合条件 <b>${yes.length}</b></h3>${list(yes) || `<p class="none">${none}</p>`}</section>
       ${unknown.length ? `<section class="unknown"><h3>资料未知 <b>${unknown.length}</b><small>不算符合条件</small></h3>${list(unknown)}</section>` : ''}
       ${no.length ? `<p class="rest">另有 ${no.length} 条已知不符合：${[...reasons].map(([why, n]) => `${why} ${n}`).join('，')}。一条可能占几项。</p>` : ''}
+      ${shut.map((x) => `<p class="rest closed"><b>${x}</b></p>`).join('')}
       <p class="rest">道路、路面和车程用的路网 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 贡献者</a>，ODbL 1.0。没算好的一律写未知。<a href="/find-sources.json" target="_blank" rel="noopener">每条的来源和日期</a></p>
       <p class="rest"><button type="button">报告问题</button></p>`
     // What a link said goes in as text, never as markup.

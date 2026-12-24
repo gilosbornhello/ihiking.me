@@ -59,6 +59,7 @@ dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(86
 .discover .entry-title .remark {color:#f5cf93}
 .rest {padding:10px var(--inset);font-size:12px;line-height:1.6;color:#b7c9c2;border-top:1px solid #fff1}
 .rest a {color:#dcf7a6;text-decoration:underline;text-underline-offset:3px}
+.rest.closed {color:#f5cf93}
 .rest button {min-height:44px;color:var(--accent);font-weight:650}
 .discover .note {flex:none;padding:9px var(--inset);font-size:12px;line-height:1.5;color:#b7c9c2}
 .find-share label {display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:8px;cursor:pointer}
