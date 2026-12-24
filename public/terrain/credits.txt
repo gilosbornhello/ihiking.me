@@ -7,7 +7,7 @@ https://github.com/tilezen/joerd/blob/master/docs/formats.md
 https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 
 安纳普尔纳、普陀山和九龙之巅达蓬山段采用 Copernicus DEM GLO-30。数据读取于 2026-12-17 (UTC)。
-武当山明神道、嵩山观香峰、青岛滨海步道、苏州河长宁步道、西天目山大树王、章里古道瀑布段、清凉峰北坡、圌山报恩塔步道、惠山一枝花三茅峰段、青山湖绿道、宜兴龙脊线黄塔顶段也采用 Copernicus DEM GLO-30。数据读取于 2026-12-24 (UTC)。
+武当山明神道、嵩山观香峰、青岛滨海步道、苏州河长宁步道、西天目山大树王、章里古道瀑布段、清凉峰北坡、圌山报恩塔步道、惠山一枝花三茅峰段、青山湖绿道、宜兴龙脊线黄塔顶段、徽杭古道绩溪段、港岛径龙脊段、鸡足山步道、稻城亚丁长线、博南古道、鲲鹏径第一段、凤凰径第三段也采用 Copernicus DEM GLO-30。数据读取于 2026-12-24 (UTC)。
 https://registry.opendata.aws/copernicus-dem/
 https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
 produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.

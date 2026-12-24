@@ -30,6 +30,7 @@ USE_GLO30 = {
     "annapurna", "putuo", "jiulong-peak",
     "wudang", "songshan", "qingdao", "suzhou-creek", "tianmu-dashuwang", "zhangli",
     "qingliangfeng", "chuishan", "huishan-flower", "qingshanhu", "yixing-longji",
+    "huihang", "dragons-back", "jizu", "yading", "bonan", "kunpeng", "lantau",
 }
 # USGS bare-earth lidar, 1 m along the Mist Trail. Beside the falls the 10 m tile is up to
 # 44 m off. Only the near grid: the horizon step of 70 m gains nothing from it.

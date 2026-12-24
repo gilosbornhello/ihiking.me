@@ -11,8 +11,8 @@ const catalog = read('public/catalog.json')
 const trail = (id) => catalog.find((t) => t.id === id)
 const slope = ({ profile, length }) => Math.max(...profile.slice(1).map((h, i) => (Math.abs(h - profile[i]) * 200) / length))
 
-const glo = ['wudang', 'songshan', 'qingdao', 'suzhou-creek', 'tianmu-dashuwang', 'zhangli', 'qingliangfeng', 'chuishan', 'huishan-flower', 'qingshanhu', 'yixing-longji']
-test('十一条路线的近景和远景都用 GLO-30，署名文件逐条写明', () => {
+const glo = ['wudang', 'songshan', 'qingdao', 'suzhou-creek', 'tianmu-dashuwang', 'zhangli', 'qingliangfeng', 'chuishan', 'huishan-flower', 'qingshanhu', 'yixing-longji', 'huihang', 'dragons-back', 'jizu', 'yading', 'bonan', 'kunpeng', 'lantau']
+test('十八条路线的近景和远景都用 GLO-30，署名文件逐条写明', () => {
   const credits = text('public/terrain/credits.txt')
   for (const id of glo) {
     for (const folder of ['terrain', 'horizon']) assert.deepEqual(read(`public/${folder}/${id}.json`).sources, ['Copernicus DEM GLO-30'], folder + id)
@@ -24,6 +24,13 @@ test('原来的假高低没有了', () => {
   assert.ok(trail('huishan-flower').peak >= 325, '三茅峰 328.98 m')
   assert.ok(trail('suzhou-creek').low >= 0 && trail('qingdao').low >= 0, '水边不该在海平面以下')
   for (const id of ['wudang', 'zhangli', 'qingliangfeng', 'huishan-flower']) assert.ok(slope(trail(id)) < 1, id)
+})
+test('抽查出的七条：峰顶不再偏低，爬升不再虚高', () => {
+  assert.ok(trail('lantau').peak >= 915, '凤凰山，香港官方 5 m 数据 932 m')
+  assert.ok(trail('jizu').peak >= 3220, '金顶')
+  for (const [id, most] of [['huihang', 500], ['dragons-back', 240], ['yading', 280], ['bonan', 3750], ['kunpeng', 210]]) assert.ok(trail(id).ascent <= most, id)
+  // 美国官方数据支持现在的值，不跟着换。
+  assert.ok(!read('public/terrain/bright-angel.json').sources.includes('Copernicus DEM GLO-30'))
 })
 test('迷雾步道的近景用 USGS 1 m 高程，2.1 km 处不再有 127% 的假坡', () => {
   const near = read('public/terrain/yosemite.json')
