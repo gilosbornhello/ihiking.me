@@ -1,5 +1,5 @@
-// 「发现下一站」的浏览器验收：入口、结果、往返、链接和分享、失败重试、七种屏。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/find.mjs [door results round links fail fit]
+// 「发现下一站」的浏览器验收：入口、结果、往返、链接和分享、失败重试、七种屏。list 组查清单、搜索和说明类窗口：点开才载入，没载入能重试，先打的字不丢。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/find.mjs [door results round links fail list fit]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。ENGINE=webkit 换 WebKit。
 // 外部请求一律用替身并记为失败，不联网；网页一请求定位就算失败。同时最多开两个页面。
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -422,6 +422,104 @@ async function fail() {
   report('失败', rows)
 }
 
+// 清单、搜索和说明类窗口的脚本点开才取。
+const isList = (url) => url.pathname.startsWith('/assets/library-')
+async function windows() {
+  const rows = []
+  const asked = (page) => page.asked.filter((p) => p.startsWith('/assets/library-')).length
+  await share([['分享页', 'r/jiuxi/', '[data-act=list]:visible'], ['首页搜索', '', 'header [data-act=search]'], ['首页说明', '', 'footer [data-act=info]'], ['来源', '?trail=jiuxi', '.place [data-act=sources]'], ['封闭公告', '?trail=dongbaishan', '[data-act=closure]']], async ([name, path, button]) => {
+    const check = job(rows, name)
+    const page = await open(phone(390, 844))
+    await guard(check, async () => {
+      await visit(page, path)
+      check('打开页面时没取', asked(page) === 0, asked(page))
+      await page.route(isList, (r) => r.abort())
+      const target = page.locator(button).first()
+      await target.tap()
+      await page.locator('dialog[open] [role=alert]').waitFor()
+      check('说清楚没载入', (await page.locator('dialog[open]').innerText()).includes('这个窗口没有载入，地图和当前路线都还在'))
+      const again = await page.locator('dialog[open] .finder button').boundingBox()
+      check('重试按钮够大、在屏内', again.width >= 44 && again.height >= 44 && again.x >= 0 && again.x + again.width <= 390 && again.y + again.height <= 844, JSON.stringify(again))
+      await shot(page, '清单窗口失败-' + name)
+      await page.unroute(isList)
+      await page.locator('dialog[open] .finder button').tap()
+      await page.locator(name.includes('页') && name !== '首页说明' ? 'dialog.library[open] .entry' : 'dialog.information[open] .reading').first().waitFor()
+      check('重试成功', true)
+      await page.locator('dialog[open] [data-act=close]').tap()
+      check('关掉回到地图', await until(page, () => !document.querySelector('dialog[open]')))
+      await target.tap()
+      check('第二次立刻打开', await page.evaluate(() => !!document.querySelector('dialog[open]:not(.coming)')))
+      check('只取成功一次', asked(page) <= 3, asked(page))
+      await quiet(check, page)
+    })
+    await page.context().close()
+  })
+  // 慢网上按 / 就打字：字留着，回车不会关窗或开错，载入后选中的正是打的那条。
+  for (const [name, options] of [['电脑', desk], ['手机', phone(390, 844)]]) {
+    const check = job(rows, '慢网搜索 ' + name)
+    const page = await open(options)
+    await guard(check, async () => {
+      await visit(page, '')
+      let go
+      const gate = new Promise((r) => (go = r))
+      await page.route(isList, async (r) => { await gate; await r.continue() })
+      if (options === desk) await page.keyboard.press('/')
+      else await page.press('header [data-act=search]')
+      await page.locator('dialog.coming[open]').waitFor()
+      const before = await page.locator('dialog[open]').boundingBox()
+      await page.keyboard.type('九溪十八涧')
+      await page.keyboard.press('Enter')
+      check('载入前回车不关窗、不换路线', (await page.locator('dialog.coming[open] .early').inputValue()) === '九溪十八涧')
+      await shot(page, '清单窗口等待-' + name)
+      go()
+      await page.locator('dialog.library[open] .entry').first().waitFor()
+      const now = await page.evaluate(() => ({ q: document.querySelector('#q').value, on: document.activeElement?.id, ids: [...document.querySelectorAll('.library .entry')].map((e) => e.dataset.id) }))
+      check('打的字还在，光标在搜索框，结果就是它', now.q === '九溪十八涧' && now.on === 'q' && now.ids.join() === 'jiuxi', JSON.stringify(now))
+      const after = await page.locator('dialog[open]').boundingBox()
+      check('窗口大小没跳', ['x', 'y', 'width', 'height'].every((k) => Math.abs(before[k] - after[k]) < 1), JSON.stringify([before, after]))
+      await page.keyboard.press('Enter')
+      check('回车打开九溪', await until(page, () => !document.querySelector('dialog[open]') && document.querySelector('#route h1')?.textContent.includes('九溪')))
+    })
+    await page.context().close()
+  }
+  // 载入途中关掉，不再弹出来。
+  {
+    const check = job(rows, '途中关掉')
+    const page = await open(phone(390, 844))
+    await guard(check, async () => {
+      await visit(page, '')
+      let go
+      const gate = new Promise((r) => (go = r))
+      await page.route(isList, async (r) => { await gate; await r.continue() })
+      await page.press('header [data-act=search]')
+      await page.locator('dialog.coming[open]').waitFor()
+      await page.locator('dialog[open] [data-act=close]').tap()
+      go()
+      await page.waitForTimeout(800)
+      check('不会再弹出来', (await page.locator('dialog[open]').count()) === 0)
+    })
+    await page.context().close()
+  }
+  // 旧的清单地址照旧直接打开清单。照片链接从头到尾不取这个脚本。
+  await share([['清单地址', '?collection=jzh&province=浙江'], ['照片链接', 'r/jiuxi/?view=real&spot=3']], async ([name, path]) => {
+    const check = job(rows, name)
+    const page = await open(phone(390, 844))
+    await guard(check, async () => {
+      await page.goto(site + path, { waitUntil: 'domcontentloaded' })
+      if (name === '清单地址') {
+        await page.locator('dialog.library[open] .entry').first().waitFor()
+        check('打开的是浙江', (await page.locator('.province-tabs [aria-pressed=true]').innerText()).includes('浙江'))
+      } else {
+        await page.locator('dialog.real[open] .vista img').waitFor()
+        await page.waitForTimeout(500)
+        check('没取清单脚本', asked(page) === 0)
+      }
+    })
+    await page.context().close()
+  })
+  report('清单窗口', rows)
+}
+
 // 六种屏：不溢出、不截字、按钮够大、入口不压别的东西。
 const sizes = [[390, 844], [360, 640], [320, 568], [844, 390], [667, 375], [1440, 900], [568, 320]]
 const faults = (page) => page.evaluate((box) => {
@@ -504,7 +602,7 @@ async function fit() {
   report('尺寸', rows)
 }
 
-const groups = { door: doorway, results, round, links, fail, fit }
+const groups = { door: doorway, results, round, links, fail, list: windows, fit }
 const wanted = process.argv.slice(2)
 const wrong = wanted.filter((name) => !groups[name])
 try {
