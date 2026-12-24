@@ -106,8 +106,8 @@ dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(86
   .discover .heading h2 {font-size:17px}
   .ask {gap:6px;padding-block:0 6px}
   .sentence {gap:5px;font-size:14px}
-  .sentence select {padding:0 18px 0 8px;font-size:14px}
-  .sentence .pick::after {right:8px}
+  .sentence select {padding:0 15px 0 7px;font-size:14px}
+  .sentence .pick::after {right:6px}
   .bounds {gap:6px;margin:0}
   .bounds .pick {display:grid;grid-template-columns:62px 1fr;align-items:center}
   .bounds small {margin:0}
