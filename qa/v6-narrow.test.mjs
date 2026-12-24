@@ -175,6 +175,38 @@ test('平面对照：地图所在的一段不被底部渐变压暗，文字下�
     assert.ok(dark(w - 200, h - 22) > 0.7, `${w}×${h} 外围说明下太亮`)
   }
 })
+test('平面单线和对照 12 个方向：起终点标签在底部暗区之上，不碰收起的剖面按钮', async () => {
+  for (const [a, b] of [...xihu.map((id) => [id]), ...pairs]) {
+    const stage = await show(a, false)
+    if (b) assert.equal((await stage.compare(b)).state, 'drawn')
+    for (const [w, h] of sizes) {
+      const { article, ground, fold, tools } = layout(w, h)
+      const what = `${w}×${h} ${a} ${b ? '对照 ' + b : '单线'}`
+      boxes = { article, '.lens button': tools, ...(b ? { '.chosen + .ground': ground } : {}) }
+      paint(stage, w, h)
+      boxes = {}
+      // 起点和终点最后画，两块都要在。
+      const ends = labels.slice(-2)
+      assert.equal(ends.length, 2, what)
+      for (const box of labels) assert.ok(!meet(box, fold), `${what} 标签压住剖面按钮 ${JSON.stringify([box, fold])}`)
+      for (const box of ends) {
+        assert.ok(!meet(box, tools), `${what} 标签压住地图工具 ${JSON.stringify([box, tools])}`)
+        assert.ok(box.bottom <= h * 0.8, `${what} 标签落进底部暗区 ${box.bottom.toFixed(1)}`)
+        assert.ok(!meet(box, article) && box.left >= 5 && box.right <= w - 5 && box.top >= 5, `${what} 标签碰到文字或出屏 ${JSON.stringify(box)}`)
+      }
+    }
+  }
+})
+test('平面单线：遮罩和对照时相同，不压暗地图；漫游和其他屏幕不变', () => {
+  const single = '#atlas.flat-mode:not(.tour):has(.place .spots) .veil'
+  for (const [w, h] of sizes) {
+    const { get } = sheet(w, h)
+    // 对照时的遮罩有多暗，由上面的渐变测试把关。
+    assert.ok(get(single, 'background'), `${w}×${h} 单线没有自己的遮罩`)
+    assert.equal(get(single, 'background'), get('#atlas.flat-mode:has(.chosen) .veil', 'background'), `${w}×${h}`)
+  }
+  for (const [w, h] of [[390, 844], [844, 390], [1440, 900]]) assert.equal(sheet(w, h).get(single, 'background'), undefined, `${w}×${h} 不该变`)
+})
 test('其他路线和其他屏幕的取景一点不变', async () => {
   const usual = (stage, w, h) => framing(w, h, stage.path, (p) => stage.world(p).y, stage.isFlat, stage.other?.path)
   for (const solid of [true, false]) {

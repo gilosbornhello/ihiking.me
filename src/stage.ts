@@ -933,6 +933,11 @@ export class Stage {
     const rule = avoid.length ? bar?.getBoundingClientRect() : undefined
     if (rule?.width) avoid.push(new DOMRect(rule.x - 6, rule.y - 10, rule.width + 12, rule.height + 14))
     if (this.other) drawCompanion(ctx, w, h, this.other, this.path, project, this.following, avoid, !chosen)
+    // On the flat map of a phone held sideways the walks of a destination picked by hand reach
+    // down to the dark at the bottom, where the folded profile stands. The ends are named above it.
+    const { id } = this.trail
+    const low = this.isFlat && w <= 760 && h <= 530 && w > h && choicesOf(id).length > 0 && !companionOf(id)
+    const floor = low && !this.following ? [{ left: 0, right: w, top: h * 0.8, bottom: h }] : []
     drawPath(
       ctx,
       w,
@@ -943,7 +948,7 @@ export class Stage {
       this.following,
       this.mark ?? this.progress,
       this.isFlat ? 0 : ((height * w) / width) * Math.cos(this.pose.pitch),
-      avoid,
+      [...avoid, ...floor],
       !!this.other,
     )
     // From above the hat hides the face, so the same picture also stands over the head.
