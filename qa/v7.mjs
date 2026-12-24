@@ -576,7 +576,7 @@ async function closures() {
         return
       }
       const kind = list.find((c) => c.id === id).kind
-      add(rows, what + ' 路名下方写明', (kind === 'closed' ? /^已封山，禁止进入$/ : /^12 月 1[89] 日起临时封闭，恢复时间未知$/).test((await line.innerText()).trim()), await line.innerText())
+      add(rows, what + ' 路名下方写明', (kind === 'closed' ? /^已封山，禁止进入$/ : /^(进山公路|景区|东阳一侧景区) 12 月 1[89] 日起临时封闭，恢复时间未知$/).test((await line.innerText()).trim()), await line.innerText())
       const bad = await page.evaluate(() => {
         const box = (e) => e.getBoundingClientRect()
         const items = ['.switch', '.lens', '#mapScale', '.place', '#route h1', 'button.closure', '.range', '.intro', '.stats', '.actions .primary', '.actions .reply', '[data-act=bookmark]', '[data-act=share]', '#controls', '#profile', 'footer']
@@ -603,6 +603,12 @@ async function closures() {
       add(rows, what + ' 点开有来源、日期和说明', own.every((c) => said.includes(c.note) && said.includes(c.source) && said.includes('核对日期 ' + c.checked) && links.includes(c.url)) && links.length === own.length && said.includes('不能用于导航'))
       if (process.env.SHOTS && id === 'tianmu-dashuwang') await page.screenshot({ path: join(out, `封闭-${w}×${h}-点开.jpg`), type: 'jpeg', quality: 85 })
       await page.locator('dialog[open] [data-act=close]').click()
+      if (id === 'taizijian') {
+        if (await page.locator('#profile.fold').count()) await page.locator('[data-act=fold]').click()
+        await settle(page)
+        const note = await page.locator('.lane-note').evaluate((e) => { const r = e.getBoundingClientRect(); return e.checkVisibility() && r.top >= 0 && r.bottom <= innerHeight && e.contains(document.elementFromPoint(r.x + 20, r.y + r.height / 2)) ? e.innerText : '' })
+        add(rows, what + ' 剖面里看得到没有实拍的区间', /最长无实拍 [\d.]+–[\d.]+ km/.test(note), note)
+      }
       if (id !== ids[0]) return
       await page.keyboard.press('/')
       await page.locator('#q').waitFor()

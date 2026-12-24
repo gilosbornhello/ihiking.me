@@ -58,7 +58,7 @@ export function sharedPage(html: string, t: Trail, doubts: string[]) {
         </dl>
         <p>${gap}</p>
         <p class="warning">${caution}</p>
-        <noscript>${closuresOf(t.id).map((c) => `<p>${plain(c.note)}来源：${plain(c.source)}。核对日期 ${c.checked}。</p>`).join('')}${doubts.length ? `<p>待核原因：${plain(doubts.join(''))}以上由构建时自动核对得出，未经实地核验。</p>` : ''}<p>打开 JavaScript 后可看地图和实景。</p></noscript>
+        <noscript>${closuresOf(t.id).map((c) => `<p>${plain(c.what)}：${plain(c.note)}来源：${plain(c.source)}。核对日期 ${c.checked}。</p>`).join('')}${doubts.length ? `<p>待核原因：${plain(doubts.join(''))}以上由构建时自动核对得出，未经实地核验。</p>` : ''}<p>打开 JavaScript 后可看地图和实景。</p></noscript>
       </section>
       <div class="notice"`,
   )

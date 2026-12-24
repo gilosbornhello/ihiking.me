@@ -5,6 +5,8 @@ import list from '../data/closures.json'
 export type Closure = {
   id: string
   kind: 'closed' | 'temporary' | 'seasonal'
+  // What is shut, in a few characters: 进山公路, 景区.
+  what: string
   since: string | null
   checked: string
   note: string
@@ -29,6 +31,6 @@ export function closureLine(id: string) {
   const [c] = closuresOf(id)
   if (!c) return ''
   if (c.kind === 'closed') return '已封山，禁止进入'
-  if (c.kind === 'seasonal') return '有季节性封闭，出发前看当地公告'
-  return `${day(c.since!)}起临时封闭，恢复时间未知`
+  if (c.kind === 'seasonal') return `${c.what}有季节性封闭，出发前看当地公告`
+  return `${c.what} ${day(c.since!)}起临时封闭，恢复时间未知`
 }

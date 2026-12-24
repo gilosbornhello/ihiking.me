@@ -140,6 +140,7 @@ export function audit(read: Reader, known: Elevation = elevation) {
       if (c.kind === 'temporary' && c.since === null) bad('临时封闭缺起始日期')
       if (c.kind === 'seasonal' && c.since !== null) bad('季节性封闭的起始日期要写 null')
       if (c.since && c.since > c.checked) bad('起始日期晚于核对日期')
+      if (!c.what?.trim() || c.what.length > 8) bad('没写封的是什么，或写得太长')
       if (!c.note?.trim()) bad('缺说明')
       if (!c.source?.trim()) bad('缺来源名')
       if (!/^https?:\/\/[^\s"<>]+$/.test(c.url ?? '')) bad('来源链接缺失或无效')

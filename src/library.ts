@@ -478,7 +478,7 @@ export function closure(t: Trail) {
       <ul class="outlinks">${closuresOf(t.id)
         .map(
           (c) =>
-            `<li><p>${c.note}</p><a href="${c.url}" target="_blank" rel="noopener">${c.source} ${icon('ArrowUpRight', 15)}</a><small>${c.since ? `起始日期 ${c.since} · ` : ''}核对日期 ${c.checked}</small></li>`,
+            `<li><p><b>${c.what}</b>　${c.note}</p><a href="${c.url}" target="_blank" rel="noopener">${c.source} ${icon('ArrowUpRight', 15)}</a><small>${c.since ? `起始日期 ${c.since} · ` : ''}核对日期 ${c.checked}</small></li>`,
         )
         .join('')}</ul>
       <p>这里只写查到的公告，可能已有变化。出发前请看当地最新公告。</p>

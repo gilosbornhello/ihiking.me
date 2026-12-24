@@ -123,7 +123,9 @@ const shut = { changshanao: '已封山', dongbaishan: '临时封闭', 'tianmu-da
 test('登记为封闭的六条路线，路线页、分享文案和无脚本分享页都写明；别的路线一个字不提', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   assert.equal(closureLine('changshanao'), '已封山，禁止进入')
-  assert.equal(closureLine('dongbaishan'), '12 月 18 日起临时封闭，恢复时间未知')
+  assert.equal(closureLine('dongbaishan'), '东阳一侧景区 12 月 18 日起临时封闭，恢复时间未知')
+  assert.equal(closureLine('tianmu-dashuwang'), '景区 12 月 19 日起临时封闭，恢复时间未知')
+  for (const id of ['taizijian', 'taizijian-maxiaoling', 'zhexi-tianchi']) assert.equal(closureLine(id), '进山公路 12 月 19 日起临时封闭，恢复时间未知')
   for (const t of trails) {
     const tag = shut[t.id] ?? ''
     assert.equal(closureTag(t.id), tag, t.id)
@@ -158,6 +160,8 @@ test('封闭登记缺一项、写错路线或日期，构建就停下', () => {
     [(l) => delete l[0].since, /起始日期无效/],
     [(l) => (l[1].since = '2027-01-01'), /晚于核对日期/],
     [(l) => (l[1].kind = 'seasonal'), /要写 null/],
+    [(l) => delete l[1].what, /封的是什么/],
+    [(l) => (l[1].what = '从东阳一侧上山的整个景区'), /封的是什么/],
     [(l) => (l[1].note = ' '), /缺说明/],
     [(l) => delete l[1].source, /缺来源名/],
     [(l) => delete l[1].url, /来源链接/],

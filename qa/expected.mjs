@@ -11,7 +11,7 @@ for (const [kind, tag] of [['seasonal', '季节性封闭'], ['temporary', '临�
   for (const c of read('data/closures.json')) if (c.kind === kind) {
     const [, month, day] = (c.since ?? '').split('-').map(Number)
     // 同一档里有几项时，取登记在前的一项。
-    if (shut[c.id] !== tag) shutLine[c.id] = { seasonal: '有季节性封闭，出发前看当地公告', temporary: `${month} 月 ${day} 日起临时封闭，恢复时间未知`, closed: '已封山，禁止进入' }[kind]
+    if (shut[c.id] !== tag) shutLine[c.id] = { seasonal: `${c.what}有季节性封闭，出发前看当地公告`, temporary: `${c.what} ${month} 月 ${day} 日起临时封闭，恢复时间未知`, closed: '已封山，禁止进入' }[kind]
     shut[c.id] = tag
   }
 export const low = ['li-river', 'qingdao', 'suzhou-creek', 'santaishan', 'qingshanhu', 'nanhuang', 'dingshan']
