@@ -453,6 +453,24 @@ test('从清单进弹窗再查看：后退回到原来的清单', async () => {
   assert.equal(page.find('#q').value, '西湖群山')
 })
 
+// WebKit 点按钮不会让它得到焦点，弹窗关闭时就没有可以还原的地方。
+test('从路线页打开弹窗前入口先得到焦点；从清单或弹窗里打开时不动页面焦点', async () => {
+  const page = await visit('/?trail=west-lake')
+  await page.mapped()
+  const calls = []
+  page.find('.place .spots').focus = (options) => calls.push([page.dialog.open, options])
+  await page.open()
+  assert.deepEqual(calls, [[false, { preventScroll: true }]])
+  page.tap({ spot: 'west-lake' })
+  await until(() => page.panel().includes('data-choice'), '弹窗里重新载入')
+  page.dialog.close()
+  page.press({ act: 'search' })
+  await until(() => page.dialog.open && page.dialog.className === 'library', '清单')
+  page.tap({ spot: 'west-lake' })
+  await until(() => page.panel().includes('data-choice'), '四条走法')
+  assert.equal(calls.length, 1)
+})
+
 // ---- 八都岕 ----
 test('八都岕的默认对照、说明和换过去一字不改', async () => {
   for (const [id, own, other, name] of [['badu-wulong', '乌龙古道', 'badu-ginkgo', '银杏长廊'], ['badu-ginkgo', '银杏长廊', 'badu-wulong', '乌龙古道']]) {
@@ -558,6 +576,16 @@ test('对照图例固定两行，出现后地名热区仍在视角按钮之下�
       const top = h - (px.get('article', 'bottom') === 'var(--bottom)' ? px(':root', '--bottom') : 0) - tall - 10.5
       assert.ok(top >= lens, `${at}${t.name} 地名热区从 ${top.toFixed(1)}，视角按钮到 ${lens.toFixed(1)}`)
     }
+  }
+})
+test('宽过 760 的矮横屏：顶栏文字按钮占到的最后一行像素之下，才是下一条路线的 44 像素热区', () => {
+  for (const [w, h] of [[761, 345], [800, 360], [844, 390], [932, 430], [1000, 530]]) {
+    const px = sheet('src/style.css', w, h)
+    // 按钮比顶栏略高，居中后伸出不足一像素，WebKit 把那一整行都算给它。
+    const tall = px('nav button', 'font-size') * 1.55 + 2 * sides(px.get('nav button', 'padding'))[0]
+    const nav = Math.ceil((px('header', 'height') + tall) / 2)
+    const next = px('.switch', 'top') + px('.switch', 'height') / 2 - 22
+    assert.ok(next >= nav, `${w}×${h} 顶栏按钮到 ${nav}，热区从 ${next}`)
   }
 })
 test('弹窗：按钮够 44，数字分列对齐，不靠悬停，窄屏放得下', () => {

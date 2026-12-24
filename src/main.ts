@@ -1083,6 +1083,8 @@ async function openWalks(id: string) {
     stage.play(false)
     place()
   }
+  // WebKit does not focus a button that is clicked, and the window returns the focus it found.
+  if (!dialog.open) focusWalks()
   openWindow(
     'choices',
     spot.name,

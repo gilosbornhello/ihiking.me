@@ -581,9 +581,11 @@ button.gap::after,.pair button::after,.place button::after {
   .actions button::after {transform:translate(-50%,calc(-50% - 4px))}
 }
 /* On the wider ones the next-route button stands right above a view button. One whole
-   pixel between their margins leaves each of them its 44. */
+   pixel between their margins leaves each of them its 44. The words in the header reach a
+   fraction of a pixel below it, so both rows stand 2 px lower than on phones. */
 @media(min-width:761px) and (max-height:530px) and (orientation:landscape) {
-  .lens {top:99px}
+  .switch {top:56px}
+  .lens {top:101px}
 }
 
 /* On short screens the open profile leaves the column of map tools free. */
