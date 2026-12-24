@@ -30,7 +30,7 @@ export function drawCompanion(
   for (const pt of other.path) {
     const p = project(pt)
     if (p.visible) {
-      if (!following && narrow(w)) {
+      if (!following) {
         const from = prev ?? p
         const steps = Math.min(200, Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / 4)) || 1
         for (let k = 1; k <= steps; k++) {
@@ -74,7 +74,7 @@ export function drawCompanion(
       ctx.textBaseline = 'middle'
       ctx.fillStyle = '#f2f6f4'
       ctx.fillText(text, box.left + 8, p.y + 1)
-      if (narrow(w)) avoid.push(box)
+      avoid.push(box)
       break
     }
   }
@@ -169,8 +169,12 @@ export function drawPath(
   const dashes = avoid.filter((b) => b.line)
   const taken = avoid.filter((b) => !b.line)
   const crossed = (b: Box) =>
-    hits(b, dashes) ||
     drawn.some((p) => p.x > b.left - 3 && p.x < b.right + 3 && p.y > b.top - 3 && p.y < b.bottom + 3)
+  // Where every place hides some of the dashed route, the one that hides the least.
+  const hidden = (b: Box) => {
+    const n = dashes.filter((d) => hits(b, [d])).length
+    return n && 1 + n / dashes.length
+  }
   // From a mark to the nearest edge of its label.
   const tie = (p: Pixel, b: Box) => ({ x: clamp(p.x, b.left, b.right), y: clamp(p.y, b.top, b.bottom) })
   let first: { p: Pixel; box: Box } | undefined
@@ -210,7 +214,8 @@ export function drawPath(
         (hits(b, taken) ? 4 : 0) +
         (first && (struck(p, b, first.box) || struck(first.p, first.box, b)) ? 3 : 0) +
         (mark && struck(p, b, mark) ? 3 : 0) +
-        (crossed(b) ? 2 : 0)
+        (crossed(b) ? 2 : 0) +
+        hidden(b)
       let least = cost(box)
       // Further away also further to the side, and only then straight above or below that.
       for (const lean of [1, 0])
@@ -224,8 +229,9 @@ export function drawPath(
               const c = cost(next)
               if (c < least) [box, least] = [next, c]
             }
-      // Still no free place on a very narrow screen: the nearest one in any direction.
-      if (least && narrow(w)) {
+      // Still no free place on a very narrow screen or beside a second route: the nearest one
+      // in any direction.
+      if (least && (narrow(w) || paired)) {
         const panel = document.querySelector('#profile')?.getBoundingClientRect()
         let nearest = 140
         for (let y = 5; y <= h - 5 - height; y += 3)

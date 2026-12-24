@@ -1,5 +1,5 @@
-// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano]
+// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines]
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -45,10 +45,11 @@ async function share(list, run) {
     for (let item; (item = queue.shift()) !== undefined; ) await run(item)
   }))
 }
-async function open(w, h) {
+async function open(w, h, script) {
   const small = w <= 760 || h <= 530
   const context = await browser.newContext({ viewport: { width: w, height: h }, ...(small ? { hasTouch: true, isMobile: true } : {}) })
   await context.route((url) => !url.href.startsWith(site), (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<body style="margin:0;height:100vh;background:linear-gradient(#58a,#8a6)">全景替身</body>' }))
+  if (script) await context.addInitScript(script)
   const page = await context.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror', (e) => failures.push('页面错误 ' + e.message))
@@ -210,7 +211,97 @@ async function pano() {
   report('全景高度', rows)
 }
 
-const groups = { contrast, pano }
+// 记下最近一帧画布上的标签、引线、起终点圆、亮线和对照虚线。
+const record = () => {
+  const pen = CanvasRenderingContext2D.prototype
+  const { clearRect, roundRect, moveTo, lineTo, arc, stroke } = pen
+  const { moveTo: start, lineTo: go } = Path2D.prototype
+  const fresh = () => ({ labels: [], leaders: [], rings: [], lime: [], dashed: [] })
+  window.frame = fresh()
+  const own = (c) => c.canvas.id === 'track'
+  let from
+  Path2D.prototype.moveTo = function (x, y) { (this.points ??= []).push([x, y, 1]); return start.call(this, x, y) }
+  Path2D.prototype.lineTo = function (x, y) { (this.points ??= []).push([x, y, 0]); return go.call(this, x, y) }
+  pen.clearRect = function (...a) { if (own(this)) window.frame = fresh(); return clearRect.apply(this, a) }
+  pen.roundRect = function (x, y, w, h, ...a) { if (own(this)) window.frame.labels.push([x, y, x + w, y + h]); return roundRect.call(this, x, y, w, h, ...a) }
+  pen.moveTo = function (x, y) { from = [x, y]; return moveTo.call(this, x, y) }
+  pen.lineTo = function (x, y) { if (own(this)) window.frame.leaders.push([...from, x, y]); return lineTo.call(this, x, y) }
+  pen.arc = function (x, y, r, ...a) { if (own(this) && r === 6.5) window.frame.rings.push([x, y]); return arc.call(this, x, y, r, ...a) }
+  pen.stroke = function (path) {
+    if (own(this) && path?.points) {
+      if (this.getLineDash().length) window.frame.dashed = path.points
+      else if (path.points.length > 5 && !window.frame.lime.length) window.frame.lime = path.points
+    }
+    return path ? stroke.call(this, path) : stroke.call(this)
+  }
+}
+const trio = { 'west-lake': '五云山经十里琅珰', fengzhe: '老和山游步道', 'west-lake-heart': '宝石山葛岭段', biaoyi: '凤凰山段' }
+// 12 个对照方向，平面和立体：起终点标签不盖对照虚线、主线、圆、按钮和文字，引线不穿过另一端。
+async function lines() {
+  const rows = []
+  const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [740, 360], [844, 390], [768, 1024], [1440, 900]]
+  const ids = Object.keys(trio)
+  await share(sizes.flatMap(([w, h]) => ids.map((id) => [w, h, id])), async ([w, h, id]) => {
+    const page = await open(w, h, record)
+    const look = async (what) => {
+      await settle(page)
+      const bad = await page.evaluate(() => {
+        const { labels, leaders, rings, lime, dashed } = window.frame
+        const walk = (points) => points.flatMap(([x, y, move], i) => {
+          if (move || !i) return [[x, y]]
+          const [a, b] = points[i - 1], n = Math.ceil(Math.hypot(x - a, y - b)) || 1
+          return Array.from({ length: n }, (_, k) => [a + ((x - a) * (k + 1)) / n, b + ((y - b) * (k + 1)) / n])
+        })
+        const inside = ([x, y], [l, t, r, b], pad = 0) => x > l - pad && x < r + pad && y > t - pad && y < b + pad
+        const ends = labels.slice(-2), bad = []
+        if (ends.length !== 2 || rings.length !== 2 || dashed.length < 2) return ['没有画全']
+        const all = walk(dashed), main = walk(lime)
+        const names = ['起点', '终点']
+        ends.forEach((box, i) => {
+          const hidden = all.filter((p) => inside(p, box)).length, own = main.filter((p) => inside(p, box)).length
+          if (hidden) bad.push(`${names[i]}标签盖住虚线 ${Math.round((hidden / all.length) * 100)}%`)
+          if (own) bad.push(`${names[i]}标签盖住主线 ${Math.round((own / main.length) * 100)}%`)
+          if (rings.some((p) => inside(p, box, 6))) bad.push(names[i] + '标签压到圆')
+          for (const other of labels) if (other !== box && box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]) bad.push(names[i] + '标签和别的标签相叠')
+          const line = walk([[...leaders.at(-2 + i).slice(0, 2), 1], [...leaders.at(-2 + i).slice(2), 0]])
+          if (line.some((p) => inside(p, ends[1 - i]))) bad.push(names[i] + '引线穿过另一端的标签')
+          const [x, y] = rings[1 - i]
+          if (Math.hypot(rings[0][0] - rings[1][0], rings[0][1] - rings[1][1]) > 24 && line.some((p) => Math.hypot(p[0] - x, p[1] - y) < 7.6)) bad.push(names[i] + '引线穿过另一端的圆')
+          for (const e of document.querySelectorAll('.lens button,.switch,#controls,header,#route h1,.pair,.ground,.stats>*,.actions button,.place button,#profile')) {
+            if (!e.checkVisibility({ visibilityProperty: true })) continue
+            const r = e.getBoundingClientRect()
+            if (box[0] < r.right - 1 && box[2] > r.left + 1 && box[1] < r.bottom - 1 && box[3] > r.top + 1) bad.push(`${names[i]}标签碰到 ${e.id || e.className || e.tagName}`)
+          }
+        })
+        return bad
+      })
+      add(rows, `${w}×${h} ${what}`, !bad.length, bad.join('、'))
+      if (process.env.SHOTS) await page.screenshot({ path: join(out, `对照-${w}×${h}-${what}.jpg`), type: 'jpeg', quality: 80 })
+    }
+    try {
+      await page.goto(`${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      let flat = false
+      for (const other of ids.filter((x) => x !== id)) {
+        await page.locator('.place .spots').click()
+        await page.locator(`dialog.choices[open] [data-compare="${other}"]`).click()
+        await page.locator('.pair.chosen', { hasText: trio[other] }).waitFor()
+        for (let i = 0; i < 2; i++) {
+          await look(`${flat ? '平面' : '立体'} ${id} 对照 ${other}`)
+          if (!i) await page.locator('[data-act=flat]').click()
+          if (!i) flat = !flat
+        }
+      }
+    } catch (e) {
+      add(rows, `${w}×${h} ${id} 中断`, false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
+  report('对照标签', rows)
+}
+
+const groups = { contrast, pano, lines }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {

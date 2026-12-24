@@ -924,10 +924,12 @@ export class Stage {
       if (bar.textContent !== text) bar.textContent = text
       bar.style.width = Math.round(metres / mpp) + 'px'
     }
-    // On phones and tablets the buttons and text around the map leave little room.
+    // On phones and tablets the buttons and text around the map leave little room. With a
+    // second route the ends may lie anywhere, on a large screen and beside the profile too.
+    const pair = !!this.other && !this.following
     const avoid =
-      w <= 1050 && !this.following
-        ? [...document.querySelectorAll('.lens button, article, .chosen + .ground, #controls, .switch, header')].map((e) => e.getBoundingClientRect())
+      (w <= 1050 || pair) && !this.following
+        ? [...document.querySelectorAll('.lens button, article, .chosen + .ground, #controls, .switch, header' + (pair ? ', #profile' : ''))].map((e) => e.getBoundingClientRect())
         : []
     // The words of the scale stand above its bar and may be wider than it.
     const rule = avoid.length ? bar?.getBoundingClientRect() : undefined
@@ -939,10 +941,11 @@ export class Stage {
     const low = !this.following && w <= 760 && h <= 530 && w > h && choicesOf(id).length > 0 && !companionOf(id)
     const floor = low && this.isFlat ? [{ left: 0, right: w, top: h * 0.8, bottom: h }] : []
     // In 3D with a second route they only keep off the corner of its button, 44 px wide, 62 px
-    // from the right and 15 px from the bottom, and off the circles of both ends. Folding draws
-    // no new frame, so the corner is always kept.
-    if (low && chosen) {
-      floor.push({ left: w - 110, right: w, top: h - 63, bottom: h })
+    // from the right and 15 px from the bottom. Folding draws no new frame, so the corner is
+    // always kept.
+    if (low && chosen) floor.push({ left: w - 110, right: w, top: h - 63, bottom: h })
+    // And off the circles of both ends.
+    if (pair) {
       for (const f of [0, 1]) {
         const { x, y } = project(at(this.path, f))
         floor.push({ left: x - 8, right: x + 8, top: y - 8, bottom: y + 8 })
