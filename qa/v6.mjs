@@ -113,6 +113,21 @@ const lines = (page) => page.evaluate(() => {
   }
   return { lime, pale, print }
 })
+// 镜头的全部依据：叠加画布的完整无损图、朝向、比例尺和模式。做法与 trust.mjs 相同。
+// 不读像素：Chrome 连读两次 getImageData 会差 1，还会把画布转成 CPU 绘制。
+const camera = (page) => page.evaluate(() => {
+  const track = document.querySelector('#track')
+  const scale = document.querySelector('#mapScale')
+  const blank = Object.assign(document.createElement('canvas'), { width: track.width, height: track.height })
+  const overlay = track.toDataURL()
+  return {
+    overlay,
+    drawn: overlay !== blank.toDataURL(),
+    yaw: document.querySelector('#needle').style.transform,
+    scale: scale.textContent + ' ' + scale.style.width,
+    mode: ['flat-mode', 'walking', 'tour'].filter((name) => document.querySelector('#atlas').classList.contains(name)).join(),
+  }
+})
 const state = (page) => page.evaluate(() => ({
   id: new URLSearchParams(location.search).get('trail') ?? location.pathname.split('/')[2],
   url: location.href,
@@ -340,26 +355,32 @@ async function viewer() {
   await share(ids, async (id) => {
     const check = job(rows, names[id])
     const other = ids.find((x) => x !== id)
-    const page = await open(phone(390, 844))
+    // 触屏上先走系统分享。换成替身，只记下交给它的文案和地址，不弹真实面板。
+    const page = await open(phone(390, 844), () => {
+      Object.defineProperty(navigator, 'share', { value: async ({ text, url }) => void (window.sent = { text, url }), configurable: true })
+    })
     await guard(check, async () => {
       await visit(page, `?trail=${id}&at=0.250000`)
       await choose(page)
       await compare(page, other)
-      const before = { ...(await state(page)), ...(await lines(page)) }
+      const before = { ...(await state(page)), ...(await camera(page)) }
       await page.press('#route [data-act=real]')
       await page.locator('dialog.real[open]').waitFor()
       await page.waitForFunction(() => document.querySelector('dialog.real[open] .vista img')?.naturalWidth > 0)
       await page.press('dialog.real .leave')
       await page.locator('dialog.real').waitFor({ state: 'detached' })
       await settle(page)
-      const after = { ...(await state(page)), ...(await lines(page)) }
+      const after = { ...(await state(page)), ...(await camera(page)) }
       check('里程误差不超过 10 米', Math.abs(after.seek - before.seek) * trail(id).length <= 10)
-      check('镜头和两条线不变', after.print === before.print && after.legend === before.legend, `${before.print} ${after.print}`)
+      // 整张图逐字比较，记录里只写长度。
+      const brief = ({ overlay, legend, yaw, scale, mode }) => JSON.stringify({ 图长: overlay.length, legend, yaw, scale, mode })
+      check('镜头和两条线不变', before.drawn && ['overlay', 'legend', 'yaw', 'scale', 'mode'].every((k) => after[k] === before[k]), `图${after.overlay === before.overlay ? '相同' : '不同'} ${brief(before)} ${brief(after)}`)
       await page.press('#route [data-act=share]')
-      await page.waitForFunction(() => window.copied || document.querySelector('.share-panel[open]'))
-      const text = await page.evaluate(() => window.copied ?? document.querySelector('#share-text').value)
+      const sent = await (await page.waitForFunction(() => window.sent)).jsonValue()
+      const text = sent.text + '\n' + sent.url
       const link = new URL(text.split('\n').at(-1))
       check('分享只带当前路线', link.pathname === `/r/${id}/` && !text.includes(names[other]) && [...link.searchParams.keys()].every((k) => ['trail', 'at'].includes(k)), text)
+      check('分享带着当前路线和里程', link.searchParams.get('trail') === id && Number(link.searchParams.get('at')) === 0.25, link.search)
     })
     await page.context().close()
   })
@@ -501,6 +522,30 @@ async function fail() {
   report('失败', rows)
 }
 
+// 平面图上亮线和起点圆有多少像素落在走法按钮的位置，按钮会盖住它们。
+const covered = (page) => page.evaluate((selector) => {
+  const canvas = document.querySelector('#track')
+  const b = document.querySelector(selector).getBoundingClientRect()
+  const c = canvas.getBoundingClientRect()
+  const k = canvas.width / c.width
+  const { data } = canvas.getContext('2d').getImageData(Math.floor((b.x - c.x) * k), Math.floor((b.y - c.y) * k), Math.ceil(b.width * k), Math.ceil(b.height * k))
+  let n = 0
+  for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - 208) < 6 && Math.abs(data[i + 1] - 251) < 6 && Math.abs(data[i + 2] - 98) < 8) n++
+  return n
+}, spots)
+// 路线文字的右边到展开的剖面还有多少像素。按文字本身量，溢出外框的也算。
+const beside = (page) => page.evaluate(() => {
+  const range = document.createRange()
+  const right = [...document.querySelectorAll('#route h1,.pair>*,.stats>*')].map((e) => {
+    range.selectNodeContents(e)
+    return range.getBoundingClientRect().right
+  })
+  return document.querySelector('#profile').getBoundingClientRect().left - Math.max(...right)
+})
+const topOf = (page) => page.locator('article').evaluate((e) => e.getBoundingClientRect().top)
+// 每条主线各配一条对照。
+const mates = { 'west-lake': 'fengzhe', fengzhe: 'west-lake', 'west-lake-heart': 'west-lake', biaoyi: 'fengzhe' }
+
 // 各种尺寸：入口、弹窗每个按钮、图例和展开的剖面都点得到、不相碰、不横向溢出。
 async function low() {
   const rows = []
@@ -508,8 +553,7 @@ async function low() {
     const touch = w <= 844
     const page = await open(touch ? phone(w, h) : { viewport: { width: w, height: h } })
     await guard(job(rows, `${w}×${h}`), async () => {
-      for (const id of ['west-lake', 'fengzhe']) {
-        const other = id === 'west-lake' ? 'fengzhe' : 'west-lake'
+      for (const [id, other] of Object.entries(mates)) {
         const check = job(rows, `${w}×${h} ${names[id]}`)
         // 320 只要求可用，360 起按钮至少 44×44。
         const size = async (where) => {
@@ -541,15 +585,28 @@ async function low() {
         await size('对照后')
         await apart('对照后')
         await shot(page, `${w}×${h}-${id}-对照`)
+        const solid = await topOf(page)
         await page.press('[data-act=flat]')
         await settle(page)
+        await size('平面对照')
         await apart('平面对照')
+        check('平面对照的外围说明看得见', await page.locator('.ground').isVisible())
+        if (w <= 760 && h > w) {
+          const flat = await topOf(page)
+          check('外围说明不把文字顶高', flat >= solid - 1, `${solid} ${flat}`)
+          const n = await covered(page)
+          check('起点圆不压在走法按钮上', n === 0, n)
+        }
         await shot(page, `${w}×${h}-${id}-平面`)
         await page.press('[data-act=flat]')
         await page.press('[data-act=fold]')
         await settle(page)
         await size('剖面切换后')
         await apart('剖面切换后')
+        if (h <= 530 && w > h) {
+          const space = await beside(page)
+          check('文字离展开的剖面至少 6 像素', space >= 6, space)
+        }
         check('仍只有一张剖面', (await state(page)).graphs === 1)
         await shot(page, `${w}×${h}-${id}-剖面`)
         await page.press('[data-act=fold]')

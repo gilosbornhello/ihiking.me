@@ -17,6 +17,10 @@
 .walks dd {margin:0;font-size:15px;font-weight:700;line-height:1.4;white-space:nowrap;font-variant-numeric:tabular-nums}
 .walks dd small {font-size:11px;font-weight:500}
 .walks button,.say button {flex:none;min-width:52px;min-height:44px;padding:0 10px;border:1px solid #d0fb6270;border-radius:22px;color:var(--accent);font-size:13px;font-weight:650}
+/* The edge of the list may cut a pixel off a button, and so may a round corner. A margin
+   nobody sees keeps 44 by 44 px. It is less than half the gap between two buttons. */
+.walks button,.say button {position:relative}
+.walks button::after,.say button::after {content:'';position:absolute;inset:-4px -3px}
 .say {display:flex;flex:none;align-items:center;gap:8px;padding:6px 20px;border-top:1px solid #ffffff24;font-size:13px;line-height:1.4}
 .say:empty {padding:0;border:0}
 .say span {flex:1;min-width:0}
