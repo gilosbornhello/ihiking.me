@@ -99,8 +99,27 @@ export const aliases: Record<string, string[]> = {
     '八都岕十里古银杏长廊',
   ],
   dayangrabbit: ['太阳山兔子线'],
+  // Titles used before V6. They only lead here, the map does not prove those walks.
+  'west-lake': ['西湖十里琅珰'],
+  fengzhe: ['风浙线老和山段'],
+  'west-lake-heart': ['西湖爱心线宝石山段'],
 }
-const nearbyPlaces: Record<string, string> = { wufengshan: '木渎 白象湾' }
+// Words that find a route without naming it, some from descriptions before V6.
+const nearbyPlaces: Record<string, string> = {
+  wufengshan: '木渎 白象湾',
+  'west-lake': '龙井茶园',
+  fengzhe: '桃源岭 灵峰山',
+  'west-lake-heart': '北山街 俯瞰西湖',
+  biaoyi: '九华山 老玉皇宫',
+}
+
+// Title and second name of a row. Under the title of the classic list, the segment
+// really drawn is always named as well.
+export function entryNames({ trail: t, classic: c }: Listing, classic: boolean): [string, string] {
+  if (!t || !c || c.name === t.name) return [t?.name ?? c?.name ?? '', '']
+  if (classic) return [c.name, '展示 ' + t.name]
+  return [t.name, t.name.includes(c.name) && !isKind(t, 'related') ? '' : '清单 · ' + c.name]
+}
 
 // Ends of the drawn track, in the words of its description or of the notes in data/.
 // What neither of them names stays unknown. qa/v5.test.mjs checks each against its source.

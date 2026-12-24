@@ -6,6 +6,7 @@ import {
   coverageOf,
   directory,
   enterMatch,
+  entryNames,
   explicitMatch,
   domestic as china,
   hasMedia,
@@ -109,12 +110,9 @@ function entry(
     <span class="waiting">待补 3D</span></div>`
       : ''
   const coverage = coverageOf(t)
-  const specific = isKind(t, 'related')
-  const alternate = c && c.name !== t.name && (!t.name.includes(c.name) || specific)
   const viewed = current.id === t.id
   const walk = walkOf(t.id)
-  const label = classic && c ? c.name : t.name
-  const other = alternate && c ? (classic ? '展示 ' + t.name : '清单 · ' + c.name) : ''
+  const [label, other] = entryNames({ trail: t, classic: c }, classic)
   const badge = hasMedia(t)
     ? `<span class="media-tag">${camera}${stopLabel(t.id) || (t.panorama ? '360° 全景' : '实景')}</span>`
     : ''
