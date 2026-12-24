@@ -246,7 +246,7 @@ function paint(t: Trail) {
       <p class="intro ${t.description.includes('管控') ? 'restricted' : ''}">${t.description}</p>
       <div class="stats">
         <div><small>${icon('Route', 16)}本段里程</small><strong>${length}</strong> km</div>
-        ${!ascent ? '' : `<div><small>${icon('TrendingUp', 16)}估算爬升</small><strong>${ascent}</strong> m</div>`}
+        ${!ascent && t.peak - t.low < 50 ? '' : `<div><small>${icon('TrendingUp', 16)}估算爬升</small><strong>${ascent || '未知'}</strong>${ascent && ' m'}</div>`}
         <div><small>${icon('MountainSnow', 16)}最高海拔</small><strong>${meters(t.peak)}</strong> m</div>
       </div>
       <div class="actions">

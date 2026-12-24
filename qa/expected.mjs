@@ -5,6 +5,8 @@ const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta
 export const trails = read('public/catalog.json')
 const ground = read('data/street-views.json')
 export const low = ['li-river', 'qingdao', 'suzhou-creek', 'santaishan', 'qingshanhu', 'nanhuang', 'dingshan']
+// 爬升写未知的：起伏不到 50 米的，和网格太粗、爬升偏高的博南古道。
+export const vague = [...low, 'bonan']
 // 起终点另由 v5.test.mjs 逐个对照路线说明和选线文档的原话。
 export const ends = Object.fromEntries(Object.entries(read('data/walks.json')).map(([id, [from, to]]) => [id, [from, to]]))
 Object.assign(ends, {
@@ -26,7 +28,7 @@ export const oneway = {
 }
 export function expected(t) {
   const length = `本段 ${(t.length / 1000).toFixed(1)} km`
-  const climb = low.includes(t.id) ? '爬升未知' : `爬升约 ${t.ascent.toLocaleString('en-US')} m`
+  const climb = vague.includes(t.id) ? '爬升未知' : `爬升约 ${t.ascent.toLocaleString('en-US')} m`
   const metres = [...(t.photoCount ? read(`public/views/${t.id}.json`) : []), ...(ground[t.id] ?? [])].map((v) => v.metres)
   const edges = [0, ...metres.sort((a, b) => a - b), t.length]
   const [from, to] = edges.slice(1).map((b, i) => [edges[i], b]).reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a))

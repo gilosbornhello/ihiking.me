@@ -54,6 +54,14 @@ export function coverage(trail: string, length: number) {
   return { photos, spheres, gap, empty: !photos.length && !spheres.length }
 }
 
+// 65 km on a grid of 146 m: the track catches the slopes beside it, and the ascent comes
+// out about 30 % too high. data/verified.json says so to the reader.
+const coarse = new Set(['bonan'])
+// The ascent as shown, or nothing when it is not known: on nearly flat routes it is
+// within the error of the elevation. Never read t.ascent for display or comparison.
+export const climb = (t: Trail) =>
+  t.peak - t.low < 50 || coarse.has(t.id) ? '' : meters(t.ascent)
+
 // How long and how hard the route is, and its longest stretch without pictures.
 // The route page, the viewers, the shared pages and the words sent with a link
 // all read these, so they cannot disagree.
@@ -61,7 +69,7 @@ export function figures(t: Trail) {
   const views = coverage(t.id, t.length)
   return {
     length: km(t.length),
-    ascent: t.peak - t.low < 50 ? '' : meters(t.ascent),
+    ascent: climb(t),
     gap: views && !views.empty ? views.gap : '',
   }
 }

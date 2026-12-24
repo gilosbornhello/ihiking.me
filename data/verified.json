@@ -55,10 +55,9 @@
     {
       "id": "suzhou-creek",
       "kind": "relief",
-      "basis": "GLO-30、NASADEM 两套高程在这里的高差是 7、34 m，城市河岸本来就平。ALOS 受高楼影响，没有采用",
+      "basis": "只有 GLO-30 一套可用，沿线高差 7 m，城市河岸本来就平",
       "sources": [
-        "https://registry.opendata.aws/copernicus-dem/",
-        "https://planetarycomputer.microsoft.com/dataset/nasadem"
+        "https://registry.opendata.aws/copernicus-dem/"
       ],
       "date": "2026-12-25",
       "track": "f3ae7c04a3ff73c716d0b204918a7a06f57f59ab15b9f84ec8f9946723f3b9a8",
@@ -93,7 +92,7 @@
     {
       "id": "yubeng",
       "kind": "slope",
-      "basis": "GLO-30、ALOS、NASADEM 三套高程在此处的坡度是 81%、83%、66%，山路陡，但没有异常",
+      "basis": "按不短于 30 m 的一段算，GLO-30、ALOS、NASADEM 三套高程在此处的坡度是 81%、83%、66%，山路陡，但没有异常",
       "sources": [
         "https://registry.opendata.aws/copernicus-dem/",
         "https://planetarycomputer.microsoft.com/dataset/alos-dem",
@@ -106,7 +105,7 @@
     {
       "id": "fanjing",
       "kind": "slope",
-      "basis": "全程是石阶，GLO-30、ALOS、NASADEM 三套高程在此处的坡度是 102%、92%、111%，石阶本来就陡",
+      "basis": "全程是石阶，按不短于 30 m 的一段算，GLO-30、ALOS、NASADEM 三套高程在此处的坡度是 102%、92%、111%，石阶本来就陡",
       "sources": [
         "https://registry.opendata.aws/copernicus-dem/",
         "https://planetarycomputer.microsoft.com/dataset/alos-dem",
@@ -200,6 +199,17 @@
       "date": "2026-12-25",
       "track": "c83259302aa6c503841161d72fda42c8d04f0468d56edd670ffcbf43c12548df",
       "terrain": "2b9602051661f6ec5c894753778215051605701459566b74dc30af3412749411"
+    },
+    {
+      "id": "bonan",
+      "text": "路线长，地形网格每格 146 m，按网格算出的爬升 3,745 m 偏高。按原始高程沿线计算约 2,900–3,000 m，待核。",
+      "sources": [
+        "https://registry.opendata.aws/copernicus-dem/",
+        "https://planetarycomputer.microsoft.com/dataset/alos-dem"
+      ],
+      "date": "2026-12-25",
+      "track": "a454c0f9d3d87a27d00fcc3d2989668b98cc0bd1629c1c54c329bcd60a91a041",
+      "terrain": "f00fcac867574b2f9104a0a3e13a379f0064356ccd838270b34886cd37e02afd"
     }
   ]
 }

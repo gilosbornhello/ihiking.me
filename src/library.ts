@@ -23,12 +23,12 @@ import {
   type Scope,
 } from './directory'
 import { destinations, type Destination } from './destinations'
-import { el, icon, km, meters, pad, tool } from './icons'
+import { el, icon, km, pad, tool } from './icons'
 import type { Trail } from './model'
 import { copyText, systemShare } from './report'
 import type { Detail } from './routes'
 import { origins, type Origin } from './sources'
-import { headline, replies, replyText, shareText } from './stations'
+import { climb, headline, replies, replyText, shareText } from './stations'
 
 const dialog = el<HTMLDialogElement>('dialog')
 const close = tool('close', '关闭', 'X')
@@ -140,7 +140,7 @@ function entry(
     <span class="entry-title">${label} ${saved.has(t.id) ? icon('Bookmark', 14, true) : ''}
       ${badge}
       <small class="ends">${rangeOf(walk)}</small>
-      <small>本段 ${km(t.length)} km · 估算爬升${t.peak - t.low < 50 ? '未知' : ' ' + meters(t.ascent) + ' m'} · <span class="coverage">${coverage}</span></small>
+      <small>本段 ${km(t.length)} km · 估算爬升${climb(t) ? ` ${climb(t)} m` : ' 未知'} · <span class="coverage">${coverage}</span></small>
       <small>${where(t)} · ${walk.back}${linked ? ' · 没有站内实景' : ''}</small>
       ${other ? `<small class="also">${other}</small>` : ''}</span>
     ${viewed ? icon('Check', 18) : icon('ChevronRight', 17)}
