@@ -189,6 +189,17 @@ export function drawPath(
     }
     return false
   }
+  // A leader is as white as the dashes, and lying on them it reads as part of that route.
+  const over = (p: Pixel, b: Box) => {
+    const q = tie(p, b),
+      long = Math.hypot(q.x - p.x, q.y - p.y)
+    for (let d = 12; d < long; d += 2) {
+      const x = lerp(p.x, q.x, d / long),
+        y = lerp(p.y, q.y, d / long)
+      if (dashes.some((o) => x > o.left && x < o.right && y > o.top && y < o.bottom)) return true
+    }
+    return false
+  }
   function label(p: Pixel, title: string, finish: boolean, mate: Pixel | null) {
     // The mark of the other end, unless both stand on one spot.
     const mark = mate && Math.hypot(mate.x - p.x, mate.y - p.y) > 24 && { left: mate.x - 8, right: mate.x + 8, top: mate.y - 8, bottom: mate.y + 8 }
@@ -215,7 +226,8 @@ export function drawPath(
         (first && (struck(p, b, first.box) || struck(first.p, first.box, b)) ? 3 : 0) +
         (mark && struck(p, b, mark) ? 3 : 0) +
         (crossed(b) ? 2 : 0) +
-        hidden(b)
+        hidden(b) +
+        (dashes.length && over(p, b) ? 0.5 : 0)
       let least = cost(box)
       // Further away also further to the side, and only then straight above or below that.
       for (const lean of [1, 0])
