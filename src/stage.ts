@@ -936,8 +936,18 @@ export class Stage {
     // On the flat map of a phone held sideways the walks of a destination picked by hand reach
     // down to the dark at the bottom, where the folded profile stands. The ends are named above it.
     const { id } = this.trail
-    const low = this.isFlat && w <= 760 && h <= 530 && w > h && choicesOf(id).length > 0 && !companionOf(id)
-    const floor = low && !this.following ? [{ left: 0, right: w, top: h * 0.8, bottom: h }] : []
+    const low = !this.following && w <= 760 && h <= 530 && w > h && choicesOf(id).length > 0 && !companionOf(id)
+    const floor = low && this.isFlat ? [{ left: 0, right: w, top: h * 0.8, bottom: h }] : []
+    // In 3D with a second route they only keep off the corner of its button, 44 px wide, 62 px
+    // from the right and 15 px from the bottom, and off the circles of both ends. Folding draws
+    // no new frame, so the corner is always kept.
+    if (low && chosen) {
+      floor.push({ left: w - 110, right: w, top: h - 63, bottom: h })
+      for (const f of [0, 1]) {
+        const { x, y } = project(at(this.path, f))
+        floor.push({ left: x - 8, right: x + 8, top: y - 8, bottom: y + 8 })
+      }
+    }
     drawPath(
       ctx,
       w,

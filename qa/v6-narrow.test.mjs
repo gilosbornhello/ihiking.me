@@ -197,6 +197,31 @@ test('平面单线和对照 12 个方向：起终点标签在底部暗区之上�
     }
   }
 })
+test('3D 对照 12 个方向：起终点标签不碰收起的剖面按钮，也不盖住起终点圆', async () => {
+  for (const [a, b] of pairs) {
+    const stage = await show(a, true)
+    assert.equal((await stage.compare(b)).state, 'drawn')
+    for (const [w, h] of sizes) {
+      const { article, fold, tools } = layout(w, h)
+      const what = `${w}×${h} 3D ${a} 对照 ${b}`
+      boxes = { article, '.lens button': tools }
+      paint(stage, w, h)
+      boxes = {}
+      assert.equal(stage.isFlat, false)
+      // 3D 对照不在图上写另一条的名字，只有起点和终点两块。
+      assert.equal(labels.length, 2, what)
+      const line = pixels(stage, stage.path, w, h)
+      for (const box of labels) {
+        assert.ok(!meet(box, fold), `${what} 标签压住剖面按钮 ${JSON.stringify([box, fold])}`)
+        assert.ok(!meet(box, tools) && !meet(box, article), `${what} 标签压住地图工具或文字 ${JSON.stringify(box)}`)
+        assert.ok(box.left >= 5 && box.right <= w - 5 && box.top >= 5 && box.bottom <= h - 5, `${what} 标签出屏 ${JSON.stringify(box)}`)
+        for (const p of [line[0], line.at(-1)])
+          assert.ok(!meet(box, { left: p.x - ring, right: p.x + ring, top: p.y - ring, bottom: p.y + ring }), `${what} 标签盖住起终点圆 ${JSON.stringify([box, p])}`)
+      }
+      assert.ok(!meet(labels[0], labels[1]), `${what} 两块标签相叠`)
+    }
+  }
+})
 test('平面单线：遮罩和对照时相同，不压暗地图；漫游和其他屏幕不变', () => {
   const single = '#atlas.flat-mode:not(.tour):has(.place .spots) .veil'
   for (const [w, h] of sizes) {
