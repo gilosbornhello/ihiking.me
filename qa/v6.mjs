@@ -1,5 +1,5 @@
 // V6 浏览器验收：西湖群山四条走法的入口、弹窗、12 个对照方向、替换取消、清单、实景往返、2D/3D、失败和矮屏。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v6.mjs [routes pairs switch badu search viewer modes fail low]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v6.mjs [routes pairs switch badu search viewer modes fail low recovery]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。ENGINE=webkit 换 WebKit。
 // 外部请求一律用替身并记为失败，不联网。同时最多开两个页面。每条路线的耗时写在「耗时.json」。
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -621,7 +621,141 @@ async function low() {
   report('尺寸', rows)
 }
 
-const groups = { routes, pairs, switch: change, badu, search, viewer, modes, fail, low }
+// 卡07：断网后重试要做完原来的换线、后选的赢、外围可以恢复、直接对照也记得来源。
+async function recovery() {
+  const rows = []
+  const hold = () => { let open; const wait = new Promise((go) => (open = go)); return { open, wait, reached: false } }
+  const stall = (page, url, gate) => page.route(url, async (route) => { gate.reached = true; await gate.wait; await route.continue().catch(() => {}) })
+  const reached = async (gate) => { for (let i = 0; i < 200 && !gate.reached; i++) await new Promise((go) => setTimeout(go, 50)); if (!gate.reached) throw Error('请求没有发出') }
+  const cut = async (page, url) => {
+    const net = { broken: true }
+    await page.route(url, (route) => (net.broken ? route.abort('internetdisconnected') : route.continue()))
+    return net
+  }
+  const steps = (page) => page.evaluate(() => history.length)
+  const retry = '#status [data-act=retry]'
+  const find = async (page) => {
+    await page.press('[data-act=search]')
+    await page.fill('#q', '老和山')
+    await page.selectOption('#sort', 'short')
+    await page.press('dialog.library .spots')
+    await page.locator(row('biaoyi')).waitFor()
+  }
+  const kept = (page) => page.evaluate(() => document.querySelector('#q').value + '|' + document.querySelector('#sort').value)
+  const cases = {
+    详情断网后重试: async (page, check) => {
+      const net = await cut(page, '**/routes/fengzhe.json')
+      await visit(page, '?trail=west-lake')
+      const before = await steps(page)
+      await find(page)
+      await page.press(`${panel} [data-view=fengzhe]`)
+      await page.locator(retry).waitFor()
+      let now = await state(page)
+      check('失败时不偷换路线', now.title === trail('west-lake').name && now.id === 'west-lake', JSON.stringify(now))
+      net.broken = false
+      await page.press(retry)
+      await page.waitForURL((u) => u.searchParams.get('trail') === 'fengzhe')
+      await mapped(page)
+      now = await state(page)
+      check('地址和主线一致', now.title === trail('fengzhe').name && now.id === 'fengzhe', JSON.stringify(now))
+      check('历史只多一条', (await steps(page)) === before + 1)
+      await page.press('#route [data-act=share]')
+      const text = await (await page.waitForFunction(() => window.copied)).jsonValue()
+      check('分享的是当前路线', new URL(text.split('\n').at(-1)).searchParams.get('trail') === 'fengzhe', text)
+      await page.goBack()
+      await page.locator('dialog.library[open]').waitFor()
+      check('后退回到原来的搜索和排序', (await kept(page)) === '老和山|short', await kept(page))
+      await page.goForward()
+      await page.waitForURL((u) => u.searchParams.get('trail') === 'fengzhe')
+      await mapped(page)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await mapped(page)
+      check('刷新后仍是新路线', (await state(page)).title === trail('fengzhe').name)
+    },
+    地形断网后重试: async (page, check) => {
+      const net = await cut(page, '**/tracks/fengzhe.json')
+      await visit(page, '?trail=west-lake')
+      const before = await steps(page)
+      await choose(page)
+      await page.press(`${panel} [data-view=fengzhe]`)
+      await page.locator(retry).waitFor()
+      const now = await state(page)
+      check('文字和地址都是新路线', now.title === trail('fengzhe').name && now.id === 'fengzhe', JSON.stringify(now))
+      net.broken = false
+      await page.press(retry)
+      await mapped(page)
+      check('重试后画出路线，历史只多一条', (await lines(page)).lime > 100 && (await steps(page)) === before + 1)
+    },
+    后选的赢: async (page, check) => {
+      const [ground, text] = [hold(), hold()]
+      await stall(page, '**/tracks/fengzhe.json', ground)
+      await stall(page, '**/routes/biaoyi.json', text)
+      await visit(page, '?trail=west-lake')
+      const before = await steps(page)
+      await choose(page)
+      await page.press(`${panel} [data-view=fengzhe]`)
+      await reached(ground)
+      await choose(page)
+      await page.press(`${panel} [data-view=biaoyi]`)
+      await reached(text)
+      ground.open()
+      await page.waitForTimeout(650)
+      let now = await state(page)
+      check('先选的到了也不改标题和地址', now.title === trail('west-lake').name && now.id === 'west-lake', JSON.stringify(now))
+      text.open()
+      await page.waitForURL((u) => u.searchParams.get('trail') === 'biaoyi')
+      await mapped(page)
+      now = await state(page)
+      check('最后是后选的', now.title === trail('biaoyi').name && now.id === 'biaoyi', JSON.stringify(now))
+      check('历史只多一条', (await steps(page)) === before + 1)
+    },
+    外围断网后恢复: async (page, check) => {
+      const net = await cut(page, '**/horizon/west-lake.bin')
+      const taken = () => page.asked.filter((p) => p === '/horizon/west-lake.bin').length
+      await visit(page, '?trail=west-lake&at=0.400000')
+      const before = await state(page)
+      const alone = await lines(page)
+      await choose(page)
+      await page.press(`${row('fengzhe')} [data-compare]`)
+      const say = page.locator(`${panel} .say`, { hasText: '外围地形没有载入' })
+      await say.waitFor()
+      net.broken = false
+      await page.waitForTimeout(800)
+      check('不自动重取，也不说画了虚线', taken() === 1 && !(await state(page)).legend, taken())
+      await page.press(`${panel} .say [data-compare]`)
+      await page.locator('.pair.chosen', { hasText: names.fengzhe }).waitFor()
+      await settle(page)
+      check('点重试只取一次外围', taken() === 2, taken())
+      const now = await state(page)
+      check('主线、里程和地址不动', ['id', 'url', 'seek', 'title', 'length'].every((k) => now[k] === before[k]), JSON.stringify(now))
+      check('3D 画出虚线', (await lines(page)).pale > alone.pale + 100)
+      await shot(page, '恢复-3D')
+      await page.press('[data-act=flat]')
+      await settle(page)
+      check('平面图两条线和外围说明都在', (await lines(page)).lime > 100 && (await page.locator('.ground').isVisible()))
+      await shot(page, '恢复-平面')
+    },
+    直接对照记得来源: async (page, check) => {
+      await visit(page, '?trail=west-lake')
+      await find(page)
+      await compare(page, 'fengzhe')
+      await page.press('.switch [data-act=list]')
+      await page.locator('dialog.library[open]').waitFor()
+      check('搜索和排序还在', (await kept(page)) === '老和山|short', await kept(page))
+    },
+  }
+  const sizes = [desk, phone(390, 844)]
+  await share(sizes.flatMap((options) => Object.entries(cases).map(([name, work]) => [options, name, work])), async ([options, name, work]) => {
+    // 触屏上的系统分享会弹真实面板，换成复制。
+    const page = await open(options, () => Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }))
+    const check = job(rows, `${options.viewport.width} ${name}`)
+    await guard(check, () => work(page, check))
+    await page.context().close()
+  })
+  report('恢复', rows)
+}
+
+const groups = { routes, pairs, switch: change, badu, search, viewer, modes, fail, low, recovery }
 const wanted = process.argv.slice(2)
 const unknown = wanted.filter((name) => !groups[name])
 try {

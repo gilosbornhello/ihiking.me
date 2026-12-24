@@ -317,6 +317,11 @@ export class Stage {
       if (seq === this.request) this.arriving = false
     }
   }
+  // Give up the map on its way. The one on screen stays.
+  cancel() {
+    this.loading?.abort()
+    this.arriving = false
+  }
   private async arrive(t: Trail, small: boolean, seq: number) {
     this.dismiss()
     this.loading?.abort()
@@ -332,7 +337,7 @@ export class Stage {
     ])
     // A picture that takes long comes in later. The ground does not wait for it.
     ground.photo = picture && (await Promise.race([picture, wait(small ? 1500 : 8000)]))
-    if (seq !== this.request) return false
+    if (seq !== this.request || signal.aborted) return false
     this.route = t
     this.coarse = small
     this.refused = false
@@ -395,8 +400,8 @@ export class Stage {
     this.install()
   }
   // Its own recorded points on this terrain, never moved to meet the current route.
-  private lay({ id, points }: Second): Stage['other'] {
-    const { trail, data, broad } = this.ground!
+  private lay({ id, points }: Second, broad = this.ground!.broad): Stage['other'] {
+    const { trail, data } = this.ground!
     const name = choicesOf(id).find((c) => c.id === id)?.name
     if (!broad || !name) return
     try {
@@ -424,24 +429,38 @@ export class Stage {
     return !!this.ground && !this.arriving && !this.following && !this.hidden
   }
   // Draw another route of the same destination, in place of the one drawn before.
-  // Loads that one track and nothing else.
-  async compare(id: string): Promise<Compared> {
+  // Loads that one track and nothing else. With restore, a horizon that did not come with
+  // the map is loaded too, and joins the map only together with the line.
+  async compare(id: string, restore = false): Promise<Compared> {
     if (!this.comparable) return { state: 'failed', reason: 'not-ready' }
     const { broad, trail } = this.ground!
     if (id === trail.id || !choicesOf(trail.id).some((c) => c.id === id))
       return { state: 'failed', reason: 'not-grouped' }
     this.dismiss()
     if (this.other?.id === id) return { state: 'drawn', id }
-    if (!broad) return { state: 'failed', reason: 'no-surroundings' }
+    if (!broad && !restore) return { state: 'failed', reason: 'no-surroundings' }
     const control = (this.comparing = new AbortController())
+    const { signal } = control
     const current = () => control === this.comparing && this.comparable
     const late = setTimeout(() => control.abort(), 20000)
     try {
-      const second = await pointsOf(id, control.signal)
+      const track = pointsOf(id, signal)
+      // Without its horizon the map cannot take the line, whatever became of the track.
+      track.catch(() => {})
+      const found =
+        broad ?? (await surroundings('/horizon/' + trail.id + '.bin', signal).catch(() => undefined))
+      if (!current()) return { state: 'stale' }
+      if (!found) return { state: 'failed', reason: 'no-surroundings' }
+      const second = await track
       if (!current()) return { state: 'stale' }
       // The close view may have come in meanwhile, so this is the ground of now.
-      const next = second && this.lay(second)
+      const ground = this.ground!
+      const next = second && this.lay(second, ground.broad ?? found)
       if (!next) return { state: 'failed', reason: 'invalid' }
+      if (!ground.broad) {
+        ground.broad = found
+        this.install()
+      }
       this.pair(next)
       return { state: 'drawn', id }
     } catch {

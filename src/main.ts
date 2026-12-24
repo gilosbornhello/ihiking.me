@@ -355,17 +355,29 @@ function prepare(q: URLSearchParams, list = false): Promise<void> | undefined {
 }
 // Shared pages start with the light map.
 const shared = () => location.pathname.startsWith('/r/')
-async function select(t: Trail, then?: () => void) {
+// The latest request. An older one, even for the same route, has nothing more to say.
+let selecting: object | undefined
+// Then runs once the map is there. Settle runs each time just before the route is shown,
+// with its map or only its words. Resolves to false when a later choice came first.
+async function select(
+  t: Trail,
+  then?: () => void,
+  settle?: () => void,
+  again: () => unknown = () => select(t, then, settle),
+) {
+  const mine = (selecting = {})
   // Loading the map of the same route again does not answer for its pictures.
   if (!failed || t !== current) warn([])
   pending = t
+  stage.cancel()
   toastBox.hidden = true
   status.hidden = false
   status.textContent = '正在载入地形…'
   // The words do not depend on the terrain, so they need not wait for it.
   const told = (message: string) => {
-    if (pending !== t) return
+    if (selecting !== mine) return
     if (t.profile) {
+      settle?.()
       // A map still waited for keeps the place its link gave it.
       if (current === t && stage.waiting) dismissCard()
       else if (current !== t || document.querySelector('#card')) {
@@ -377,13 +389,14 @@ async function select(t: Trail, then?: () => void) {
       message += '，文字说明完整'
     }
     status.innerHTML = message + ' <button data-act="retry">重试</button>'
-    act('retry').onclick = () => void select(t, then)
+    act('retry').onclick = () => void again()
   }
   const slow = window.setTimeout(() => told('地形载入较慢'), 10000)
   try {
     await describe(t.id)
-    if (pending !== t || !(await stage.load(t, shared()))) return
+    if (selecting !== mine || !(await stage.load(t, shared())) || selecting !== mine) return false
     pending = undefined
+    settle?.()
     current = t
     paint(t)
     // A map that came after its viewer is already at its place.
@@ -393,12 +406,13 @@ async function select(t: Trail, then?: () => void) {
     then?.()
     if (!stage.supports3D && !stage.canReload) stage.onError()
   } catch (err) {
-    if (pending !== t) return
+    if (selecting !== mine) return false
     console.warn(err)
     told('地形读取失败')
   } finally {
     clearTimeout(slow)
   }
+  return true
 }
 stage.onLost = () =>
   warn([
@@ -574,6 +588,7 @@ async function navigate(
   nextProvince = province,
   nextCity = city,
   from?: ListState,
+  then?: () => void,
 ) {
   if (placing && !back) place()
   closeReal?.()
@@ -583,22 +598,37 @@ async function navigate(
   dialog.close()
   if (globe && !earth) await view(false)
   const changed = inRegion !== region || province !== nextProvince || city !== nextCity
-  province = nextProvince === t.region ? nextProvince : ''
-  city = nextCity === cityOf(t) ? nextCity : ''
-  inRegion = region && regional(t)
-  if (t !== current || pending || stage.waiting) await select(t)
-  else if (changed) {
-    stage.reset()
-    paint(current)
-  }
-  if (t !== current) return
-  if (!back && location.href !== urlFor(t, earth)) {
+  // The address and the list change together with the route, at the first try or a later one.
+  let settled = false
+  const settle = () => {
+    if (settled) return
+    settled = true
+    province = nextProvince === t.region ? nextProvince : ''
+    city = nextCity === cityOf(t) ? nextCity : ''
+    inRegion = region && regional(t)
+    if (back || location.href === urlFor(t, earth)) return
     // Going back from the picked route reopens the list on the page it covered.
     if (from) history.replaceState({ ...history.state, list: from }, '')
     history.pushState(from ? { listed: true } : null, '', urlFor(t, earth))
     twin = undefined
   }
+  let done = false
+  const go = async () => {
+    // Only the map was missing: it goes where the address says, and nothing opens again.
+    const follow = done ? () => arrange(readLink(location)) : undefined
+    if (!(await select(t, follow, settle, go)) || !settled || done) return
+    done = true
+    if (earth) await view(true)
+    then?.()
+  }
+  if (t !== current || pending || stage.waiting) return go()
+  settle()
+  if (changed) {
+    stage.reset()
+    paint(current)
+  }
   if (earth) await view(true)
+  then?.()
 }
 // Closing a viewer by hand leaves its entry on top of the route it was opened from:
 // two entries for one page. The upper one is the twin, and going back from it also
@@ -636,17 +666,19 @@ window.addEventListener('popstate', async () => {
     target.region,
     target.province,
     target.city,
+    undefined,
+    () => {
+      warn(notes)
+      if (!kept) arrange(q)
+      if (list && !notes.length) return restoreList(list)
+      if (globe) return
+      // An entry whose viewer never opened says nothing yet. It is still the link it came from.
+      if (hasView(q)) return void (kept ? showReal(q.get('spot'), q.get('view') === '360', false, history.state?.linked ?? true) : reopen(q))
+      if (kept && viewing) return place()
+      if (target.list && !notes.length) openIndex(target.classics)
+      if (kept && (q.has('at') || q.get('view') === 'walk')) arrange(q)
+    },
   )
-  if (current !== target.trail) return
-  warn(notes)
-  if (!kept) arrange(q)
-  if (list && !notes.length) return restoreList(list)
-  if (globe) return
-  // An entry whose viewer never opened says nothing yet. It is still the link it came from.
-  if (hasView(q)) return kept ? showReal(q.get('spot'), q.get('view') === '360', false, history.state?.linked ?? true) : reopen(q)
-  if (kept && viewing) return place()
-  if (target.list && !notes.length) openIndex(target.classics)
-  if (kept && (q.has('at') || q.get('view') === 'walk')) arrange(q)
 })
 function hasView(q: URLSearchParams) {
   return (
@@ -1068,9 +1100,10 @@ async function openWalks(id: string) {
       trails: spot.choices.map((c) => trails.find((t) => t.id === c.id)!),
       main: () => (!globe && spot === destinationOf(current.id) ? current : undefined),
       compared: () => stage.compared,
-      async compare(id) {
+      async compare(id, restore) {
+        if (source) lastList = source
         overview()
-        const result = await stage.compare(id)
+        const result = await stage.compare(id, restore)
         if (result.state === 'drawn') legend()
         return result
       },

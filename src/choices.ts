@@ -13,7 +13,8 @@ type Desk = {
   // The route on the map, if it is one of these.
   main: () => Trail | undefined
   compared: () => string | undefined
-  compare: (id: string) => Promise<Compared>
+  // With restore, ground around the map that is missing is loaded as well.
+  compare: (id: string, restore: boolean) => Promise<Compared>
   uncompare: () => void
   // Give up a line that is still being loaded.
   forget: () => void
@@ -41,6 +42,8 @@ export function walks(body: HTMLElement, say: HTMLElement, desk: Desk) {
   }
   // The latest request. An older one has nothing more to say.
   let asking: object | undefined
+  // This window has said that the ground around is missing. Whoever asks again wants it.
+  let lacking = false
   const tell = (html: string) => (say.innerHTML = html)
 
   function card(t: Trail, main?: Trail) {
@@ -81,11 +84,12 @@ export function walks(body: HTMLElement, say: HTMLElement, desk: Desk) {
   async function compare(t: Trail) {
     const mine = (asking = {})
     tell(`正在读取${t.name}… <button data-hush>取消</button>`)
-    const result = await desk.compare(t.id)
+    const result = await desk.compare(t.id, lacking)
     if (asking !== mine) return
     asking = undefined
     if (result.state === 'drawn') return dialog.close()
     if (result.state === 'stale') return tell('')
+    lacking ||= result.reason === 'no-surroundings'
     tell(
       `<span>${t.name}${reasons[result.reason]}。地图没有变。</span><button data-compare="${t.id}">重试</button><button data-hush>取消</button>`,
     )
