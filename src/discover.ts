@@ -1,4 +1,4 @@
-import './discover.css'
+import css from './discover.css?inline'
 import { coverageOf, directory, entryNames, placeOf, rangeOf, walkOf } from './directory'
 import {
   blank,
@@ -110,6 +110,13 @@ export function discover(
     sheet: () => Sheet | undefined
   },
 ) {
+  // In the same file as the script, so that a second try never comes without them.
+  if (!document.querySelector('#discover-style')) {
+    const style = document.createElement('style')
+    style.id = 'discover-style'
+    style.textContent = css
+    document.head.append(style)
+  }
   const link = readConditions(new URLSearchParams(search))
   let { now, notes } = start.now ? { now: start.now, notes: [] as string[] } : link
   const rows = rowsOf(trails, facts)

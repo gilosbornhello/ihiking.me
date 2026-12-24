@@ -114,3 +114,8 @@ dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(86
   .count {min-height:26px}
   .discover .note {padding-block:5px;font-size:11px}
 }
+/* Small phones on their side: the words need the room of the picture. */
+@media(max-height:530px) and (min-width:560px) and (max-width:699px) {
+  .finder:not(.waiting) {grid-template-columns:272px minmax(0,1fr)}
+  .discover .entry img {display:none}
+}
