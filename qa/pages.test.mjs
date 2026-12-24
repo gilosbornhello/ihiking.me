@@ -7,7 +7,7 @@ import { build } from 'vite'
 import { audit, disk } from '../scripts/audit.ts'
 import { coverageOf } from '../src/directory.ts'
 import * as stations from '../src/stations.ts'
-import { ends, expected, low, oneway, trails, shutLine } from './expected.mjs'
+import { ends, expected, low, oneway, trails, shutLine, vague } from './expected.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const attribute = (html, pattern) => {
@@ -60,7 +60,7 @@ test('不运行脚本也能读到全部说明，起终点不知道就写未知',
     const words = card.replace(/<noscript>[\s\S]*?<\/noscript>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
     const want = expected(t)
     const [from, to] = ends[t.id] ?? ['未知', '未知']
-    for (const text of [t.name, `起点 ${from}`, `终点 ${to}`, `本段里程 ${(t.length / 1000).toFixed(1)} km`, low.includes(t.id) ? '估算爬升 未知' : `估算爬升 约 ${t.ascent.toLocaleString('en-US')} m`, want.gap, '仅供预览，不能用于导航'])
+    for (const text of [t.name, `起点 ${from}`, `终点 ${to}`, `本段里程 ${(t.length / 1000).toFixed(1)} km`, vague.includes(t.id) ? '估算爬升 未知' : `估算爬升 约 ${t.ascent.toLocaleString('en-US')} m`, want.gap, '仅供预览，不能用于导航'])
       assert.ok(words.includes(text), `${t.id} 缺「${text}」：${words}`)
   }
 })

@@ -1,5 +1,7 @@
 // The rules of 发现下一站: which routes fit, which cannot be told, and what its links say.
-// No page and no data in here, so that qa/find.test.mjs can try every case.
+// Nothing of the page in here, so that qa/find.test.mjs can try every case.
+import type { Trail } from './model'
+import { figures } from './stations'
 
 export const origins = [
   ['xujiahui', '徐家汇'],
@@ -115,6 +117,12 @@ export const groundGap = ({ ground, share }: Pick<Fact, 'ground' | 'share'>) =>
 export const minutesOf = (t: Fact, now: Conditions) =>
   t.drive[origins.findIndex(([id]) => id === now.from)] ?? null
 
+// How long and how high, exactly as the page says it. An ascent it does not vouch for is not
+// known here either, whatever the catalogue has.
+export function sizeOf(t: Trail) {
+  const { length, ascent } = figures(t)
+  return { km: Number(length), up: ascent ? Number(ascent.replace(/,/g, '')) : null }
+}
 // What data/closures.json means here: shut for good is a no, shut or limited for now is not
 // known to be open, and what comes back every year is only a reminder. Worked out when the
 // window opens, because the last day of a notice may have passed since the build.

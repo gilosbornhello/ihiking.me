@@ -1,4 +1,4 @@
-import { createElement, LocateFixed, Minus, Plus } from 'lucide'
+import { icon } from './icons'
 import { clamp, type Trail } from './model'
 import './planet.css'
 
@@ -344,27 +344,27 @@ export function mountPlanet(
 
   const buttons = [
     [
-      Plus,
+      'Plus',
       '放大地球',
       () => {
         f.zoom *= 1.48
       },
     ],
     [
-      Minus,
+      'Minus',
       '缩小地球',
       () => {
         f.zoom /= 1.48
       },
     ],
-    [LocateFixed, '回到中国', () => Object.assign(f, home)],
+    ['LocateFixed', '回到中国', () => Object.assign(f, home)],
   ] as const
-  const keys = buttons.map(([icon, label, change]) => {
+  const keys = buttons.map(([name, label, change]) => {
     const button = document.createElement('button')
     button.type = 'button'
     button.title = label
     button.setAttribute('aria-label', label)
-    button.append(createElement(icon, { width: 19, height: 19, 'stroke-width': 1.7 }))
+    button.innerHTML = icon(name, 19)
     button.onclick = () => {
       change()
       update()

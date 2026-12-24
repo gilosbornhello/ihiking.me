@@ -22,10 +22,11 @@ import {
 } from './directory'
 import { closureChecked, closureLine, closureTag } from './closures'
 import { destinations } from './destinations'
-import { el, icon, km, meters, pad } from './icons'
+import { el, icon, km, pad } from './icons'
 import type { Trail } from './model'
 import type { Detail } from './routes'
 import { origins, type Origin } from './sources'
+import { climb } from './stations'
 import { keep, open as frame, walksButton, type ListState } from './window'
 
 // The lists, the search and the pages of words. All of it opens with a click, or with an
@@ -116,7 +117,7 @@ function entry(
     <span class="entry-title">${label} ${saved.has(t.id) ? icon('Bookmark', 14, true) : ''}
       ${badge}${closureTag(t.id) && `<span class="closure-tag">${closureTag(t.id)}</span>`}
       <small class="ends">${rangeOf(walk)}</small>
-      <small>本段 ${km(t.length)} km · 估算爬升${t.peak - t.low < 50 ? '未知' : ' ' + meters(t.ascent) + ' m'} · <span class="coverage">${coverage}</span></small>
+      <small>本段 ${km(t.length)} km · 估算爬升${climb(t) ? ` ${climb(t)} m` : ' 未知'} · <span class="coverage">${coverage}</span></small>
       <small>${where(t)} · ${walk.back}${linked ? ' · 没有站内实景' : ''}</small>
       ${other ? `<small class="also">${other}</small>` : ''}</span>
     ${viewed ? icon('Check', 18) : icon('ChevronRight', 17)}

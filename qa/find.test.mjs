@@ -1,14 +1,14 @@
 // 发现下一站：数据体检、筛选规则、链接。规则的期望值在这里另算，不经过 src/find.ts。
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { audit, disk } from '../scripts/audit.ts'
 import { checkFind, findFile } from '../scripts/find.ts'
-import { blank, choices, groundGap, judge, keys, openingLine, origins, readConditions, shareOf, sortOut, withClosures, wording, writeConditions } from '../src/find.ts'
+import { blank, choices, groundGap, judge, keys, openingLine, origins, readConditions, shareOf, sizeOf, sortOut, withClosures, wording, writeConditions } from '../src/find.ts'
 import { closureSentence, closuresOf } from '../src/closures.ts'
 import { checkLink } from '../src/links.ts'
 import { publicLink } from '../src/report.ts'
-import { figures } from '../src/stations.ts'
+import { climb } from '../src/stations.ts'
 
 const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta.url)))
 const trails = read('public/catalog.json')
@@ -17,8 +17,7 @@ const closures = read('data/closures.json')
 const facts = findFile(data, trails)
 const stops = Object.entries(facts).map(([id, fact]) => {
   const t = trails.find((t) => t.id === id)
-  const { length, ascent } = figures(t)
-  return { ...withClosures(fact, closuresOf(id), closureSentence), id, km: Number(length), up: ascent ? Math.round(t.ascent) : null }
+  return { ...withClosures(fact, closuresOf(id), closureSentence), id, ...sizeOf(t) }
 })
 const stop = (more = {}) => ({ id: 'x', km: 4, up: 200, drive: [100, null, null, null, null], ground: [0, 0, 0, 4000], share: 0, softSteps: 0, walkIn: [0, 0], closed: '', paused: '', ...more })
 const ask = (more = {}) => ({ ...blank, from: 'xujiahui', within: '120', ...more })
@@ -145,6 +144,20 @@ test('开放情况写明核对日期，超过 30 天就说很久没核对，从�
   for (const t of stops) assert.match(t.checked, /^20\d\d-\d\d-\d\d$/, t.id)
 })
 
+test('爬升只取页面认可的数：写「未知」的路线，设了爬升上限就进资料未知', () => {
+  for (const t of trails) {
+    const shown = climb(t)
+    assert.equal(sizeOf(t).up, shown ? Math.round(t.ascent) : null, t.id)
+  }
+  const bonan = trails.find((t) => t.id === 'bonan')
+  assert.ok(bonan.ascent > 3000)
+  assert.equal(sizeOf(bonan).up, null)
+  assert.equal(group(stop({ ...sizeOf(bonan), km: 4 }), ask({ up: '1000' })), 'unknown')
+  // 网页代码里只有 stations.ts 的 climb 能读目录里的爬升。
+  const readers = readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.ts'))
+    .flatMap((f) => (readFileSync(new URL('../src/' + f, import.meta.url), 'utf8').match(/^.*\.ascent\b.*$/gm) ?? []).map((line) => [f, line.trim()]))
+  assert.deepEqual(readers.filter(([, line]) => !line.startsWith('//')).map(([f]) => f), ['stations.ts'])
+})
 test('119、120 分钟算两小时内，121 分钟不算', () => {
   const at = (m, within = '120') => group(stop({ drive: [m, null, null, null, null] }), ask({ within }))
   assert.deepEqual([119, 120, 121].map((m) => at(m)), ['yes', 'yes', 'no'])

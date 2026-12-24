@@ -1,9 +1,10 @@
 // V7 高程更换：换源的路线、改后的数字、说明文字，以及「已核对」登记随文件失效。
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { audit, disk, limits } from '../scripts/audit.ts'
+import { climb, figures, headline, replyText, shareText } from '../src/stations.ts'
 
 const text = (name) => readFileSync(new URL('../' + name, import.meta.url), 'utf8')
 const read = (name) => JSON.parse(text(name))
@@ -73,7 +74,7 @@ test('已核对的十条不再写待核，体检里写明事实、依据和日�
   assert.match(height(row(now, 'li-river')), /沿线高差 36 m.*爬升写未知/)
   assert.match(height(row(now, 'fanjing')), /坡度 117%/)
   assert.match(height(row(now, 'qiniang')), /每公里估算爬升 334 m/)
-  assert.equal(now.rows.filter((r) => r.doubts.length).length, 17)
+  assert.equal(now.rows.filter((r) => r.doubts.length).length, 18)
 })
 test('只核对了高差的两条，其余疑问照旧待核', () => {
   assert.match(row(now, 'qingshanhu').doubts.join(), /^轨迹有一处相邻点相距 303 m[^。]*。$/)
@@ -82,6 +83,30 @@ test('只核对了高差的两条，其余疑问照旧待核', () => {
 })
 test('布道石保留待核，并写明终点高程可能偏低约 40 m', () => {
   assert.match(row(now, 'preikestolen').doubts.join(), /坡度.*终点高程可能偏低约 40 m/)
+})
+test('博南古道网格太粗，爬升处处写未知并待核，不写 3,745 m，也不当成 0', () => {
+  const t = trail('bonan')
+  assert.equal(climb(t), '')
+  assert.equal(figures(t).ascent, '')
+  for (const words of [headline(t), shareText(t), replyText(t, '去')]) {
+    assert.match(words, /爬升未知/)
+    assert.doesNotMatch(words, /3,?745|爬升约/)
+  }
+  assert.deepEqual(row(now, 'bonan').doubts, ['路线长，地形网格每格 146 m，按网格算出的爬升 3,745 m 偏高。按原始高程沿线计算约 2,900–3,000 m，待核。'])
+  // 其余路线照旧：起伏不到 50 米才写未知。
+  for (const x of catalog) assert.equal(climb(x) === '', x.id === 'bonan' || x.peak - x.low < 50, x.id)
+})
+test('页面只从 stations.ts 取爬升，没有第二处自己算', () => {
+  const files = readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.ts') && !['stations.ts', 'model.ts'].includes(f))
+  for (const f of files) assert.doesNotMatch(text('src/' + f), /\.ascent\b/, f)
+  assert.match(text('src/library.ts'), /climb\(t\)/)
+})
+test('苏州河只以 GLO-30 为据，雨崩和梵净山写明坡度的算法', () => {
+  const creek = read(book).checked.find((c) => c.id === 'suzhou-creek')
+  assert.match(creek.basis, /只有 GLO-30 一套可用/)
+  assert.doesNotMatch(creek.basis, /NASADEM/)
+  assert.deepEqual(creek.sources, ['https://registry.opendata.aws/copernicus-dem/'])
+  for (const id of ['yubeng', 'fanjing']) assert.match(height(row(now, id)), /按不短于 30 m 的一段算/)
 })
 test('阈值没有放宽', () => {
   const { reliefMetres, steepest, climbPerKm, sparseMetres, breakMetres } = limits

@@ -10,6 +10,7 @@ import {
   openingLine,
   origins,
   readConditions,
+  sizeOf,
   sortOut,
   withClosures,
   wording,
@@ -39,9 +40,7 @@ function rowsOf(trails: Trail[], facts: Record<string, Fact>): Row[] {
   return localRoutes(trails).flatMap((trail) => {
     const fact = facts[trail.id]
     if (!fact) return []
-    const { length, ascent } = figures(trail)
-    const up = ascent ? Math.round(trail.ascent) : null
-    return { ...withClosures(fact, closuresOf(trail.id), closureSentence), id: trail.id, km: Number(length), up, trail, name: trail.name }
+    return { ...withClosures(fact, closuresOf(trail.id), closureSentence), id: trail.id, ...sizeOf(trail), trail, name: trail.name }
   })
 }
 
