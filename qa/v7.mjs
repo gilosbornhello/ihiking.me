@@ -1,5 +1,5 @@
 // V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile]
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -417,7 +417,36 @@ async function resize() {
   report('变宽变窄', rows)
 }
 
-const groups = { contrast, pano, lines, search, resize }
+// 只看一条路：平板和桌面上，起终点标签不躲在展开的剖面后面。这些路线修前都会。
+async function profile() {
+  const rows = []
+  const ids = ['west-lake', 'jiuxi', 'taishan', 'yubeng', 'three-gorges', 'dragons-back', 'tianmu-seven', 'changle', 'xishan', 'huashan', 'fanjing', 'wufengshan', 'maclehose', 'kailash', 'lushan']
+  await share([[820, 1180], [1024, 768], [1440, 900]].flatMap(([w, h]) => ids.map((id) => [w, h, id])), async ([w, h, id]) => {
+    const page = await open(w, h, record)
+    try {
+      await page.goto(`${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      for (const mode of ['立体', '平面']) {
+        if (mode === '平面') await page.locator('[data-act=flat]').click()
+        await settle(page)
+        const hidden = await page.evaluate(() => {
+          const b = document.querySelector('#profile').getBoundingClientRect()
+          const { labels } = window.frame
+          return labels.length ? labels.filter(([l, t, r, u]) => l < b.right && r > b.left && t < b.bottom && u > b.top).length : -1
+        })
+        add(rows, `${w}×${h} ${mode} ${id}`, hidden === 0, hidden < 0 ? '没有标签' : hidden + ' 块标签被剖面盖住')
+        if (process.env.SHOTS) await page.screenshot({ path: join(out, `剖面-${w}×${h}-${mode}-${id}.jpg`), type: 'jpeg', quality: 80 })
+      }
+    } catch (e) {
+      add(rows, `${w}×${h} ${id} 中断`, false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
+  report('剖面', rows)
+}
+
+const groups = { contrast, pano, lines, search, resize, profile }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {

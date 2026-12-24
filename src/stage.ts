@@ -925,12 +925,11 @@ export class Stage {
       bar.style.width = Math.round(metres / mpp) + 'px'
     }
     // On phones and tablets the buttons and text around the map leave little room. With a
-    // second route the ends may lie anywhere, on a large screen and beside the profile too.
+    // second route the ends may lie anywhere, on a large screen too. The profile is always
+    // in front of the map and would hide a label.
     const pair = !!this.other && !this.following
-    const avoid =
-      (w <= 1050 || pair) && !this.following
-        ? [...document.querySelectorAll('.lens button, article, .chosen + .ground, #controls, .switch, header' + (pair ? ', #profile' : ''))].map((e) => e.getBoundingClientRect())
-        : []
+    const around = w <= 1050 || pair ? '.lens button, article, .chosen + .ground, #controls, .switch, header, ' : ''
+    const avoid = this.following ? [] : [...document.querySelectorAll(around + '#profile')].map((e) => e.getBoundingClientRect())
     // The words of the scale stand above its bar and may be wider than it.
     const rule = avoid.length ? bar?.getBoundingClientRect() : undefined
     if (rule?.width) avoid.push(new DOMRect(rule.x - 6, rule.y - 10, rule.width + 12, rule.height + 14))
