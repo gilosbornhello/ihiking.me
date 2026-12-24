@@ -90,20 +90,32 @@ dialog.hosted {
  .host-panel :is(span,.host-title) {margin-inline:3px}
 }
 
-/* Links are 44 px tall and stand right on top of each other without overlapping. */
+/* Links are 44 px tall. On small screens they share one row that scrolls sideways, so
+   that the height goes to the picture. What it says about leaving the site comes first. */
 .host-valley {row-gap:0;padding-block:2px}
-@media(max-width:640px) and (orientation:portrait) {
- .host-valley span:first-child {flex-basis:100%;text-align:center;padding-top:4px}
-}
-@media(max-height:500px) and (orientation:landscape) {
+@media(max-width:640px),(max-height:500px) and (orientation:landscape) {
  .host-valley {flex-wrap:nowrap;justify-content:safe center;overflow-x:auto;scrollbar-width:none;column-gap:8px;padding:0 max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left));white-space:nowrap}
  .host-valley>* {flex:none}
  .host-valley span {font-size:10px}
  .host-valley a {font-size:12px}
+ .host-top {padding-block:calc(4px + env(safe-area-inset-top)) 4px}
+}
+@media(max-width:640px) and (orientation:portrait) {
+ .host-top:has(.facts) {row-gap:2px}
+ /* The figures share a line where both fit. */
+ .hosted .facts {display:flex;flex-wrap:wrap;column-gap:10px}
+}
+/* 320 wide: the longest author and the longest station keep to one line each. */
+@media(max-width:359px) {
+ .host-top {column-gap:6px}
+ .hosted .switch-photos {padding:0 7px}
+ .host-title {font-size:13px}
 }
 /* 568 by 320: the first two stations fit side by side, further ones scroll. */
 @media(max-width:640px) and (max-height:500px) and (orientation:landscape) {
  .host-panel .host-controls {gap:2px}
  .host-controls .host-stops {gap:4px}
  .host-controls .host-stops button {padding-inline:5px}
+ /* Station, distance, date and the warning fit on one line. */
+ .host-panel :is(span,.host-title) {margin-inline:0}
 }

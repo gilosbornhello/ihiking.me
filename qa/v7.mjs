@@ -155,7 +155,62 @@ async function contrast() {
   report('对比度', rows)
 }
 
-const groups = { contrast }
+// 手机全景：画面至少这么高（括号里是 V6 从链接打开时量到的），而提示、里程、出处和每个按钮都还在、都点得到。
+const least = { '320×568': 290 /* 188 */, '360×640': 380 /* 289 */, '375×667': 405 /* 316 */, '390×844': 580 /* 493 */, '568×320': 155 /* 139 */, '667×375': 211 /* 211 */, '740×360': 196 /* 196 */ }
+async function pano() {
+  const rows = [], heights = {}
+  const jobs = Object.keys(least).flatMap((size) => [['jiuxi', 2], ['xiongying', 5]].flatMap(([id, n]) => Array.from({ length: n }, (_, i) => ({ size, id, spot: i + 1 }))))
+  await share(jobs, async ({ size, id, spot }) => {
+    const [w, h] = size.split('×').map(Number)
+    const page = await open(w, h)
+    const what = `${size} ${id} ${spot}`
+    try {
+      await page.goto(`${site}r/${id}/?view=360&spot=${spot}`, { waitUntil: 'domcontentloaded' })
+      await page.locator('dialog.hosted[open]').waitFor()
+      await settle(page)
+      const seen = await page.evaluate(() => {
+        const box = document.querySelector('dialog.hosted')
+        const range = document.createRange()
+        const hidden = ['.host-origin strong', '.host-origin a', '.facts span', '.host-counter', '.host-title', '.host-distance', '.host-meta [role=status]', '.caution', '.host-valley span'].flatMap((s) => {
+          const e = box.querySelector(s)
+          range.selectNodeContents(e)
+          return [...range.getClientRects()].filter((r) => r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight || !e.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2))).map(() => s)
+        })
+        const small = [...box.querySelectorAll('button')].filter((e) => !e.disabled && e.checkVisibility() && !e.closest('.host-stops')).filter((e) => {
+          const b = e.getBoundingClientRect()
+          return b.width < 44 || b.height < 44 || !e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+        }).map((e) => e.ariaLabel || e.innerText)
+        const picture = box.querySelector('.host-player').getBoundingClientRect()
+        const over = [...box.querySelectorAll('.host-top,.host-valley,.host-panel')].filter((e) => { const b = e.getBoundingClientRect(); return b.top < picture.bottom - 0.5 && b.bottom > picture.top + 0.5 }).map((e) => e.className)
+        // 第一条外链不滑动就露出一截，看得出可以滑。
+        const link = box.querySelector('.host-valley a').getBoundingClientRect()
+        const wide = box.scrollWidth > box.clientWidth
+        return { tall: Math.round(picture.height), hidden, small, over, peek: innerWidth - link.left, wide }
+      })
+      ;(heights[size] ??= {})[id + spot] = seen.tall
+      add(rows, what + ' 画面够高', seen.tall >= least[size], `${seen.tall}，应到 ${least[size]}`)
+      add(rows, what + ' 提示、里程和出处都看得见', !seen.hidden.length, seen.hidden.join())
+      add(rows, what + ' 按钮够大、点得到', !seen.small.length, seen.small.join())
+      add(rows, what + ' 没有东西盖住画面，窗口不横向溢出', !seen.over.length && !seen.wide, seen.over.join())
+      add(rows, what + ' 看得见第一条外链', seen.peek >= 44, seen.peek)
+      const links = page.locator('.host-valley a')
+      for (let i = 0; i < (await links.count()); i++) {
+        await links.nth(i).scrollIntoViewIfNeeded()
+        const reach = await links.nth(i).evaluate((e) => { const b = e.getBoundingClientRect(); return b.height >= 44 && b.right > 0 && e.contains(document.elementFromPoint(Math.min(innerWidth - 2, Math.max(2, b.x + b.width / 2)), b.y + b.height / 2)) })
+        add(rows, `${what} 第 ${i + 1} 条外链滑过去点得到`, reach)
+      }
+      await page.locator('.host-valley').evaluate((e) => (e.scrollLeft = 0))
+      await page.screenshot({ path: join(out, `全景-${size}-${id}-${spot}.jpg`), type: 'jpeg', quality: 80 })
+    } catch (e) {
+      add(rows, what + ' 中断', false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
+  for (const [size, all] of Object.entries(heights)) console.log(' ', size, JSON.stringify(all))
+  report('全景高度', rows)
+}
+
+const groups = { contrast, pano }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {
