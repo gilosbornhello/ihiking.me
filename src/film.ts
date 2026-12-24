@@ -7,6 +7,8 @@ import {
   Float32BufferAttribute,
   Mesh,
   MeshBasicMaterial,
+  NotEqualStencilFunc,
+  ReplaceStencilOp,
   SRGBColorSpace,
   WebGLRenderer,
 } from 'three'
@@ -14,7 +16,8 @@ import { direct, footing, fov, reliefOf, script, tall, type Relief } from './dir
 import { el, tool } from './icons'
 import { Landscape } from './landscape'
 import type { Look, Portrait } from './look'
-import { at, clamp, type Point, type Trail } from './model'
+import { at, clamp, type Trail } from './model'
+import { band } from './ribbon'
 import { choose, ending } from './shots'
 import type { Stage } from './stage'
 import { figures } from './stations'
@@ -49,28 +52,6 @@ function sky() {
   const texture = new CanvasTexture(c)
   texture.colorSpace = SRGBColorSpace
   return texture
-}
-// The track laid on the ground as a flat band.
-function band(path: Point[], relief: Relief, width: number, lift: number) {
-  const position: number[] = [],
-    index: number[] = []
-  path.forEach((p, i) => {
-    const a = path[Math.max(0, i - 1)],
-      b = path[Math.min(path.length - 1, i + 1)]
-    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1
-    for (const s of [-0.5, 0, 0.5]) {
-      const x = p.x - ((b.z - a.z) / l) * s * width,
-        z = p.z + ((b.x - a.x) / l) * s * width
-      position.push(x, relief(x, z) + lift, z)
-    }
-    if (!i) return
-    const k = i * 3
-    for (const j of [0, 1]) index.push(k + j - 3, k + j, k + j - 2, k + j - 2, k + j, k + j + 1)
-  })
-  const g = new BufferGeometry()
-  g.setAttribute('position', new Float32BufferAttribute(position, 3))
-  g.setIndex(index)
-  return g
 }
 // A soft shadow that follows the ground under the figure.
 function shade(relief: Relief) {
@@ -110,9 +91,9 @@ export function theatre(canvas: HTMLCanvasElement, s: Scenery, trail: Trail, sty
   const gl = document.createElement('canvas')
   gl.width = w
   gl.height = h
-  const context = gl.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
+  const context = gl.getContext('webgl2', { antialias: true, alpha: false, stencil: true, preserveDrawingBuffer: true })
   if (!context) throw new Halt('现在开不出第二个 3D 画面。关掉其他页面后重试。')
-  const renderer = new WebGLRenderer({ canvas: gl, context, antialias: true })
+  const renderer = new WebGLRenderer({ canvas: gl, context, antialias: true, stencil: true })
   renderer.setSize(w, h, false)
   const land = new Landscape(renderer)
   land.simplify(32)
@@ -121,10 +102,11 @@ export function theatre(canvas: HTMLCanvasElement, s: Scenery, trail: Trail, sty
   const relief = reliefOf(s.trail, s.data, s.broad)
   const choice = choose(s.trail, s.path, s.data)
   const plan = direct(s.trail, s.path, relief, script(s.trail, choice.picks))
-  const paint = (opacity: number, depthTest: boolean) =>
-    new MeshBasicMaterial({ color: new Color(lime), transparent: true, opacity, depthTest, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
-  const near = new Mesh(band(s.path, relief, tall * 0.3, tall * 0.01), paint(0.5, true))
-  const far = new Mesh(band(s.path, relief, 0.011, 0.002), paint(0, false))
+  // The stencil keeps a band from painting over itself where it folds in a bend.
+  const paint = (opacity: number, depthTest: boolean, stencilRef: number) =>
+    new MeshBasicMaterial({ stencilWrite: true, stencilRef, stencilFunc: NotEqualStencilFunc, stencilZPass: ReplaceStencilOp, color: new Color(lime), transparent: true, opacity, depthTest, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
+  const near = new Mesh(band(s.path, plan.place, relief, tall * 0.3, tall * 0.01), paint(0.5, true, 1))
+  const far = new Mesh(band(s.path, plan.place, relief, 0.011, 0.002), paint(0, false, 2))
   const shadow = shade(relief)
   const air = sky()
   shadow.mesh.renderOrder = 1

@@ -171,7 +171,7 @@ export function direct(t: Trail, path: Point[], relief: Relief, shots: Shot[]) {
     const y = Math.max(Math.min(...feet), Math.max(...feet) - 0.3 * tall)
     return { shot, part, pull, metres: d, phase, position: new Vector3(p.x, y, p.z), angle, eye, target }
   }
-  return { duration, shots: plans, frame }
+  return { duration, shots: plans, frame, place }
 }
 function placer(p: { x: number; z: number }, angle: number, relief: Relief) {
   const sin = Math.sin(angle) * tall,

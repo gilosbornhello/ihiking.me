@@ -1,8 +1,12 @@
-// V7 小修的离线检查：城市加地名的搜索。
+// V7 小修的离线检查：城市加地名的搜索、成片里的路线带。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { direct, reliefOf, script, tall } from '../src/director.ts'
 import { aliases, ask, directory, explicitMatch, rankListing, searchListing } from '../src/directory.ts'
+import { trace } from '../src/model.ts'
+import { band } from '../src/ribbon.ts'
+import { choose } from '../src/shots.ts'
 
 const read = (file) => JSON.parse(readFileSync(new URL('../' + file, import.meta.url)))
 const trails = read('public/catalog.json')
@@ -54,4 +58,59 @@ test('原来有结果的词，结果、次序和回车打开的路线都不变',
     assert.equal(asked.sole(now), explicitMatch(before, query), query)
   }
   assert.ok(n > 1000, String(n))
+})
+
+// 成片近景里人脚下那条路线带。地面高度取实际画出来的三角面。
+const grid = (name) => new Int16Array(new Uint8Array(readFileSync(new URL('../public/' + name, import.meta.url))).buffer)
+test('成片里的路线带贴在地面上，不被地形盖掉一块，人始终走在带子上', () => {
+  for (const id of ['west-lake-heart', 'xiongying', 'jiuxi', 'yubeng', 'annapurna', 'huashan', 'fuji', 'preikestolen']) {
+    const t = trails.find((t) => t.id === id)
+    const data = grid(`terrain/${id}.bin`)
+    const path = trace(read(`public/tracks/${id}.json`).points, t, data)
+    const relief = reliefOf(t, data, grid(`horizon/${id}.bin`))
+    const width = tall * 0.3
+    const plan = direct(t, path, relief, script(t, choose(t, path, data).picks))
+    const geometry = band(path, plan.place, relief, width, tall * 0.01)
+    const p = geometry.getAttribute('position'), index = geometry.getIndex().array
+    let all = 0, buried = 0, high = 0
+    const cells = new Map()
+    const cell = (x, z) => Math.floor(x / width) + ',' + Math.floor(z / width)
+    for (let i = 0; i < index.length; i += 3) {
+      const c = [0, 1, 2].map((k) => [p.getX(index[i + k]), p.getY(index[i + k]), p.getZ(index[i + k])])
+      const area = Math.abs((c[1][0] - c[0][0]) * (c[2][2] - c[0][2]) - (c[2][0] - c[0][0]) * (c[1][2] - c[0][2])) / 2
+      for (let a = 0; a <= 6; a++)
+        for (let b = 0; a + b <= 6; b++) {
+          const [x, y, z] = [0, 1, 2].map((k) => (c[0][k] * a + c[1][k] * b + c[2][k] * (6 - a - b)) / 6)
+          const gap = y - relief(x, z)
+          all += area
+          if (gap < 0) buried += area
+          if (gap > tall * 0.04) high += area
+        }
+      const xs = c.map((q) => q[0]), zs = c.map((q) => q[2])
+      for (let x = Math.floor(Math.min(...xs) / width); x <= Math.floor(Math.max(...xs) / width); x++)
+        for (let z = Math.floor(Math.min(...zs) / width); z <= Math.floor(Math.max(...zs) / width); z++) {
+          const key = x + ',' + z
+          if (!cells.has(key)) cells.set(key, [])
+          cells.get(key).push(c)
+        }
+    }
+    const covered = (x, z) => (cells.get(cell(x, z)) ?? []).some((c) => {
+      const s = [0, 1, 2].map((k) => { const a = c[k], b = c[(k + 1) % 3]; return (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]) })
+      return s.every((v) => v >= -1e-12) || s.every((v) => v <= 1e-12)
+    })
+    let steps = 0, off = 0
+    for (let time = 0; time < plan.duration; time += 0.1) {
+      const { position, pull, metres } = plan.frame(time)
+      // 起点背后和终点前面本来就没有路。
+      if (pull > 0.3 || Math.min(metres, path.at(-1).distance - metres) < width * t.size) continue
+      for (let k = 0; k < 9; k++) {
+        const r = k ? width * 0.4 : 0
+        steps++
+        if (!covered(position.x + r * Math.cos(k * 0.7854), position.z + r * Math.sin(k * 0.7854))) off++
+      }
+    }
+    const share = (n, of) => Number(((100 * n) / of).toFixed(2))
+    const said = `${id} 埋进地面 ${share(buried, all)}%，悬空 ${share(high, all)}%，脚边没有带子 ${share(off, steps)}%`
+    assert.ok(buried / all < 0.01 && high / all < 0.01 && off / steps < 0.002, said)
+  }
 })

@@ -1,5 +1,5 @@
-// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words]
+// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄、成片里的路线带。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film]
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -480,7 +480,52 @@ async function words() {
   report('地图小字', rows)
 }
 
-const groups = { contrast, pano, lines, search, resize, profile, words }
+// 成片近景的路线带是半透明的。每次画它的前后各读一次像素，算出实际盖了几成：涂一次是五成，叠两次是七成半。
+async function film() {
+  const rows = []
+  await share(['west-lake-heart', 'jiuxi', 'yubeng'], async (id) => {
+    const page = await open(390, 844, () => {
+      const { drawElements } = WebGL2RenderingContext.prototype
+      const seen = (window.seen = { band: 0, twice: 0, frames: 0 })
+      let turn = 0
+      WebGL2RenderingContext.prototype.drawElements = function (...a) {
+        const { width: w, height: h } = this.canvas
+        const look = !this.canvas.isConnected && this.isEnabled(this.BLEND) && this.isEnabled(this.DEPTH_TEST) && turn++ % 15 === 0
+        const read = () => { const d = new Uint8Array(w * h * 4); this.readPixels(0, 0, w, h, this.RGBA, this.UNSIGNED_BYTE, d); return d }
+        const before = look && read()
+        drawElements.apply(this, a)
+        if (!look) return
+        const after = read()
+        let band = 0
+        for (let i = 0; i < before.length; i += 4) {
+          if (before[i] > 140) continue
+          const part = (after[i] - before[i]) / (208 - before[i])
+          if (part > 0.4) band++
+          if (part > 0.6) seen.twice++
+        }
+        seen.band += band
+        if (band) seen.frames++
+      }
+    })
+    try {
+      await page.goto(`${site}?trail=${id}`)
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      await page.locator('[data-act=movie]').click()
+      await page.locator('.film .make').click()
+      await page.locator('.film .keep').waitFor({ timeout: 60000 })
+      const { band, twice, frames } = await page.evaluate(() => window.seen)
+      add(rows, `${id} 量到路线带`, frames >= 5 && band > 20000, `${frames} 帧 ${band} 像素`)
+      add(rows, `${id} 弯道处没有叠涂`, twice < band * 0.001, `${twice} / ${band} 像素叠了两次`)
+      console.log(' ', id, frames, '帧，路线带', band, '像素，叠涂', twice)
+    } catch (e) {
+      add(rows, `${id} 中断`, false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
+  report('成片路线带', rows)
+}
+
+const groups = { contrast, pano, lines, search, resize, profile, words, film }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {
