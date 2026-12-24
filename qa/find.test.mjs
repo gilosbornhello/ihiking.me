@@ -111,6 +111,26 @@ test('封山和临时封闭都不进符合，固定季节只提醒', () => {
   assert.ok(stops.find((t) => t.id === 'changshanao').closed && stops.find((t) => t.id === 'dongbaishan').paused)
   for (const t of stops) if (!closures.some((c) => c.id === t.id)) assert.equal(t.closed + t.paused, '', t.id)
 })
+test('起始日期未知、公告已过期、只限制一部分时，话写对，仍算资料未知', () => {
+  const at = Date.parse('2026-12-25T12:00:00+08:00')
+  const c = (more) => ({ id: 'jiuxi', kind: 'temporary', what: '景区', since: null, checked: '2026-12-25', ...more })
+  const of = (list, now = at) => withClosures({ ...stop({}), limits: [], checked: '2026-12-25' }, list, (x) => closureSentence(x, now))
+  for (const [more, text, now] of [
+    [{}, '景区临时封闭，起始和恢复日期未知'],
+    [{ since: '2026-12-19' }, '景区 12 月 19 日起临时封闭，恢复时间未知'],
+    [{ until: '2026-12-25' }, '景区临时封闭，起始日期未知，公告写到 12 月 25 日'],
+    // 过了最后一天，按北京时间算，前一分钟还不算过。
+    [{ until: '2026-12-25' }, '景区临时封闭，起始日期未知，公告写到 12 月 25 日', Date.parse('2026-12-25T23:59:00+08:00')],
+    [{ until: '2026-12-25' }, '景区：公告写到 12 月 25 日，是否恢复没有核对', Date.parse('2026-12-26T00:00:00+08:00')],
+    [{ act: '每天 14 时后禁止进入', since: '2026-12-19' }, '景区 12 月 19 日起每天 14 时后禁止进入，恢复时间未知'],
+  ]) {
+    const t = of([c(more)], now)
+    assert.equal(t.paused, text)
+    assert.equal(group(t, ask()), 'unknown', text)
+  }
+  const yearly = of([c({ kind: 'seasonal', when: '每年 6 月到 10 月' })])
+  assert.deepEqual([yearly.paused, yearly.limits[0], group(yearly, ask())], ['', '景区每年 6 月到 10 月关闭', group(stop({}), ask())])
+})
 test('开放情况写明核对日期，超过 30 天就说很久没核对，从不说已开放', () => {
   const line = (...day) => openingLine('2026-12-25', new Date(...day))
   const fresh = '开放情况核对于 2026-12-25，出发前看景区公告'

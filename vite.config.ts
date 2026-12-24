@@ -52,6 +52,16 @@ export default defineConfig(() => {
     },
     plugins: [
       {
+        // The markup in our scripts keeps its line breaks but not the indentation of the
+        // source, which a page shows as one space anyway. Only bytes less to load.
+        name: 'no-indentation',
+        apply: 'build',
+        enforce: 'pre',
+        transform(code, id) {
+          if (id.startsWith(root + 'src/') && id.endsWith('.ts')) return { code: code.replace(/\n[ \t]+/g, '\n'), map: null }
+        },
+      },
+      {
         // The page starts with the short part of the list. See src/closures.ts.
         name: 'short-closures',
         enforce: 'pre',
@@ -162,6 +172,8 @@ export default defineConfig(() => {
       },
     ],
     build: {
+      // It would run in the main script, when everything it could fetch early is on its way.
+      modulePreload: { polyfill: false },
       rolldownOptions: {
         output: {
           codeSplitting: {
