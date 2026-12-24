@@ -45,6 +45,13 @@ type Shot = Record<
   offset: number
   point: LonLat
 }
+// What was compared with other sources by hand (data/verified.json). It never moves a
+// limit: it turns one kind of doubt about one route into a stated fact, and only as long
+// as the track and the near elevation grid are the very files that were looked at.
+const kinds = { relief: '高差', slope: '坡度', climb: '每公里爬升' }
+type Kind = keyof typeof kinds
+type Signed = { id: string; sources: string[]; date: string; track: string; terrain: string }
+type Verified = { checked: (Signed & { kind: Kind; basis: string })[]; known: (Signed & { text: string })[] }
 export type Reader = (path: string) => Uint8Array
 export const disk =
   (base: URL): Reader =>
@@ -121,6 +128,28 @@ export function audit(read: Reader, known: Elevation = elevation) {
       errors.push(
         `${id} 站点登记表里${kind === 'real' ? '照片' : ' 360° '}已发布的前 ${count} 个编号被改动、换序或删除，旧链接会打开别的站。只能在末尾追加`,
       )
+  }
+
+  const register = 'data/verified.json'
+  let verified: Verified = { checked: [], known: [] }
+  try {
+    verified = json(register)
+    const seen = new Set<string>()
+    for (const c of [...verified.checked, ...verified.known]) {
+      const bad = (text: string) => errors.push(`${c.id} 已核对登记 ${register} ${text}`)
+      const kind = 'kind' in c ? c.kind : 'known'
+      if (!trails.some((t) => t.id === c.id)) bad('没有这条路线')
+      if (kind !== 'known' && !Object.hasOwn(kinds, kind)) bad(`类型不认识：${kind}`)
+      if (!('kind' in c ? c.basis : c.text)?.trim()) bad('没有写依据')
+      if (!c.sources?.length || !c.sources.every((s) => /^https:\/\/\S+$/.test(s))) bad('没有写来源')
+      if (!/^20\d\d-\d\d-\d\d$/.test(c.date)) bad('日期不对')
+      if (![c.track, c.terrain].every((s) => /^[0-9a-f]{64}$/.test(s))) bad('缺文件摘要')
+      if (seen.has(c.id + kind)) bad('重复登记')
+      seen.add(c.id + kind)
+    }
+  } catch (e) {
+    errors.push(`全部路线 已核对登记 ${register} 读取失败 ${(e as Error).message}`)
+    verified = { checked: [], known: [] }
   }
 
   const rows = trails.map((t): Row => {
@@ -212,6 +241,16 @@ export function audit(read: Reader, known: Elevation = elevation) {
       ground('远景', 'horizon', 256, t.size * 3)
       const bytes = ground('近景', 'terrain', t.samples, t.size)
       if (!bytes) return '读取失败'
+      const track = sha256(JSON.stringify(points))
+      const terrain = sha256(bytes)
+      const current = (c: Signed) => c.id === t.id && c.track === track && c.terrain === terrain
+      const facts: string[] = []
+      // Either way the figure is told: as a doubt, or as a fact with what it rests on.
+      const weigh = (kind: Kind, fact: string, doubt: string) => {
+        const c = verified.checked.find((c) => c.kind === kind && current(c))
+        if (c) facts.push(`。${fact}。已核对（${c.date}）：${c.basis}`)
+        else doubts.push(doubt)
+      }
       const found = stats(trace(points, t, new Int16Array(new Uint8Array(bytes).buffer)))
       for (const [key, name] of [
         ['ascent', '爬升'],
@@ -227,16 +266,24 @@ export function audit(read: Reader, known: Elevation = elevation) {
       const steepest = Math.max(...slopes)
       const where = ((slopes.indexOf(steepest) + 0.5) * found.length) / 200000
       if (found.peak - found.low < limits.reliefMetres)
-        doubts.push(`沿线高差只有 ${found.peak - found.low} m，在高程误差范围内，爬升写未知。`)
+        weigh(
+          'relief',
+          `沿线高差 ${found.peak - found.low} m，在高程误差范围内，爬升写未知`,
+          `沿线高差只有 ${found.peak - found.low} m，在高程误差范围内，爬升写未知。`,
+        )
       if (steepest > limits.steepest)
-        doubts.push(
+        weigh(
+          'slope',
+          `本段约 ${where.toFixed(1)} km 处估算坡度 ${Math.round(steepest * 100)}%`,
           `本段约 ${where.toFixed(1)} km 处估算坡度 ${Math.round(steepest * 100)}%，可能是崖壁、栈道或桥面附近的高程误差，爬升待核。`,
         )
       const rate = (found.ascent / found.length) * 1000
-      if (rate > limits.climbPerKm) doubts.push(`每公里估算爬升 ${whole(rate)} m，偏陡，待核。`)
+      if (rate > limits.climbPerKm)
+        weigh('climb', `每公里估算爬升 ${whole(rate)} m`, `每公里估算爬升 ${whole(rate)} m，偏陡，待核。`)
       if (found.low < 0)
         doubts.push(`最低海拔估算为 ${found.low} m，水边高程误差较大，待核。`)
-      return `按高程重算，爬升、最高和最低海拔都与目录相符。最陡处估算坡度 ${Math.round(steepest * 100)}%。近景和远景文件与登记相符，来源都有署名和许可说明`
+      for (const k of verified.known) if (current(k)) doubts.push(k.text)
+      return `按高程重算，爬升、最高和最低海拔都与目录相符。最陡处估算坡度 ${Math.round(steepest * 100)}%。近景和远景文件与登记相符，来源都有署名和许可说明${facts.join('')}`
     })
     part('影像', () => {
       const scene: { urls: string[]; coverage: number } = json(`public/sentinel/${t.id}.json`)

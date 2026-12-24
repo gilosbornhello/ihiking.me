@@ -34,7 +34,8 @@ test('现有 123 条没有阻止项，每条都有轨迹、高程、影像、封
   const row = (id) => report.rows.find((r) => r.id === id)
   assert.match(row('wutai').doubts.join(), /436 m/)
   assert.match(row('qingcheng').doubts.join(), /坡度/)
-  assert.match(row('li-river').doubts.join(), /爬升写未知/)
+  // 漓江的高差已逐源核对（data/verified.json），所以从待核移到体检，仍写爬升未知。
+  assert.match(row('li-river').checks[1][1], /爬升写未知.*已核对/)
   assert.deepEqual(row('jiuxi').doubts, [])
   assert.equal(row('jiuxi').links.length, 2)
   assert.ok(report.rows.flatMap((r) => r.links).every((l) => /720yun|360cities/.test(l.link)))

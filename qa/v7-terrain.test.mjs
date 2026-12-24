@@ -1,7 +1,9 @@
 // V7 高程更换：换源的路线、改后的数字、说明文字，以及「已核对」登记随文件失效。
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { audit, disk, limits } from '../scripts/audit.ts'
 
 const text = (name) => readFileSync(new URL('../' + name, import.meta.url), 'utf8')
 const read = (name) => JSON.parse(text(name))
@@ -37,3 +39,85 @@ test('圌山的说明只写路线本身，原表的地名疑问留在清单里',
   assert.ok(text('scripts/jiangsu2.py').includes('山北是长江。仅收上山段。'))
   assert.match(read('data/classics.json').find((c) => c.track === 'chuishan').feature, /原地点待核/)
 })
+
+const real = disk(new URL('../', import.meta.url))
+const book = 'data/verified.json'
+// 替换几个文件，其余读真实数据。
+const changed = (changes) =>
+  audit((path) => {
+    if (!(path in changes)) return real(path)
+    const old = Buffer.from(real(path))
+    const value = changes[path](/\.json$/.test(path) ? JSON.parse(old.toString()) : old)
+    if (value === undefined) throw Error('ENOENT ' + path)
+    return Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value))
+  })
+const edit = (run) => (value) => (run(value), value)
+const row = (report, id) => report.rows.find((r) => r.id === id)
+const height = (r) => r.checks.find(([area]) => area === '高程')[1]
+const now = audit(real)
+const cleared = ['li-river', 'santaishan', 'nanhuang', 'qingdao', 'suzhou-creek', 'yubeng', 'fanjing', 'qiniang', 'songshan', 'tianmu-dashuwang']
+test('已核对的十条不再写待核，体检里写明事实、依据和日期，爬升仍是未知', () => {
+  assert.deepEqual(now.errors, [])
+  for (const id of cleared) {
+    assert.deepEqual(row(now, id).doubts, [], id)
+    assert.match(height(row(now, id)), /已核对（2026-12-25）/, id)
+    assert.doesNotMatch(height(row(now, id)), /待核/, id)
+  }
+  assert.match(height(row(now, 'li-river')), /沿线高差 36 m.*爬升写未知/)
+  assert.match(height(row(now, 'fanjing')), /坡度 117%/)
+  assert.match(height(row(now, 'qiniang')), /每公里估算爬升 334 m/)
+  assert.equal(now.rows.filter((r) => r.doubts.length).length, 17)
+})
+test('只核对了高差的两条，其余疑问照旧待核', () => {
+  assert.match(row(now, 'qingshanhu').doubts.join(), /^轨迹有一处相邻点相距 303 m[^。]*。$/)
+  assert.match(row(now, 'dingshan').doubts.join(), /^路线名称或范围[^。]*。$/)
+  assert.match(row(now, 'yixing-longji').doubts.join(), /307 m/)
+})
+test('布道石保留待核，并写明终点高程可能偏低约 40 m', () => {
+  assert.match(row(now, 'preikestolen').doubts.join(), /坡度.*终点高程可能偏低约 40 m/)
+})
+test('阈值没有放宽', () => {
+  const { reliefMetres, steepest, climbPerKm, sparseMetres, breakMetres } = limits
+  assert.deepEqual([reliefMetres, steepest, climbPerKm, sparseMetres, breakMetres], [50, 1, 300, 300, 450])
+})
+// 换了文件并补上相符的摘要，体检本身没有错误，只有登记失效。
+const seal = (value) => createHash('sha256').update(value).digest('hex')
+const list = 'public/catalog.json'
+const moved = (id) => {
+  const track = read(`public/tracks/${id}.json`)
+  track.points[1][0] += 0.000001
+  const sha256 = seal(JSON.stringify(track.points))
+  return { [`public/tracks/${id}.json`]: () => ({ ...track, sha256 }), [list]: edit((all) => (all.find((t) => t.id === id).sha256 = sha256)) }
+}
+const lifted = (id) => {
+  const bytes = Buffer.from(real(`public/terrain/${id}.bin`))
+  // 西北角一格，离路线很远。
+  bytes.writeInt16LE(bytes.readInt16LE(0) + 1, 0)
+  return { [`public/terrain/${id}.bin`]: () => bytes, [`public/terrain/${id}.json`]: edit((g) => (g.sha256 = seal(bytes))) }
+}
+for (const [what, change] of [['轨迹', moved], ['高程', lifted]])
+  test(what + '文件一变，登记自动失效，重新写待核', () => {
+    for (const id of ['li-river', 'fanjing', 'qiniang', 'songshan']) {
+      const report = changed(change(id))
+      assert.deepEqual(report.errors, [], id)
+      assert.ok(row(report, id).doubts.length, id)
+      assert.doesNotMatch(height(row(report, id)), /已核对/, id)
+      assert.deepEqual(row(report, 'yubeng').doubts, [])
+    }
+    assert.doesNotMatch(row(changed(change('preikestolen')), 'preikestolen').doubts.join(), /偏低约 40 m/)
+  })
+test('登记只管写明的那一项', () => {
+  const report = changed({ [book]: edit((b) => (b.checked = b.checked.filter((c) => c.id !== 'songshan' || c.kind !== 'climb'))) })
+  assert.match(row(report, 'songshan').doubts.join(), /^每公里估算爬升/)
+})
+for (const [what, run, want] of [
+  ['路线编号写错', (b) => (b.checked[0].id = 'nowhere'), /nowhere/],
+  ['类型不认识', (b) => (b.checked[0].kind = 'sparse'), /类型/],
+  ['没有依据', (b) => (b.checked[0].basis = ' '), /依据/],
+  ['没有来源', (b) => (b.checked[0].sources = []), /来源/],
+  ['日期不对', (b) => (b.checked[0].date = '昨天'), /日期/],
+  ['重复登记', (b) => b.checked.push(b.checked[0]), /重复/],
+  ['布道石那条没有来源', (b) => (b.known[0].sources = []), /preikestolen.*来源/],
+])
+  test('会拦下已核对登记：' + what, () => assert.match(changed({ [book]: edit(run) }).errors.join('\n'), want))
+test('会拦下：已核对登记文件缺失', () => assert.match(changed({ [book]: () => undefined }).errors.join('\n'), /verified\.json/))
