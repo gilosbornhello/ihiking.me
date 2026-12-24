@@ -31,3 +31,9 @@ test('迷雾步道的近景用 USGS 1 m 高程，2.1 km 处不再有 127% 的假
   assert.deepEqual(read('public/horizon/yosemite.json').sources.map((s) => s.split('/')[0]), ['ned13'])
   assert.match(text('public/terrain/credits.txt'), /迷雾步道.*3DEP/)
 })
+test('圌山的说明只写路线本身，原表的地名疑问留在清单里', () => {
+  for (const { description } of [trail('chuishan'), read('public/tracks/chuishan.json'), read('data/jiangsu2.json').find((t) => t.id === 'chuishan')])
+    assert.equal(description, '从圌山东南山脚沿石阶登至报恩塔附近，山北是长江。仅收上山段。')
+  assert.ok(text('scripts/jiangsu2.py').includes('山北是长江。仅收上山段。'))
+  assert.match(read('data/classics.json').find((c) => c.track === 'chuishan').feature, /原地点待核/)
+})
