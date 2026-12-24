@@ -18,7 +18,7 @@ import { checkLink, pagePath, readLink, routePath, unavailable, type Note } from
 import { cityOf, companionOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
 import { choicesOf, destinationOf } from './destinations'
 import { Stage, type Place } from './stage'
-import { compact, profile } from './profile'
+import { compact, fold, followSize, profile, toggleFold } from './profile'
 import { copyText, reportText, systemShare } from './report'
 import { absence, coverage, facts, figures, headline, shareText, sourcesButton, viewTitle } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
@@ -850,6 +850,7 @@ function advance(direction: number) {
   const index = (list.indexOf(current) + list.length + direction) % list.length
   void navigate(list[index])
 }
+followSize()
 const touch = matchMedia('(pointer:coarse)')
 // The share sheet of the device. WeChat and plain http pages have none.
 const system = () => (touch.matches && !!navigator.share ? navigator : undefined)
@@ -1042,14 +1043,11 @@ function run(name: string) {
       break
     }
     case 'gap':
-      el('#profile').classList.remove('fold')
-      act('fold').setAttribute('aria-expanded', 'true')
+      fold(false)
       break
-    case 'fold': {
-      const folded = el('#profile').classList.toggle('fold')
-      act('fold').setAttribute('aria-expanded', String(!folded))
+    case 'fold':
+      toggleFold()
       break
-    }
   }
 }
 dialog.addEventListener('close', () => {

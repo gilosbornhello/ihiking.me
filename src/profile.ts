@@ -3,7 +3,23 @@ import { clamp, lerp, type Trail } from './model'
 import type { Stage } from './stage'
 import { coverage, profileNote } from './stations'
 
-export const compact = () => matchMedia('(max-width:760px), (max-height:530px)').matches
+const small = '(max-width:760px), (max-height:530px)'
+export const compact = () => matchMedia(small).matches
+// What was chosen on a large screen. A small one always starts folded.
+let open = true
+export function fold(folded: boolean) {
+  el('#profile').classList.toggle('fold', folded)
+  document.querySelector('#profile [data-act="fold"]')?.setAttribute('aria-expanded', String(!folded))
+}
+export function toggleFold() {
+  const folded = !el('#profile').classList.contains('fold')
+  if (!compact()) open = !folded
+  fold(folded)
+}
+// On a small screen the open profile stands in place of the words, so a window that is made
+// small folds it. Made large again, the profile is as it was chosen there.
+export const followSize = () =>
+  matchMedia(small).addEventListener('change', ({ matches }) => fold(matches || !open))
 // Shape and label tell the lanes apart. Stretches without a mark have no picture.
 function lane(name: string, metres: number[], length: number) {
   if (!metres.length) return ''
@@ -78,9 +94,8 @@ export function profile(t: Trail, stage: Stage, moved: () => void) {
     stage.preview()
     show(stage.position, stage.tour || stage.position > 0)
   }
-  const folded = compact()
-  host.classList.toggle('fold', folded)
-  el('[data-act="fold"]').setAttribute('aria-expanded', String(!folded))
+  open = true
+  fold(compact())
   return (progress: number) => {
     seek.value = String(Math.round(progress * 1000))
     show(progress, stage.tour || progress > 0)

@@ -1,5 +1,5 @@
-// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search]
+// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize]
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -239,7 +239,7 @@ const trio = { 'west-lake': '五云山经十里琅珰', fengzhe: '老和山游�
 // 12 个对照方向，平面和立体：起终点标签不盖对照虚线、主线、圆、按钮和文字，引线不穿过另一端。
 async function lines() {
   const rows = []
-  const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [740, 360], [844, 390], [768, 1024], [1440, 900]]
+  const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [740, 360], [844, 390], [768, 1024], [820, 1180], [1440, 900]]
   const ids = Object.keys(trio)
   await share(sizes.flatMap(([w, h]) => ids.map((id) => [w, h, id])), async ([w, h, id]) => {
     const page = await open(w, h, record)
@@ -265,6 +265,8 @@ async function lines() {
           for (const other of labels) if (other !== box && box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]) bad.push(names[i] + '标签和别的标签相叠')
           const line = walk([[...leaders.at(-2 + i).slice(0, 2), 1], [...leaders.at(-2 + i).slice(2), 0]])
           if (line.some((p) => inside(p, ends[1 - i]))) bad.push(names[i] + '引线穿过另一端的标签')
+          // 刚离开圆的一小段不算，虚线可能就从那里出发。
+          if (line.some((p) => Math.hypot(p[0] - rings[i][0], p[1] - rings[i][1]) > 14 && all.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 2))) bad.push(names[i] + '引线压着虚线')
           const [x, y] = rings[1 - i]
           if (Math.hypot(rings[0][0] - rings[1][0], rings[0][1] - rings[1][1]) > 24 && line.some((p) => Math.hypot(p[0] - x, p[1] - y) < 7.6)) bad.push(names[i] + '引线穿过另一端的圆')
           for (const e of document.querySelectorAll('.lens button,.switch,#controls,header,#route h1,.pair,.ground,.stats>*,.actions button,.place button,#profile')) {
@@ -328,7 +330,94 @@ async function search() {
   report('搜索', rows)
 }
 
-const groups = { contrast, pano, lines, search }
+// 窗口宽度变化：桌面缩放、平板分屏、折叠屏开合、转屏，载完再变和载到一半就变，路线卡都要在。
+async function resize() {
+  const rows = []
+  const moves = {
+    协调人的重现: [[857, 796], [390, 844]],
+    桌面缩到手机宽再放大: [[1440, 900], [360, 740], [1440, 900]],
+    桌面缩到窄横条: [[1440, 900], [568, 320], [1440, 900]],
+    桌面一格一格缩: [[1000, 800], [780, 800], [761, 800], [760, 800], [500, 800]],
+    平板分屏再还原: [[1024, 1366], [507, 1366], [1024, 1366]],
+    平板竖屏分屏: [[820, 1180], [402, 1180]],
+    折叠屏合上再打开: [[884, 1104], [412, 915], [884, 1104]],
+    小折叠屏: [[673, 841], [360, 780], [673, 841]],
+    手机转屏: [[390, 844], [844, 390], [390, 844]],
+    手机宽度放大到桌面: [[390, 844], [1200, 800]],
+  }
+  const jobs = Object.entries(moves).flatMap(([name, sizes]) => ['west-lake', 'jiuxi'].flatMap((id) => ['载完', '途中'].map((when) => ({ name, sizes, id, when }))))
+  await share(jobs, async ({ name, sizes, id, when }) => {
+    const what = `${name} ${id} ${when}`
+    const context = await browser.newContext({ viewport: { width: sizes[0][0], height: sizes[0][1] } })
+    const page = await context.newPage()
+    page.setDefaultTimeout(15000)
+    page.on('pageerror', (e) => failures.push('页面错误 ' + e.message))
+    await context.route((url) => !url.href.startsWith(site), (route) => route.abort())
+    try {
+      let release
+      if (when === '途中') {
+        const wait = new Promise((go) => (release = go))
+        await page.route('**/tracks/*.json', async (route) => { await wait; await route.continue().catch(() => {}) })
+      }
+      await page.goto(`${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
+      const ready = async () => {
+        await page.locator('#card').waitFor({ state: 'detached' })
+        await page.locator('#status').waitFor({ state: 'hidden' })
+      }
+      if (release) await page.locator('#route h1').waitFor({ state: 'attached' })
+      else await ready()
+      for (const [i, [width, height]] of sizes.entries()) {
+        if (i) await page.setViewportSize({ width, height })
+        if (release && i === 1) { release(); await ready() }
+        if (release && !i) continue
+        await settle(page)
+        const bad = await page.evaluate(() => {
+          const shown = (s) => {
+            const e = document.querySelector(s), r = e?.getBoundingClientRect()
+            return !!e?.innerText.trim() && r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1
+          }
+          const bad = ['#route h1', '.stats strong', '.place [data-act=sources]', ...(document.querySelector('.place .spots') ? ['.place .spots'] : []), '.actions .primary'].filter((s) => !shown(s))
+          for (const s of ['#route h1', '.stats strong', '.place [data-act=sources]', '.place .spots']) {
+            const e = document.querySelector(s)
+            if (!e) continue
+            const a = e.getBoundingClientRect(), b = document.querySelector('#profile').getBoundingClientRect()
+            if (a.left < b.right && a.right > b.left && a.top < b.bottom - 1 && a.bottom - 1 > b.top) bad.push(s + ' 被剖面盖住')
+          }
+          const profile = document.querySelector('#profile'), small = matchMedia('(max-width:760px), (max-height:530px)').matches
+          if (profile.classList.contains('fold') !== small) bad.push(small ? '剖面没有收起' : '剖面没有展开')
+          if (document.querySelector('[data-act=fold]').getAttribute('aria-expanded') !== String(!small)) bad.push('读屏状态不对')
+          return bad
+        })
+        add(rows, `${what} ${width}×${height}`, !bad.length, bad.join('、'))
+        if (i === 1) await page.screenshot({ path: join(out, `变宽-${name}-${id}-${when}.jpg`), type: 'jpeg', quality: 80 })
+      }
+    } catch (e) {
+      add(rows, what + ' 中断', false, e.message.split('\n')[0])
+    }
+    await context.close()
+  })
+  // 自己收起或展开过的，变窄再变宽后照旧。
+  const page = await open(1200, 800)
+  await page.goto(`${site}r/west-lake/`, { waitUntil: 'domcontentloaded' })
+  await page.locator('#card').waitFor({ state: 'detached' })
+  const folded = () => page.evaluate(() => document.querySelector('#profile').classList.contains('fold'))
+  await page.locator('[data-act=fold]').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settle(page)
+  await page.setViewportSize({ width: 1200, height: 800 })
+  await settle(page)
+  add(rows, '桌面上自己收起的剖面，回到桌面宽度仍收着', await folded())
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settle(page)
+  await page.locator('[data-act=fold]').click()
+  await page.setViewportSize({ width: 400, height: 844 })
+  await settle(page)
+  add(rows, '手机宽度里自己展开的剖面，微调宽度不收起', !(await folded()))
+  await page.context().close()
+  report('变宽变窄', rows)
+}
+
+const groups = { contrast, pano, lines, search, resize }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {
