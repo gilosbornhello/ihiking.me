@@ -94,6 +94,15 @@ test('轻地形上里程与原来相同，沿线高程接近，体积小', () =>
     }
   }
 })
+test('封闭公告的全文跟着当条路线走，首屏脚本里只有短字段', () => {
+  const list = JSON.parse(readFileSync(new URL('../data/closures.json', import.meta.url)))
+  const entry = output.find((f) => f.isEntry).code
+  for (const c of list) {
+    assert.ok(!entry.includes(c.note) && !entry.includes(c.url), c.id)
+    assert.ok(entry.includes(c.what) && json(`routes/${c.id}.json`).closures.some((x) => x.note === c.note && x.source === c.source && x.url === c.url && x.checked === c.checked), c.id)
+  }
+  for (const t of catalog) if (!list.some((c) => c.id === t.id)) assert.equal('closures' in json(`routes/${t.id}.json`), false, t.id)
+})
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
 const lines = (main, word) => main.split('\n').filter((line) => line.includes(word)).length
 const walksWindow = {
