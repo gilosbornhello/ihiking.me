@@ -1,5 +1,5 @@
 // V6 浏览器验收：西湖群山四条走法的入口、弹窗、12 个对照方向、替换取消、清单、实景往返、2D/3D、失败和矮屏。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v6.mjs [routes pairs switch badu search viewer modes fail low recovery]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v6.mjs [routes pairs switch badu search viewer modes fail low recovery lazy]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。ENGINE=webkit 换 WebKit。
 // 外部请求一律用替身并记为失败，不联网。同时最多开两个页面。每条路线的耗时写在「耗时.json」。
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -755,7 +755,68 @@ async function recovery() {
   report('恢复', rows)
 }
 
-const groups = { routes, pairs, switch: change, badu, search, viewer, modes, fail, low, recovery }
+// 卡09：照片分享页和主线都不预取走法弹窗，点了才取，而且只取一次。首屏预算据此不计这个文件。
+async function lazy() {
+  const rows = []
+  const shots = [['jiuxi', 10], ...ids.map((id) => [id, 1])].map(([id, n]) => {
+    const [, photo] = /([a-f0-9-]+)\.webp$/.exec(read(`public/views/${id}.json`)[n - 1].src)
+    return { id, spot: 'p' + photo, name: `${trail(id).name} 第 ${n} 张` }
+  })
+  const later = (page) => page.asked.filter((p) => /\/(choices|film|studio)-/.test(p))
+  const walks = (page) => page.asked.filter((p) => /\/choices-[^/]+\.js$/.test(p))
+  // 等网络安静，再多等一会儿，空闲时才发出的预取也算。
+  const quiet = async (page) => {
+    await page.waitForLoadState('networkidle')
+    await page.waitForTimeout(1500)
+  }
+  const fake = () => {
+    window.shares = []
+    Object.defineProperty(navigator, 'share', { value: async ({ text, url }) => void window.shares.push({ text, url }), configurable: true })
+  }
+  const press = async (page, check) => {
+    await choose(page)
+    await quiet(page)
+    check('点走法后才取，只取一次', walks(page).length === 1 && later(page).length === 1, later(page).join())
+    await page.press(`${panel} [data-act=close]`)
+    await page.locator(panel).waitFor({ state: 'hidden' })
+    await choose(page)
+    await quiet(page)
+    check('再打开不重取', walks(page).length === 1 && later(page).length === 1, later(page).join())
+  }
+  const cases = [
+    ...shots.map(({ id, spot, name }) => [name, async (page, check) => {
+      await page.goto(site + `r/${id}/?view=real&spot=${spot}`, { waitUntil: 'domcontentloaded' })
+      await page.waitForFunction(() => document.querySelector('dialog.real[open] .vista img')?.naturalWidth > 0)
+      await quiet(page)
+      check('照片页不预取', !later(page).length, later(page).join())
+      await page.press('dialog.real .share-spot')
+      const [sent] = await (await page.waitForFunction(() => window.shares.length && window.shares)).jsonValue()
+      const link = new URL(sent.url)
+      check('分享的是这一张', link.pathname === `/r/${id}/` && link.searchParams.get('spot') === spot, sent.url)
+      await page.press('dialog.real .leave')
+      await page.locator('dialog.real').waitFor({ state: 'detached' })
+      await mapped(page)
+      await quiet(page)
+      check('分享并回到地图后仍不预取', !later(page).length, later(page).join())
+      if (ids.includes(id)) await press(page, check)
+    }]),
+    ...ids.map((id) => [`${names[id]} 主线`, async (page, check) => {
+      await visit(page, `r/${id}/`)
+      await quiet(page)
+      check('打开主线不预取', !later(page).length, later(page).join())
+      await press(page, check)
+    }]),
+  ]
+  await share(cases, async ([name, work]) => {
+    const page = await open(phone(390, 844), fake)
+    const check = job(rows, name)
+    await guard(check, () => work(page, check))
+    await page.context().close()
+  })
+  report('按需', rows)
+}
+
+const groups = { routes, pairs, switch: change, badu, search, viewer, modes, fail, low, recovery, lazy }
 const wanted = process.argv.slice(2)
 const unknown = wanted.filter((name) => !groups[name])
 try {

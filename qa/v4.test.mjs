@@ -14,9 +14,12 @@ const raw = (name) => readFileSync(new URL('../public/' + name, import.meta.url)
 const catalog = JSON.parse(raw('catalog.json'))
 const grid = (b) => new Int16Array(new Uint8Array(b).slice().buffer)
 
+let output
 let files
 before(async () => {
-  const { output } = await build({ root, logLevel: 'silent', build: { write: false } })
+  const built = await build({ root, logLevel: 'silent', build: { write: false } })
+  // 只留要查的几项，反例可以照着改一份。
+  output = built.output.map(({ type, fileName, code, source, imports, dynamicImports, isEntry, isDynamicEntry }) => ({ type, fileName, code, source, imports, dynamicImports, isEntry, isDynamicEntry }))
   files = new Map(output.map((f) => [f.fileName, f.source ?? f.code]))
 })
 const json = (name) => JSON.parse(String(files.get(name)))
@@ -91,6 +94,92 @@ test('轻地形上里程与原来相同，沿线高程接近，体积小', () =>
     }
   }
 })
+const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
+// 走法弹窗点了「4 条走法」才载入。下面每一项都成立才返回它的完整文件名，否则报错，不能从首屏里扣除。
+function clickOnly(output, main) {
+  const own = output.filter((f) => /(^|\/)choices\b/.test(f.fileName))
+  assert.equal(own.length, 1, '走法弹窗应当只有一个文件：' + own.map((f) => f.fileName))
+  const [file] = own
+  assert.match(file.fileName, /^assets\/choices-[\w-]+\.js$/)
+  assert.ok(file.type === 'chunk' && file.isDynamicEntry && !file.isEntry, '走法弹窗应当是动态入口')
+  assert.match(file.code, /\.walks ?\{/, '走法弹窗的脚本里没有样式')
+  const weight = gzipSync(file.code).length
+  assert.ok(weight <= 3000, '走法弹窗自己超过 3000 字节：' + weight)
+
+  const name = file.fileName.slice('assets/'.length)
+  const call = new RegExp(`\\bimport\\(\\s*["'\`]\\./${name.replace('.', '\\.')}["'\`]\\s*\\)`, 'g')
+  let pages = 0
+  let calls = 0
+  for (const f of output) {
+    if (f === file) continue
+    const text = f.code ?? (typeof f.source === 'string' ? f.source : '')
+    const named = text.split(name).length - 1
+    if (f.fileName.endsWith('.html')) {
+      pages++
+      assert.equal(named, 0, f.fileName + ' 网页引用了走法弹窗')
+      continue
+    }
+    if (f.type === 'chunk') assert.ok(!f.imports.includes(file.fileName), f.fileName + ' 静态引用了走法弹窗')
+    // 除了 import() 这一种写法，别处一次都不能提到，预加载清单也算。
+    const asked = text.match(call)?.length ?? 0
+    assert.equal(named, asked, f.fileName + ' 在 import() 之外的别处提到了走法弹窗')
+    assert.ok(!asked || f.isEntry, f.fileName + ' 载入了走法弹窗，只能由主脚本载入')
+    calls += asked
+  }
+  assert.equal(pages, 124, '网页数不对')
+  assert.equal(calls, 1, '载入走法弹窗的地方只能有一处')
+
+  // 动态载入写在顶层也会一打开就取。源码里它只在 openWalks 里，openWalks 只在点击处理里调用。
+  const lines = (word) => main.split('\n').filter((line) => line.includes(word)).length
+  const opener = /^async function openWalks\([\s\S]*?^\}/m.exec(main)?.[0] ?? ''
+  const click = /^document\.addEventListener\('click', [\s\S]*?^\}\)/m.exec(main)?.[0] ?? ''
+  assert.ok(
+    opener.includes(`import('./choices')`) && lines('./choices') === 1 &&
+      click.includes('else if (b.dataset.spot) void openWalks(b.dataset.spot)') && lines('openWalks') === 2,
+    '走法弹窗只能在点击后载入',
+  )
+  return file.fileName
+}
+test('走法弹窗只要可能被首屏带上，就不能从下载量里扣除', () => {
+  const own = clickOnly(output, main)
+  const name = own.slice('assets/'.length)
+  const change = (pick, edit) => {
+    let n = 0
+    const list = output.map((f) => (pick(f) ? (n++, { ...f, ...edit(f) }) : f))
+    assert.equal(n, 1, '反例没有改到文件')
+    return list
+  }
+  const at = (path, edit) => change((f) => f.fileName === path, edit)
+  const chunk = (start, edit) => change((f) => f.type === 'chunk' && f.fileName.startsWith('assets/' + start), edit)
+  const head = (tag) => (f) => ({ source: f.source.replace('</head>', () => tag + '</head>') })
+  const cases = [
+    ['首页预加载', at('index.html', head(`<link rel="modulepreload" href="/${own}">`)), /网页引用/],
+    ['一张分享页预取', at('r/jiuxi/index.html', head(`<link rel="prefetch" href="/${own}">`)), /网页引用/],
+    ['分享页直接带脚本', at('r/west-lake/index.html', head(`<script type="module" src="/${own}"></script>`)), /网页引用/],
+    ['少查一张分享页', output.filter((f) => f.fileName !== 'r/jiuxi/index.html'), /网页数/],
+    ['主脚本静态引用', chunk('index-', (f) => ({ imports: [...f.imports, own] })), /静态引用/],
+    ['照片窗口的代码里静态引用', chunk('real-', (f) => ({ code: `import"./${name}";` + f.code })), /别处提到/],
+    ['随别的模块预加载', chunk('index-', (f) => ({ code: f.code.replace('m.f=[', () => `m.f=["${own}",`) })), /别处提到/],
+    ['照片窗口也动态载入', chunk('real-', (f) => ({ code: f.code + `;import("./${name}")`, dynamicImports: [...f.dynamicImports, own] })), /只能由主脚本/],
+    ['主脚本载入两处', chunk('index-', (f) => ({ code: f.code + `;import("./${name}")` })), /只能有一处/],
+    ['多出一个同名开头的脚本', [...output, { type: 'chunk', fileName: 'assets/choices-extra.js', code: '', imports: [], dynamicImports: [] }], /只有一个文件/],
+    ['样式拆成另一个文件', [...output, { type: 'asset', fileName: 'assets/choices-AAAAAAAA.css', source: '.walks{}' }], /只有一个文件/],
+    ['脚本里没有样式', at(own, (f) => ({ code: f.code.replaceAll('.walks', '.other') })), /没有样式/],
+    ['弹窗自己太大', at(own, (f) => ({ code: f.code + Array.from({ length: 900 }, (_, i) => (i * 7919).toString(36)).join() })), /弹窗自己/],
+    ['一打开就载入', output, /只能在点击/, main + "\nvoid openWalks('west-lake')\n"],
+    ['不经点击直接取脚本', output, /只能在点击/, main + "\nvoid import('./choices')\n"],
+  ]
+  const passed = cases.filter(([, list, why, source = main]) => {
+    try {
+      clickOnly(list, source)
+      return true
+    } catch (e) {
+      assert.match(e.message, why)
+      return false
+    }
+  })
+  assert.deepEqual(passed.map(([what]) => what), [], '这些情况没有被拒绝')
+})
 test('每张照片都有清楚的手机版，任何照片链接的下载量都在上限内', async () => {
   const size = (name) => gzipSync(String(files.get(name))).length
   // 入口页、全部脚本和样式、西文字体，一律按最坏情况算进来。
@@ -100,7 +189,9 @@ test('每张照片都有清楚的手机版，任何照片链接的下载量都�
   for (const [name, text] of files)
     if (/^(index\.html|r\/.+\.html|assets\/(index|real|hosted)-.+\.js)$/.test(name))
       for (const file of lazy) assert.doesNotMatch(String(text), new RegExp(`(from|import)\\s*["']\\./${file.slice(7)}|(src|href)="/${file}`), name)
-  const code = [...files].filter(([name]) => /^assets\/(?!planet|hosted|film|studio).*\.(js|css)$/.test(name)).reduce((n, [name]) => n + size(name), 0)
+  // 走法弹窗也是点了才载入。只扣除通过 clickOnly 全部检查的那一个文件，按完整文件名比较。
+  const walks = clickOnly(output, main)
+  const code = [...files].filter(([name]) => /^assets\/(?!planet|hosted|film|studio).*\.(js|css)$/.test(name) && name !== walks).reduce((n, [name]) => n + size(name), 0)
   const font = [...files].find(([name]) => /manrope-latin-wght.*woff2$/.test(name))[1].length
   const seen = new Set()
   for (const t of catalog.filter((t) => t.photoCount)) {
