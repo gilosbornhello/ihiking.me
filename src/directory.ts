@@ -217,10 +217,55 @@ export function explicitMatch(rows: Listing[], query: string): Trail | undefined
   return best > 0 && rows.length === 1 ? rows[0].trail : undefined
 }
 
+// A place and a name written as one word, such as 杭州九溪. What is left of the word once
+// the places this very row lies in are taken off its front, or '' if that finds nothing.
+function without(row: Listing, term: string): string {
+  const { trail: t, classic: c } = row
+  const city = listingCity(row)
+  const places = [t?.country, provinceOf(row), city, t?.place, c?.place]
+    .flatMap((p) => (p ? [p, p.startsWith(city) ? p.slice(city.length) : ''] : []))
+    .filter((p) => p.length > 1)
+  for (const place of new Set(places)) {
+    if (!term.startsWith(place)) continue
+    const tail = term.slice(place.length)
+    for (const rest of new Set([tail, tail.replace(/^[省市县区]/, '')])) {
+      if (rest.length < 2) continue
+      if (searchListing(row, [rest])) return rest
+      const further = without(row, rest)
+      if (further) return further
+    }
+  }
+  return ''
+}
+
+// How a query is read. Whatever finds something as it stands is taken as it stands.
+// Only otherwise may a word begin with a place, and then Enter needs a single match.
+export function ask(all: Listing[], query: string) {
+  const terms = query.toLowerCase().trim().split(/\s+/)
+  const plainly = (row: Listing) => searchListing(row, terms)
+  if (!query.trim() || all.some(plainly))
+    return {
+      matches: plainly,
+      rank: (row: Listing) => rankListing(row, query),
+      sole: (rows: Listing[]) => explicitMatch(rows, query),
+    }
+  const names = (row: Listing) => terms.map((s) => (searchListing(row, [s]) ? s : without(row, s)))
+  const rank = (row: Listing) => rankListing(row, names(row).join(' '))
+  return {
+    matches: (row: Listing) => names(row).every(Boolean),
+    rank,
+    sole: (rows: Listing[]) => (rows.length === 1 && rank(rows[0]) > 0 ? rows[0].trail : undefined),
+  }
+}
+
 // What Enter opens. The name is judged against every route, so a filter never makes a
 // shared name look unique, and a route the current list leaves out is not opened.
-export function enterMatch(all: Listing[], shown: Listing[], query: string) {
-  const match = explicitMatch(all, query)
+export function enterMatch(
+  all: Listing[],
+  shown: Listing[],
+  query: string,
+  match = explicitMatch(all, query),
+) {
   return match && shown.some((row) => row.trail === match) ? match : undefined
 }
 

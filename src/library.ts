@@ -2,12 +2,12 @@ import { outlinksFor, stopLabel, stopsFor } from './panoramas'
 import './regions.css'
 import { Camera, createElement } from 'lucide'
 import {
+  ask,
   cityOf,
   coverageOf,
   directory,
   enterMatch,
   entryNames,
-  explicitMatch,
   domestic as china,
   hasMedia,
   isKind,
@@ -16,10 +16,8 @@ import {
   provinceOf,
   provinces,
   rangeOf,
-  rankListing,
   regional,
   returnOf,
-  searchListing,
   walkOf,
   type Listing,
   type Scope,
@@ -230,6 +228,7 @@ export function library(
   // Every route the words match, and those the current list leaves out.
   let all: Listing[] = []
   let outside: Listing[] = []
+  let asked: ReturnType<typeof ask>
 
   function refresh() {
     const regional = scope === '江浙沪'
@@ -247,7 +246,8 @@ export function library(
     const inProvince = (row: Listing) => !province || provinceOf(row) === province
     if (!geographic || !source.some((row) => inProvince(row) && listingCity(row) === city))
       city = ''
-    const terms = q.value.toLowerCase().trim().split(/\s+/)
+    const every = scoped('全部')
+    asked = ask(every, q.value)
     const rows = source.filter((row) => {
       const t = row.trail
       if (scenic.ariaPressed === 'true' && !hasMedia(t)) return false
@@ -255,7 +255,7 @@ export function library(
       if (filter.value === 'pending' && t) return false
       if (filter.value === 'ready' && !isKind(t, 'ready')) return false
       if (filter.value === 'related' && !isKind(t, 'related')) return false
-      return searchListing(row, terms)
+      return asked.matches(row)
     })
     const inRegion = rows.filter(inProvince)
     if (geographic) {
@@ -276,14 +276,14 @@ export function library(
     }
     items = inRegion.filter((row) => !city || listingCity(row) === city)
     const ids = new Set(items.map((row) => row.trail ?? row.classic))
-    all = q.value.trim() ? scoped('全部').filter((row) => searchListing(row, terms)) : []
+    all = q.value.trim() ? every.filter(asked.matches) : []
     outside = all.filter((row) => !ids.has(row.trail ?? row.classic))
     // Nothing to add when the words name one route and it is already listed.
-    const named = explicitMatch(all, q.value)
+    const named = asked.sole(all)
     if (named && ids.has(named)) outside = []
-    outside.sort((a, b) => rankListing(b, q.value) - rankListing(a, q.value))
+    outside.sort((a, b) => asked.rank(b) - asked.rank(a))
     if (sort.value === 'default' && q.value.trim())
-      items.sort((a, b) => rankListing(b, q.value) - rankListing(a, q.value))
+      items.sort((a, b) => asked.rank(b) - asked.rank(a))
     if (sort.value === 'short')
       items.sort((a, b) => (a.trail?.length ?? Infinity) - (b.trail?.length ?? Infinity))
     if (sort.value === 'high')
@@ -374,7 +374,7 @@ export function library(
     if (e.key !== 'Enter' || e.isComposing) return
     // Closing returns focus to the opener, which this same key would press again.
     e.preventDefault()
-    const match = enterMatch(all, items, q.value)
+    const match = enterMatch(all, items, q.value, asked.sole(all))
     if (match)
       results.querySelector<HTMLButtonElement>(`[data-id="${match.id}"]`)?.click()
     else if (all.length) el('.summary span').textContent = all.length + ' 条候选，请点选'

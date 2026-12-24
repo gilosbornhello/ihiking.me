@@ -1,5 +1,5 @@
-// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines]
+// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search]
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -301,7 +301,34 @@ async function lines() {
   report('对照标签', rows)
 }
 
-const groups = { contrast, pano, lines }
+// 城市加地名：桌面和手机上输入后列出候选，唯一命中回车才打开。
+async function search() {
+  const rows = []
+  const cases = [['杭州九溪', 'jiuxi', true], ['常熟虞山', 'xiongying', true], ['杭州老和山', 'fengzhe', false], ['湖州八都岕', 'badu-wulong', false], ['苏州九溪', '', false], ['十里琅铛', '', false]]
+  await share([[1440, 900], [390, 844]].flatMap((size) => cases.map((c) => [...size, ...c])), async ([w, h, query, id, opens]) => {
+    const page = await open(w, h)
+    const what = `${w}×${h} ${query}`
+    try {
+      await page.goto(`${site}r/taishan/`, { waitUntil: 'domcontentloaded' })
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('[data-act=search]').first().click()
+      await page.locator('#q').fill(query)
+      const ids = await page.locator('.entry').evaluateAll((all) => all.map((e) => e.dataset.id))
+      add(rows, what + ' 候选', id ? ids[0] === id : !ids.length, ids.join())
+      await page.screenshot({ path: join(out, `搜索-${w}×${h}-${query}.jpg`), type: 'jpeg', quality: 80 })
+      await page.locator('#q').press('Enter')
+      if (opens) await page.waitForURL((u) => u.searchParams.get('trail') === id)
+      else await page.waitForTimeout(700)
+      add(rows, what + (opens ? ' 回车打开' : ' 回车不打开'), opens ? !(await page.locator('dialog.library[open]').count()) : new URL(page.url()).pathname === '/r/taishan/' && (await page.locator('dialog.library[open]').count()) === 1, page.url())
+    } catch (e) {
+      add(rows, what + ' 中断', false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
+  report('搜索', rows)
+}
+
+const groups = { contrast, pano, lines, search }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {
