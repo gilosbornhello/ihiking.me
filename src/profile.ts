@@ -18,8 +18,11 @@ export function toggleFold() {
 }
 // On a small screen the open profile stands in place of the words, so a window that is made
 // small folds it. Made large again, the profile is as it was chosen there.
-export const followSize = () =>
-  matchMedia(small).addEventListener('change', ({ matches }) => fold(matches || !open))
+let size: MediaQueryList
+export function followSize() {
+  size = matchMedia(small)
+  size.onchange = () => fold(size.matches || !open)
+}
 // Shape and label tell the lanes apart. Stretches without a mark have no picture.
 function lane(name: string, metres: number[], length: number) {
   if (!metres.length) return ''
