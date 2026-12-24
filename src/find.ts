@@ -65,14 +65,13 @@ export type Fact = {
   share: number
   seen: string
   limits: string[]
-  // Said when nobody may go there, or not at the moment. Neither is ever a yes.
-  closed: string
-  paused: string
   checked: string
 }
+// Said when nobody may go there, or not at the moment. Neither is ever a yes.
+export type Shut = { closed: string; paused: string }
 // With the two figures of the route page: kilometres as shown there, and no ascent where
 // the page has none.
-export type Stop = Fact & { id: string; km: number; up: number | null }
+export type Stop = Fact & Shut & { id: string; km: number; up: number | null }
 
 export function wording(key: Key, value: string) {
   if (key === 'from') return origins.find(([id]) => id === value)?.[1] ?? ''
@@ -116,6 +115,19 @@ export const groundGap = ({ ground, share }: Pick<Fact, 'ground' | 'share'>) =>
 export const minutesOf = (t: Fact, now: Conditions) =>
   t.drive[origins.findIndex(([id]) => id === now.from)] ?? null
 
+// What data/closures.json means here: shut for good is a no, shut or limited for now is not
+// known to be open, and what comes back every year is only a reminder. Worked out when the
+// window opens, because the last day of a notice may have passed since the build.
+export function withClosures<C extends { kind: string; checked: string }>(fact: Fact, list: C[], say: (c: C) => string): Fact & Shut {
+  const of = (kind: string) => list.filter((c) => c.kind === kind).map(say)
+  return {
+    ...fact,
+    closed: of('closed').join('；'),
+    paused: of('temporary').join('；'),
+    limits: [...of('seasonal'), ...fact.limits],
+    checked: [fact.checked, ...list.map((c) => c.checked)].sort().at(-1)!,
+  }
+}
 // How old the word on closures is, by the clock of the reader. Nothing is fetched for it.
 export function openingLine(checked: string, today: Date) {
   const [y, m, d] = checked.split('-').map(Number)

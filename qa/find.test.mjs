@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { audit, disk } from '../scripts/audit.ts'
-import { checkFind, findFile, shutBy } from '../scripts/find.ts'
-import { blank, choices, groundGap, judge, keys, openingLine, origins, readConditions, shareOf, sortOut, wording, writeConditions } from '../src/find.ts'
+import { checkFind, findFile } from '../scripts/find.ts'
+import { blank, choices, groundGap, judge, keys, openingLine, origins, readConditions, shareOf, sortOut, withClosures, wording, writeConditions } from '../src/find.ts'
+import { closureSentence, closuresOf } from '../src/closures.ts'
 import { checkLink } from '../src/links.ts'
 import { publicLink } from '../src/report.ts'
 import { figures } from '../src/stations.ts'
@@ -17,7 +18,7 @@ const facts = findFile(data, trails)
 const stops = Object.entries(facts).map(([id, fact]) => {
   const t = trails.find((t) => t.id === id)
   const { length, ascent } = figures(t)
-  return { ...fact, id, km: Number(length), up: ascent ? Math.round(t.ascent) : null }
+  return { ...withClosures(fact, closuresOf(id), closureSentence), id, km: Number(length), up: ascent ? Math.round(t.ascent) : null }
 })
 const stop = (more = {}) => ({ id: 'x', km: 4, up: 200, drive: [100, null, null, null, null], ground: [0, 0, 0, 4000], share: 0, softSteps: 0, walkIn: [0, 0], closed: '', paused: '', ...more })
 const ask = (more = {}) => ({ ...blank, from: 'xujiahui', within: '120', ...more })
@@ -79,12 +80,14 @@ test('坏数据会被体检拦下', () => {
 })
 
 test('封山和临时封闭都不进符合，固定季节只提醒', () => {
-  const c = (kind) => ({ id: 'jiuxi', kind, since: null, checked: '2026-12-25', note: '每年 6 月关闭', source: '某发布', url: 'https://example.org/' })
-  const of = (...kinds) => shutBy(kinds.map(c), '一句话')
-  assert.deepEqual(of(), { closed: '', paused: '', yearly: [], checked: [] })
-  assert.deepEqual([of('closed', 'temporary').closed, of('closed', 'temporary').paused], ['一句话', ''])
-  assert.deepEqual([of('temporary', 'seasonal').closed, of('temporary', 'seasonal').paused, of('temporary', 'seasonal').yearly], ['', '一句话', ['每年 6 月关闭']])
-  assert.deepEqual([of('seasonal').closed, of('seasonal').paused, of('seasonal').yearly.length], ['', '', 1])
+  const c = (kind, checked = '2026-12-25') => ({ kind, checked })
+  const of = (...list) => withClosures({ ...facts.jiuxi, limits: ['原有'], checked: '2026-12-24' }, list, (x) => '说' + x.kind)
+  const got = (x) => [x.closed, x.paused, x.limits.join(), x.checked]
+  assert.deepEqual(got(of()), ['', '', '原有', '2026-12-24'])
+  assert.deepEqual(got(of(c('closed'), c('temporary'), c('seasonal', '2026-12-26'))), ['说closed', '说temporary', '说seasonal,原有', '2026-12-26'])
+  // 临时封闭有两项时都写出来；只有季节性的，仍可以进符合。
+  assert.deepEqual(got(of(c('temporary'), c('temporary'))).slice(0, 2), ['', '说temporary；说temporary'])
+  assert.deepEqual(got(of(c('seasonal'))).slice(0, 3), ['', '', '说seasonal,原有'])
 
   assert.equal(group(stop({ closed: '已封山，禁止进入' }), ask()), 'no')
   assert.equal(group(stop({ paused: '临时封闭' }), ask()), 'unknown')
@@ -98,10 +101,14 @@ test('封山和临时封闭都不进符合，固定季节只提醒', () => {
     const t = stops.find((t) => t.id === id)
     if (!t) continue
     for (const [from] of origins) assert.notEqual(group(t, ask({ from, within: '180' })), 'yes', id)
-    if (kind === 'closed') assert.equal(t.closed, '已封山，禁止进入')
-    else assert.match(t.closed || t.paused, /^\S* ?\d+ 月 \d+ 日起临时封闭，恢复时间未知$/)
+    // 有几项就写几句，一句不重复、不漏。
+    const said = (kind === 'closed' ? t.closed : t.paused).split('；')
+    assert.deepEqual(said, closuresOf(id).filter((x) => x.kind === kind).map(closureSentence), id)
+    assert.equal(new Set(said).size, said.length, id)
+    for (const x of said) assert.match(x, /\S/)
+    assert.doesNotMatch(said.join(), /undefined|null|NaN/)
   }
-  assert.ok(facts.changshanao.closed && facts.dongbaishan.paused)
+  assert.ok(stops.find((t) => t.id === 'changshanao').closed && stops.find((t) => t.id === 'dongbaishan').paused)
   for (const t of stops) if (!closures.some((c) => c.id === t.id)) assert.equal(t.closed + t.paused, '', t.id)
 })
 test('开放情况写明核对日期，超过 30 天就说很久没核对，从不说已开放', () => {

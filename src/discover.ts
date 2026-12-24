@@ -1,3 +1,4 @@
+import { closureSentence, closuresOf } from './closures'
 import css from './discover.css?inline'
 import { coverageOf, directory, entryNames, placeOf, rangeOf, walkOf } from './directory'
 import {
@@ -10,6 +11,7 @@ import {
   origins,
   readConditions,
   sortOut,
+  withClosures,
   wording,
   writeConditions,
   type Conditions,
@@ -40,7 +42,7 @@ function rowsOf(trails: Trail[], facts: Record<string, Fact>): Row[] {
     const { length, ascent } = figures(trail)
     const [name] = entryNames({ trail, classic }, false)
     const up = ascent ? Math.round(trail.ascent) : null
-    return { ...fact, id: trail.id, km: Number(length), up, trail, name }
+    return { ...withClosures(fact, closuresOf(trail.id), closureSentence), id: trail.id, km: Number(length), up, trail, name }
   })
 }
 
