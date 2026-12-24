@@ -21,7 +21,7 @@ button {display:inline-flex;align-items:center;justify-content:center;gap:8px;cu
 button:disabled {opacity:.45;cursor:default}
 button:not(:disabled):hover,a:hover {color:var(--accent)}
 button:focus-visible,a:focus-visible,canvas:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
-button:active:not(:disabled) {transform:scale(.975)}
+button:active:not(:disabled) {filter:brightness(.78)}
 svg {display:block;flex:none}
 #app,#atlas,#earth,#globe,#track,#land,.veil {position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 #app {height:100dvh}
