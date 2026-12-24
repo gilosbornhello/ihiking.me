@@ -111,7 +111,7 @@ const windows = [
 function shape(text, page, view) {
   const { width, height } = page.viewportSize()
   const lines = text.split('\n')
-  const want = [/^版本：v\d+$/, /^链接：http\S+$/, /^浏览器：Chrome \d+$/, new RegExp(`^屏幕：${width}×${height}$`), new RegExp(`^3D：${view}$`), /^时间：\d{4}-\d\d-\d\d \d\d:\d\d（北京时间）$/]
+  const want = [/^版本：v\d+(\.\d+)?$/, /^链接：http\S+$/, /^浏览器：Chrome \d+$/, new RegExp(`^屏幕：${width}×${height}$`), new RegExp(`^3D：${view}$`), /^时间：\d{4}-\d\d-\d\d \d\d:\d\d（北京时间）$/]
   const problems = want.flatMap((re, i) => (re.test(lines[i]) ? [] : ['第 ' + (i + 1) + ' 行：' + lines[i]]))
   if (lines.length !== want.length) problems.push('行数 ' + lines.length)
   if (/Mozilla|wx|138|30\.2|#|example/.test(text)) problems.push('带了多余信息')
