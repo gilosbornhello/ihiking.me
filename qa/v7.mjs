@@ -1,5 +1,5 @@
 // V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile]
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words]
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -69,17 +69,18 @@ async function bands(file, w, h) {
 }
 // 逐像素比较：一张把字藏掉，得到字下面的底；一张在字的位置涂满字色，得到字真正显示的颜色，透明度也算在内。
 // 文字阴影不算进去，按更严的一边量。
-async function contrasts(page) {
-  const texts = await page.evaluate(() => {
+async function contrasts(page, root = 'dialog[open]') {
+  const texts = await page.evaluate((root) => {
     const range = document.createRange()
-    return [...document.querySelector('dialog[open]').querySelectorAll('*')].flatMap((e) => {
+    return [...document.querySelector(root).querySelectorAll('*')].flatMap((e) => {
       const own = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim())
       if (!own.length || !e.checkVisibility({ visibilityProperty: true }) || e.closest('button')?.disabled) return []
       const style = getComputedStyle(e), size = parseFloat(style.fontSize)
       const strip = e.closest('.strip,.host-stops,.host-valley')?.getBoundingClientRect()
       e.dataset.measured = ''
       // 字框可能比行高高一点，超出底色块的部分没有笔画。
-      const box = e.getBoundingClientRect()
+      // 比例尺的数字本来就高出它的框，涂色时把框撑大。
+      const box = e.id === 'mapScale' ? { top: 0, bottom: innerHeight } : e.getBoundingClientRect()
       e.style.setProperty('--ink', style.color)
       const rects = own.flatMap((n) => { range.selectNodeContents(n); return [...range.getClientRects()] })
         .map((r) => ({ left: Math.max(r.left, strip?.left ?? 0, 0), right: Math.min(r.right, strip?.right ?? innerWidth, innerWidth), top: Math.max(0, r.top, box.top), bottom: Math.min(innerHeight, r.bottom, box.bottom) }))
@@ -87,8 +88,8 @@ async function contrasts(page) {
       if (!rects.length) return []
       return [{ name: e.textContent.trim().replace(/\s+/g, ' ').slice(0, 18), size, need: size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5, rects }]
     })
-  })
-  const css = 'dialog[open] *{text-shadow:none!important;text-decoration:none!important;transition:none!important;caret-color:transparent!important}'
+  }, root)
+  const css = `${root} *{text-shadow:none!important;text-decoration:none!important;transition:none!important;caret-color:transparent!important}#mapScale::after{visibility:hidden}`
   const paint = async (rule) => {
     const tag = await page.addStyleTag({ content: css + rule })
     await settle(page)
@@ -96,8 +97,8 @@ async function contrasts(page) {
     await tag.evaluate((e) => e.remove())
     return { data, width: info.width }
   }
-  const back = await paint('dialog[open] *{color:transparent!important}')
-  const ink = await paint('dialog[open] [data-measured]{color:transparent!important;background:var(--ink)!important;border-radius:0!important;backdrop-filter:none!important}dialog[open] svg{visibility:hidden}')
+  const back = await paint(`${root} *{color:transparent!important}`)
+  const ink = await paint(`${root} [data-measured]{color:transparent!important;background:var(--ink)!important;border-radius:0!important;backdrop-filter:none!important}#mapScale[data-measured]{box-shadow:0 0 0 12px var(--ink)!important;filter:none!important}#mapScale::before{visibility:hidden}${root} svg{visibility:hidden}`)
   return texts.map(({ name, size, need, rects }) => {
     let ratio = Infinity
     for (const r of rects)
@@ -446,7 +447,40 @@ async function profile() {
   report('剖面', rows)
 }
 
-const groups = { contrast, pano, lines, search, resize, profile }
+// 地图上的走法按钮、来源按钮和比例尺：立体和平面，西湖四条加几处亮地形。
+async function words() {
+  const rows = [], worst = {}
+  const sizes = [[568, 320], [667, 375], [844, 390], [320, 568], [390, 844], [820, 1180], [1440, 900]]
+  await share(sizes.flatMap(([w, h]) => ['west-lake', 'fengzhe', 'west-lake-heart', 'biaoyi', 'fuji', 'kailash', 'preikestolen'].map((id) => [w, h, id])), async ([w, h, id]) => {
+    const page = await open(w, h)
+    try {
+      await page.goto(`${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      for (const mode of ['立体', '平面']) {
+        if (mode === '平面') await page.locator('[data-act=flat]').click()
+        await settle(page)
+        if (process.env.SHOTS) await page.screenshot({ path: join(out, `小字-${w}×${h}-${mode}-${id}.jpg`), type: 'jpeg', quality: 85 })
+        for (const [root, least] of [['.place', 1], [':has(>#mapScale)', 1]]) {
+          const list = (await contrasts(page, root)).filter(({ name }) => root === '.place' || /^[\d.]+ k?m$/.test(name))
+          add(rows, `${w}×${h} ${mode} ${id} 量到文字`, list.length >= least, root)
+          for (const { name, ratio, need, size } of list) {
+            add(rows, `${w}×${h} ${mode} ${id} ${name}`, ratio >= need, `${ratio} 应到 ${need}，${size}px`)
+            const kind = root === '.place' ? name.replace(/ [·›].*/, '') : '比例尺'
+            worst[kind] = Math.min(worst[kind] ?? 99, ratio)
+          }
+        }
+      }
+    } catch (e) {
+      add(rows, `${w}×${h} ${id} 中断`, false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
+  console.log('  最低', JSON.stringify(worst))
+  report('地图小字', rows)
+}
+
+const groups = { contrast, pano, lines, search, resize, profile, words }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {

@@ -337,9 +337,13 @@ footer {z-index:1}
 .lens button svg {color:var(--accent)}
 .lens button[aria-pressed=true] {background:var(--accent);color:#102015;border-color:transparent}
 .lens button[aria-pressed=true] svg {color:inherit}
-#mapScale {font-size:11px;line-height:4px;text-align:center;white-space:nowrap;position:relative;height:6px;margin-top:12px;color:white;border:solid white;border-width:0 1px 2px;text-shadow:0 1px 4px #07180c;filter:drop-shadow(0 1px 2px #102218b0);text-indent:0;display:flex;justify-content:center;align-items:end;padding-bottom:8px}
+#mapScale {font-size:11px;line-height:4px;text-align:center;white-space:nowrap;position:relative;height:6px;margin-top:12px;color:white;border:solid transparent;border-width:0 1px 2px;text-shadow:0 1px 4px #07180c;filter:drop-shadow(0 1px 2px #102218b0);text-indent:0;display:flex;justify-content:center;align-items:end;padding-bottom:8px}
 .simulation {display:none;font-size:12px;color:#fff;text-shadow:0 1px 4px #000;letter-spacing:.05em}
 .walking .simulation {display:inline}
+/* Dark behind the figure, which may stand on snow or bright sky. */
+#mapScale::before,#mapScale::after {content:'';position:absolute;pointer-events:none}
+#mapScale::before {z-index:-1;inset:-10px -6px -6px;border-radius:5px;background:#071714b8}
+#mapScale::after {inset:0 -1px -2px;border:solid white;border-width:0 1px 2px}
 .walking #mapScale {display:none}
 .walking .veil {background:linear-gradient(180deg,#05131980,transparent 29%,transparent 55%,#031313cc 100%)}
 .lens .share-eye {display:none;padding:0;width:35px;height:35px}
@@ -425,7 +429,7 @@ footer {z-index:1}
 }
 
 /* Range, sources and link notices. */
-.place button {position:relative;font-size:11px;line-height:19px;gap:2px;border:var(--edge);border-radius:5px;background:#ffffff14;padding:0 4px 0 7px;margin-left:11px;letter-spacing:.3px;white-space:nowrap}
+.place button {position:relative;font-size:11px;line-height:19px;gap:2px;border:var(--edge);border-radius:5px;background:#071714b8;padding:0 4px 0 7px;margin-left:11px;letter-spacing:.3px;white-space:nowrap}
 .place button::after {content:'';position:absolute;inset:-13px -8px}
 .place button svg {width:13px;margin:0}
 .range {font-size:14px;font-weight:600;line-height:1.5;margin:0 0 8px;max-width:min(32em,31vw)}
@@ -529,7 +533,7 @@ button.gap::after,.pair button::after,.place button::after {
 .place {width:fit-content}
 /* The walks of a destination, in place of the place name and as high as the button beside
    it. Its margin stays within its own width, clear of that button. */
-.place .spots {margin-left:0;padding:0 5px 0 6px;gap:4px;font-size:13px;font-weight:650;border-color:#d0fb6290;background:#d0fb6221;letter-spacing:0}
+.place .spots {margin-left:0;padding:0 5px 0 6px;gap:4px;font-size:13px;font-weight:650;border-color:#d0fb6290;background:#1c2f1ccc;letter-spacing:0}
 .place .spots::after {width:100%}
 .results .spots {width:100%;min-height:44px;margin-bottom:6px;border:1px solid #d0fb6270;border-radius:12px;color:var(--accent);font-size:13px;font-weight:650}
 /* A second route picked by the user: one line for each of the two. */
