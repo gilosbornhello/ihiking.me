@@ -8,14 +8,22 @@ const ground = read('data/street-views.json')
 const notices = read('data/closures.json')
 export const shut = {}
 export const shutLine = {}
+const first = {}
 for (const [kind, tag] of [['seasonal', '季节性封闭'], ['temporary', '临时封闭'], ['closed', '已封山']])
   for (const c of notices) if (c.kind === kind) {
     const whole = c.what === '整片山'
-    const word = kind === 'closed' && !whole ? '有封闭' : tag
-    const [year, month, day] = (c.since ?? '').split('-').map(Number)
+    const word = kind !== 'closed' ? (c.act ? '有限制' : tag) : whole ? tag : '有封闭'
+    // 公告写的日期过了，既不说还封着，也不说已恢复。
+    const over = c.until && new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) > c.until
+    const year = (date) => date.slice(0, 4) === c.checked.slice(0, 4) ? '' : date.slice(0, 4) + ' 年 '
+    const on = (date) => date.split('-').slice(1).map(Number).join(' 月 ') + ' 日'
+    const line = {
+      seasonal: () => c.what + (/^\d/.test(c.when) ? ' ' : '') + c.when + (c.act || '关闭'),
+      temporary: () => over ? `${c.what}：公告写到 ${year(c.until)}${on(c.until)}，是否恢复没有核对` : !c.since ? `${c.what}${c.act || '临时封闭'}，起始和恢复日期未知` : `${c.what} ${year(c.since)}${on(c.since)}起${c.act || '临时封闭'}，${c.until ? `公告写到 ${year(c.until)}${on(c.until)}` : '恢复时间未知'}`,
+      closed: () => whole ? '已封山，禁止进入' : `${c.what}已${c.act || '封闭'}`,
+    }[kind]()
     // 同一档里有几项时，取登记在前的一项。
-    if (shut[c.id] !== word) shutLine[c.id] = { seasonal: `${c.what}有季节性封闭，出发前看当地公告`, temporary: `${c.what} ${String(year) === c.checked.slice(0, 4) ? '' : year + ' 年 '}${month} 月 ${day} 日起临时封闭，恢复时间未知`, closed: whole ? '已封山，禁止进入' : c.what + '已封闭' }[kind]
-    shut[c.id] = word
+    if (first[c.id] !== kind) [shut[c.id], shutLine[c.id], first[c.id]] = [over ? '封闭未核对' : word, line, kind]
   }
 export const low = ['li-river', 'qingdao', 'suzhou-creek', 'santaishan', 'qingshanhu', 'nanhuang', 'dingshan']
 // 起终点另由 v5.test.mjs 逐个对照路线说明和选线文档的原话。

@@ -6,7 +6,7 @@ import { direct, reliefOf, script, tall } from '../src/director.ts'
 import { audit, closureErrors, disk } from '../scripts/audit.ts'
 import { merge } from '../scripts/closures.mjs'
 import { sharedPage } from '../src/card.ts'
-import { closureChecked, closureLine, closureTag } from '../src/closures.ts'
+import { closureChecked, closureLine, closureSentence, closureTag } from '../src/closures.ts'
 import { aliases, ask, directory, explicitMatch, rankListing, searchListing } from '../src/directory.ts'
 import { trace } from '../src/model.ts'
 import { detail } from '../src/routes.ts'
@@ -154,6 +154,42 @@ test('提示带核对日期，按北京时间超过 30 天就说已超过一个�
   assert.equal(at('2027-01-24T23:59:59+08:00'), '12 月 25 日核对')
   assert.equal(at('2027-01-25T00:00:00+08:00'), '这条提醒已超过一个月没有核对')
 })
+test('公告写的结束日期过了，不说还封着，也不说已恢复', () => {
+  const [before, after] = ['2027-05-15T23:59:59+08:00', '2027-05-16T00:00:00+08:00'].map((t) => Date.parse(t))
+  assert.equal(closureLine('wutai', before), '五座台顶及周边 11 月 1 日起临时封闭，公告写到 2027 年 5 月 15 日')
+  assert.equal(closureTag('wutai', before), '临时封闭')
+  assert.equal(closureLine('wutai', after), '五座台顶及周边：公告写到 2027 年 5 月 15 日，是否恢复没有核对')
+  assert.equal(closureTag('wutai', after), '封闭未核对')
+  // 和核对日期同一年的不带年份。
+  assert.equal(closureSentence({ id: 'x', kind: 'temporary', what: '景区', since: '2026-12-01', until: '2026-12-28', checked: '2026-12-25' }, before), '景区：公告写到 12 月 28 日，是否恢复没有核对')
+  // 没写结束日期的不受影响。
+  assert.equal(closureLine('kailash', after), closureLine('kailash', before))
+})
+test('起始日期查不到时不报错，也不写年份', () => {
+  const c = { id: 'x', kind: 'temporary', what: '景区', since: null, checked: '2026-12-25' }
+  assert.equal(closureSentence(c), '景区临时封闭，起始和恢复日期未知')
+  assert.equal(closureSentence({ ...c, since: '2025-12-30' }), '景区 2025 年 12 月 30 日起临时封闭，恢复时间未知')
+})
+test('同一条路线登记几项时，每一项都能单独成句，路线页取最严的一项', () => {
+  const road = notices.filter((c) => c.id === 'tianmu-dashuwang')
+  assert.deepEqual(road.map((c) => closureSentence(c)), ['景区 12 月 19 日起临时封闭，恢复时间未知', '保护区公路 12 月 18 日起临时封闭，恢复时间未知'])
+  assert.equal(closureLine('tianmu-dashuwang'), closureSentence(road[0]))
+  const winter = { id: 'x', kind: 'seasonal', what: '山顶公路', since: null, when: '每年 6 月到 10 月', checked: '2026-12-25' }
+  assert.equal(closureSentence(winter), '山顶公路每年 6 月到 10 月关闭')
+})
+test('各地的封闭按公告的实际范围写，不写成整条封闭', () => {
+  for (const [id, tag, line] of [
+    ['yubeng', '有封闭', '冰湖一带已禁止进入'],
+    ['wugong', '有限制', '夜间游览 12 月 16 日起暂停，恢复时间未知'],
+    ['hengshan', '有限制', '祝融峰以上区域 12 月 20 日起每天 14 时后禁止进入，恢复时间未知'],
+    ['baizhangling', '有限制', '通往登山口的公路 12 月 19 日起禁止车辆通行，恢复时间未知'],
+    ['songshan', '有限制', '少林景区涉山区域 12 月 12 日起暂停接待，恢复时间未知'],
+    ['gaolishan', '临时封闭', '高骊山区域临时封闭，起始和恢复日期未知'],
+    ['fanjing', '临时封闭', '江口方向步道和两处金顶临时封闭，起始和恢复日期未知'],
+    ['fuji', '季节性封闭', '五合目至山顶每年 9 月到次年 6 月关闭'],
+    ['yosemite', '季节性封闭', '瀑布旁石阶等两段每年冬季关闭'],
+  ]) assert.deepEqual([closureTag(id, Date.parse('2026-12-25')), closureLine(id, Date.parse('2026-12-25'))], [tag, line], id)
+})
 test('封闭登记缺一项、写错路线或日期，构建就停下', () => {
   const ids = trails.map((t) => t.id)
   const errors = (change) => {
@@ -173,6 +209,11 @@ test('封闭登记缺一项、写错路线或日期，构建就停下', () => {
     [(l) => (l[1].kind = 'seasonal'), /要写 null/],
     [(l) => delete l[1].what, /封的是什么/],
     [(l) => (l[1].what = '从东阳一侧上山的整个风景名胜区'), /超过 12 个字/],
+    [(l) => (l[1].act = '不许登山露营攀岩徒步穿越和所有别的事'), /超过 16 个字/],
+    [(l) => (l[1].until = '2026-12-01'), /结束日期无效/],
+    [(l) => (l[0].until = '2027-05-01'), /结束日期无效/],
+    [(l) => (l[1].when = '每年 2 月'), /每年哪几个月/],
+    [(l) => Object.assign(l[1], { kind: 'seasonal', since: null }), /每年哪几个月/],
     [(l) => (l[1].note = ' '), /缺说明/],
     [(l) => (l[1].note = '<b>'), /尖括号/],
     [(l) => delete l[1].source, /缺来源名/],
@@ -185,12 +226,12 @@ test('封闭登记缺一项、写错路线或日期，构建就停下', () => {
   assert.ok(missing.errors.some((e) => e.startsWith('封闭登记 data/closures.json 读取失败')))
 })
 test('从 CSV 一次导入：引号、逗号和换行都对，重复导入不会多出来，列不对就拒绝', () => {
-  const head = 'id,kind,what,since,checked,note,source,url'
-  const text = `\uFEFF${head}\r\nfuji,seasonal,登山道,,2026-12-25,"说明，含 ""引号"", 逗号\n和换行",来源,https://example.com/a\r\njiuxi,temporary,景区,2026-12-20,2026-12-25,说明,来源,https://example.com/b\r\n`
+  const head = 'id,kind,what,since,checked,note,source,url,when'
+  const text = `\uFEFF${head}\r\nfuji,seasonal,登山道,,2026-12-25,"说明，含 ""引号"", 逗号\n和换行",来源,https://example.com/a,每年 9 月到次年 6 月\r\njiuxi,temporary,景区,2026-12-20,2026-12-25,说明,来源,https://example.com/b,\r\n`
   const once = merge(notices, text)
   assert.equal(once.length, notices.length + 2)
   assert.deepEqual(once.slice(0, notices.length), notices)
-  assert.deepEqual(once.at(-2), { id: 'fuji', kind: 'seasonal', what: '登山道', since: null, checked: '2026-12-25', note: '说明，含 "引号", 逗号\n和换行', source: '来源', url: 'https://example.com/a' })
+  assert.deepEqual(once.at(-2), { id: 'fuji', kind: 'seasonal', what: '登山道', since: null, checked: '2026-12-25', note: '说明，含 "引号", 逗号\n和换行', source: '来源', url: 'https://example.com/a', when: '每年 9 月到次年 6 月' })
   assert.deepEqual(closureErrors(once, trails.map((t) => t.id)), [])
   assert.deepEqual(merge(once, text), once)
   assert.throws(() => merge(notices, text.replace('what,', '')), /列名不符，缺 what/)

@@ -565,7 +565,9 @@ async function closures() {
   const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [844, 390], [820, 1180], [1024, 768], [1440, 900]]
   // 首页不带路线时打开默认那一条，也按同样标准看。
   const home = JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url)))[0].id
-  const jobs = sizes.flatMap(([w, h]) => [...ids.map((id) => [w, h, id]), [w, h, 'baizhangling'], [w, h, home, true]])
+  // 一条没登记的路线对照。
+  const free = JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url))).find((t) => !shut[t.id]).id
+  const jobs = sizes.flatMap(([w, h]) => [...ids.map((id) => [w, h, id]), [w, h, free], [w, h, home, true]])
   await share(jobs, async ([w, h, id, first]) => {
     const what = `${w}×${h} ${id}${first ? ' 首页' : ''}`
     const page = await open(w, h)
@@ -632,6 +634,15 @@ async function closures() {
       await page.context().close()
     }
   })
+  // 公告写的日期过了再打开，按当天改口，不是构建时写死的。
+  const ended = list.find((c) => c.until && c.id === 'wutai')
+  const past = await open(390, 844)
+  await past.clock.setFixedTime(Date.parse(ended.until) + 2 * 86400e3)
+  await past.goto(`${site}r/${ended.id}/`)
+  await past.locator('button.closure').waitFor()
+  const after = await past.locator('button.closure').innerText()
+  add(rows, '结束日期过了，写没有核对，不说还封着', after.includes('是否恢复没有核对') && !after.includes('起临时封闭'), after)
+  await past.context().close()
   // 离核对日超过 30 天再打开，提示自己说明已经旧了。
   const later = await open(320, 568)
   await later.clock.setFixedTime(Date.parse(list[0].checked) + 40 * 86400e3)

@@ -68,5 +68,251 @@
     "note": "进山的太千线，童玉哨卡至千顷塘门楼路段禁止一切车辆通行，解除时间另行通告。步行能不能进，12 月 18 日保护区公告和 12 月 21 日的报道说法不同，未核实。没有查到解除的公告。",
     "source": "临安交警通告（临安新闻网），2026-12-21",
     "url": "http://www.lanews.com.cn/content/2026-12/21/content_9953012.html"
+  },
+  {
+    "id": "tiger-leaping-gorge",
+    "kind": "closed",
+    "what": "虎跳峡高路全线",
+    "since": "2026-05-01",
+    "checked": "2026-12-25",
+    "note": "景区通告列明中虎跳、下虎跳和高路徒步线未开发未开放区域禁止进入，并写明含高路全线，没有查到撤销。10 月仍有人在走，路上没有全线拦断，有人走不等于开放。通告原文在公众号，这里依据媒体转述。",
+    "source": "潇湘晨报（新浪财经转载）",
+    "url": "https://cj.sina.com.cn/articles/view/1655444627/62ac14930200320hu?froms=ggmp",
+    "act": "禁止进入"
+  },
+  {
+    "id": "yubeng",
+    "kind": "closed",
+    "what": "冰湖一带",
+    "since": "2026-04-30",
+    "checked": "2026-12-25",
+    "note": "通告日期 2026-04-30，把“雨崩笑农牧场（冰湖）”线路列为禁止进入，没有写期限。本段末尾约 1.6 km（笑农牧场至冰湖）明确在内；通告没有写线路从哪里算起，前面约 3.76 km 是否在内不能断定。5 月 27 日当地文旅部门仍答复严禁进入，之后没有查到撤销或恢复公告。",
+    "source": "澎湃新闻转述德钦梅里雪山国家公园通告",
+    "url": "https://m.thepaper.cn/newsDetail_forward_33085173",
+    "act": "禁止进入"
+  },
+  {
+    "id": "kalajun",
+    "kind": "closed",
+    "what": "喀拉峻大小环线等山区",
+    "since": null,
+    "checked": "2026-12-25",
+    "note": "特克斯县今年公告禁止在辖区山区徒步和露营，喀拉峻大小环线在列。县政府网页打不开，起始日期未核对原文，媒体报道日期为 2026-04-09。景区内正式开放的步道是否除外、本段各处是否都在范围内，未核实。",
+    "source": "阿勒泰新闻网",
+    "url": "http://www.altxw.com/yw/202604/t20260409_33890853.html",
+    "act": "禁止徒步和露营"
+  },
+  {
+    "id": "three-gorges",
+    "kind": "temporary",
+    "what": "三峡之巅景区",
+    "since": "2026-12-15",
+    "checked": "2026-12-25",
+    "note": "徒步登山线路也在内。因低温雨雪冰冻，12 月 15 日 8 时起临时闭园。恢复时间另行公布，没有查到恢复公告。",
+    "source": "重庆日报",
+    "url": "https://www.cqrb.cn/news/87/2026-12-15/2845430.html"
+  },
+  {
+    "id": "wugong",
+    "kind": "temporary",
+    "what": "夜间游览",
+    "since": "2026-12-16",
+    "checked": "2026-12-25",
+    "note": "因低温冰冻，萍乡武功山景区夜间暂停开放，白天正常，恢复夜游另行通知。有自媒体称 12 月 19 日起户外登山口也封闭，没有找到公告原文，未核实。",
+    "source": "凤凰网江西",
+    "url": "https://jx.ifeng.com/c/8yuFI1WEIap",
+    "act": "暂停"
+  },
+  {
+    "id": "huangshan",
+    "kind": "temporary",
+    "what": "西海大峡谷",
+    "since": "2026-12-01",
+    "checked": "2026-12-25",
+    "note": "冬季维护期，暂停开放，恢复日期另行公告。西大门景区景点同步关闭。",
+    "source": "黄山风景区管委会公告（搜狐转载）",
+    "url": "https://www.sohu.com/a/1107181569_121106832"
+  },
+  {
+    "id": "changping",
+    "kind": "temporary",
+    "what": "四姑娘山保护区",
+    "since": "2026-12-01",
+    "checked": "2026-12-25",
+    "note": "四项活动停止，2027-03-01 恢复。公告没有说长坪沟普通栈道游览是否停止，不能写成长坪沟关闭。",
+    "source": "四姑娘山景区官网",
+    "url": "https://www.sgns.cn/info/notice/6891-2026-11-16-03-40-33",
+    "act": "停止登山、露营、攀岩和徒步穿越",
+    "until": "2027-03-01"
+  },
+  {
+    "id": "huihang",
+    "kind": "temporary",
+    "what": "徽杭古道景区",
+    "since": "2026-12-19",
+    "checked": "2026-12-25",
+    "note": "因雨雪 12 时起停业，恢复时间看天气。同一公告里的龙川景区已恢复，徽杭古道没有查到恢复公告。",
+    "source": "绩溪县公告（新浪转载）",
+    "url": "https://k.sina.cn/article_5953740931_162dee0830670481dz.html"
+  },
+  {
+    "id": "wutai",
+    "kind": "temporary",
+    "what": "五座台顶及周边",
+    "since": "2026-11-01",
+    "checked": "2026-12-25",
+    "note": "封控到 2027-05-15，期间禁止徒步、露营。台怀镇一带正常开放。",
+    "source": "五台山景区通告（搜狐转载）",
+    "url": "https://www.sohu.com/a/1092985307_262341",
+    "until": "2027-05-15"
+  },
+  {
+    "id": "huashan",
+    "kind": "temporary",
+    "what": "华山门徒步进山线路",
+    "since": "2026-12-12",
+    "checked": "2026-12-25",
+    "note": "因降雪 14 时起临时关闭，恢复时间另行通知。有自媒体称 12 月 20 日已恢复，没有找到景区原文，未核实。",
+    "source": "华山景区公告（微博转载）",
+    "url": "https://weibo.com/2/detail/5375403725426320"
+  },
+  {
+    "id": "kailash",
+    "kind": "temporary",
+    "what": "冈仁波齐景区",
+    "since": "2026-10-20",
+    "checked": "2026-12-25",
+    "note": "因暴雪和结冰闭园，禁止进入封闭区域。2027 年开园时间另行通知。",
+    "source": "西藏自治区文化和旅游厅",
+    "url": "https://wlt.xizang.gov.cn/xccx/lytg/202610/t20261011_562104.html"
+  },
+  {
+    "id": "fanjing",
+    "kind": "temporary",
+    "what": "江口方向步道和两处金顶",
+    "since": null,
+    "checked": "2026-12-25",
+    "note": "封闭的是江口方向登山步道、红云金顶和老金顶。因凝冻暂时封闭，索道上站等部分区域开放。2026-12-19 是看到的通报日期，实际封闭可能更早。搜索摘要显示 12 月 22 日仍封，原文没有打开。当天情况看景区通知。",
+    "source": "贵州日报官方微博（新浪转载）",
+    "url": "https://www.sina.cn/weibo/detail/5377899357278674.html"
+  },
+  {
+    "id": "lushan",
+    "kind": "temporary",
+    "what": "全部登山步道和游步道",
+    "since": "2026-12-19",
+    "checked": "2026-12-25",
+    "note": "因暴雪结冰封闭，公告点名好汉坡路（莲花洞至牯岭镇方向），禁止通行。恢复时间另行确定，没有查到恢复公告。公告写“即日起”，日期按发布日记。",
+    "source": "庐山风景名胜区公告（搜狐转载）",
+    "url": "https://www.sohu.com/a/1117720448_121123915"
+  },
+  {
+    "id": "hengshan",
+    "kind": "temporary",
+    "what": "祝融峰以上区域",
+    "since": "2026-12-20",
+    "checked": "2026-12-25",
+    "note": "祝融峰以上从平安石算起。因道路结冰，每天 14 时后停止进入祝融峰以上区域，入园时间为 7:30 至 12:00，景区车辆停运。白天仍可步行登顶。公告没有提曾国藩古道。",
+    "source": "南岳区文旅广电体育局公告（搜狐转载）",
+    "url": "https://www.sohu.com/a/1117355795_121106908",
+    "act": "每天 14 时后禁止进入"
+  },
+  {
+    "id": "songshan",
+    "kind": "temporary",
+    "what": "少林景区涉山区域",
+    "since": "2026-12-12",
+    "checked": "2026-12-25",
+    "note": "少林景区涉山区域暂停接待，本线是否在内未核实。公告点名三皇寨、峻极峰、卢崖瀑布，没有提观香峰或永泰寺。没有查到恢复公告。",
+    "source": "河南嵩山少林文化旅游有限公司官方微博",
+    "url": "https://www.sina.cn/weibo/detail/5375299882848435.html",
+    "act": "暂停接待"
+  },
+  {
+    "id": "jiuhua",
+    "kind": "temporary",
+    "what": "天台景区",
+    "since": "2026-12-18",
+    "checked": "2026-12-25",
+    "note": "九华山 12 月 18 日 18 时起因雪停止开放，21 日起逐步恢复，但天台景区因结冰暂缓开放。没有查到天台恢复公告。",
+    "source": "搜狐转载报道",
+    "url": "https://www.sohu.com/a/1117821813_120578424"
+  },
+  {
+    "id": "baizhangling",
+    "kind": "temporary",
+    "what": "通往登山口的公路",
+    "since": "2026-12-19",
+    "checked": "2026-12-25",
+    "note": "下双线 0K+800 至百丈岭登山口禁止一切车辆，解除时间另行通告。通告没有说古道本身是否封闭。",
+    "source": "临安交警通告（澎湃新闻转载）",
+    "url": "https://www.thepaper.cn/newsDetail_forward_34750246",
+    "act": "禁止车辆通行"
+  },
+  {
+    "id": "jiuzhai",
+    "kind": "temporary",
+    "what": "部分景点和栈道",
+    "since": "2026-11-16",
+    "checked": "2026-12-25",
+    "note": "2026 年 11 月 16 日至 2027 年 3 月 31 日轮休。公告没有列出关闭的是哪些，日则沟箭竹海这一段是否在内未核实。",
+    "source": "九寨沟景区官网",
+    "url": "https://www.jiuzhai.com/news/notice/11554-2026-11-10-00-53-01",
+    "act": "轮休",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "fuji",
+    "kind": "seasonal",
+    "what": "五合目至山顶",
+    "since": null,
+    "checked": "2026-12-25",
+    "note": "开山季以外禁止通行。官方封闭表中，有两段为 9 月 11 日至次年 6 月 30 日，可能随情况调整。",
+    "source": "山梨县政府",
+    "url": "https://www.pref.yamanashi.jp/fujisan/annzenn/yoshida.html",
+    "when": "每年 9 月到次年 6 月"
+  },
+  {
+    "id": "yosemite",
+    "kind": "seasonal",
+    "what": "瀑布旁石阶等两段",
+    "since": null,
+    "checked": "2026-12-25",
+    "note": "关闭的是弗纳尔瀑布旁石阶段，和克拉克点至内华达瀑布顶。冬季因结冰和落石关闭，官网没有写固定月份。其余路段组成冬季路线，仍可到两处瀑布顶。",
+    "source": "美国国家公园管理局",
+    "url": "https://www.nps.gov/yose/planyourvisit/conditions.htm",
+    "when": "每年冬季"
+  },
+  {
+    "id": "inca",
+    "kind": "seasonal",
+    "what": "印加古道",
+    "since": null,
+    "checked": "2026-12-25",
+    "note": "每年 2 月关闭维护。2026 年官方公告写到 2 月 28 日，2027 年 2 月也不接受预订（媒体报道）。马丘比丘遗址不受影响。",
+    "source": "秘鲁国家自然保护区管理局",
+    "url": "https://www.gob.pe/institucion/sernanp/noticias/1340984-",
+    "when": "每年 2 月"
+  },
+  {
+    "id": "kosciuszko",
+    "kind": "seasonal",
+    "what": "佩里舍至夏洛特山口的公路",
+    "since": null,
+    "checked": "2026-12-25",
+    "note": "每年 6 月至 10 月冬季封路，到不了起点。",
+    "source": "新南威尔士州国家公园",
+    "url": "https://www.nationalparks.nsw.gov.au/things-to-do/walking-tracks/mount-kosciuszko-summit-walk",
+    "when": "每年 6 月到 10 月"
+  },
+  {
+    "id": "gaolishan",
+    "kind": "temporary",
+    "what": "高骊山区域",
+    "since": null,
+    "checked": "2026-12-25",
+    "note": "降雪后，韦岗街道对高骊山区域拉了警戒线，发布闭园通知。报道没写从哪天开始，12 月 16 日是报道日期。内容来自搜索收录的全文，原页打开没有正文。没有查到恢复开放的消息。",
+    "source": "镇江日报（镇江市政府网站转载），2026-12-16",
+    "url": "https://www.zhenjiang.gov.cn/zhenjiang/sdbd/202612/5a9fb3b42b4a40529055b0d1c5a5baef.shtml"
   }
 ]

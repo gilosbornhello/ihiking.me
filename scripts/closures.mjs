@@ -1,13 +1,14 @@
 // Adds the rows of a CSV file to data/closures.json, all or none.
 //   node --import tsx scripts/closures.mjs <file.csv>          only checks
 //   node --import tsx scripts/closures.mjs <file.csv> --write  checks and saves
-// Columns, in any order: id kind what since checked note source url. An empty since is
-// null. A row about the same thing from the same notice replaces the one that was there.
+// Columns, in any order: id kind what since checked note source url, and if needed act
+// until when (see src/closures.ts). An empty since is null. A row about the same thing from the same notice replaces the one that was there.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { closureErrors } from './audit.ts'
 
 const columns = ['id', 'kind', 'what', 'since', 'checked', 'note', 'source', 'url']
+const more = ['act', 'until', 'when']
 function cells(text) {
   const rows = [[]]
   let cell = '', quoted = false
@@ -32,13 +33,17 @@ export function merge(list, text) {
   const [head, ...rows] = cells(text)
   const names = head.map((x) => x.trim())
   const lacking = columns.filter((c) => !names.includes(c))
-  const extra = names.filter((c) => !columns.includes(c))
+  const extra = names.filter((c) => !columns.includes(c) && !more.includes(c))
   if (lacking.length || extra.length) throw Error(`CSV 列名不符，缺 ${lacking.join('、') || '无'}，多 ${extra.join('、') || '无'}`)
   const all = [...list]
   for (const [i, row] of rows.entries()) {
     if (row.length !== names.length) throw Error(`CSV 第 ${i + 2} 行有 ${row.length} 格，应为 ${names.length} 格`)
     const c = Object.fromEntries(columns.map((name) => [name, row[names.indexOf(name)].trim()]))
     if (!c.since || c.since === 'null') c.since = null
+    for (const name of more) {
+      const value = row[names.indexOf(name)]?.trim()
+      if (value) c[name] = value
+    }
     const same = all.findIndex((o) => o.id === c.id && o.what === c.what && o.url === c.url)
     if (same < 0) all.push(c)
     else all[same] = c
