@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { audit, disk } from './scripts/audit.ts'
+import { earlyScript } from './scripts/early.ts'
 import { findFile } from './scripts/find.ts'
 import { mobileCopies, mobileCopy } from './scripts/mobile.ts'
 import { sharedPage } from './src/card.ts'
@@ -12,7 +14,7 @@ import { brief, detail, pack } from './src/routes.ts'
 
 // The one place to change for a new release. The help window, copied reports
 // and /version.json all take it from here.
-const version = 'v7.1'
+const version = 'v7.2'
 
 export default defineConfig(() => {
   const date = beijing(new Date()).slice(0, 10)
@@ -21,6 +23,7 @@ export default defineConfig(() => {
   const trails: Trail[] = read('catalog.json')
   const path = (name: string) => new URL('./public/' + name, import.meta.url)
   const grid = (name: string) => new Int16Array(new Uint8Array(readFileSync(path(name))).buffer)
+  const picture = (id: string) => statSync(path(`sentinel/${id}.webp`)).size
   // Everything under /routes/. The dev server makes the same files on request.
   function routeFile(name: string): string | Uint8Array<ArrayBuffer> | undefined {
     if (name === 'index.json') return JSON.stringify(trails.map(brief)) + '\n'
@@ -28,8 +31,7 @@ export default defineConfig(() => {
     const t = trails.find((t) => t.id === id)
     if (!t) return
     if (kind === 'bin') return pack(grid(`terrain/${id}.bin`), grid(`horizon/${id}.bin`))
-    const picture = statSync(path(`sentinel/${id}.webp`)).size
-    return JSON.stringify(detail(t, trails, picture, doubtsOf(t).length > 0)) + '\n'
+    return JSON.stringify(detail(t, trails, picture(id), doubtsOf(t).length > 0)) + '\n'
   }
   // Every route is checked against its files on each build (see scripts/audit.ts).
   let checked: ReturnType<typeof audit> | undefined
@@ -39,6 +41,12 @@ export default defineConfig(() => {
     if (name === 'index.json') return JSON.stringify(report(), null, 1) + '\n'
     const row = report().rows.find((r) => r.id + '.json' === name)
     return row && JSON.stringify(row) + '\n'
+  }
+  const source = earlyScript(trails, picture)
+  const early = {
+    type: 'asset' as const,
+    fileName: `assets/early-${createHash('sha256').update(source).digest('hex').slice(0, 8)}.js`,
+    source,
   }
   const facts = () => readFileSync(new URL('./data/find.json', import.meta.url), 'utf8')
   const findJson = () => JSON.stringify(findFile(JSON.parse(facts()), trails)) + '\n'
@@ -59,6 +67,22 @@ export default defineConfig(() => {
         enforce: 'pre',
         transform(code, id) {
           if (id.startsWith(root + 'src/') && id.endsWith('.ts')) return { code: code.replace(/\n[ \t]+/g, '\n'), map: null }
+        },
+      },
+      {
+        // The first map is asked for next to the main script, not after it. See src/early.js.
+        name: 'early-files',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html) {
+            const main = '<script type="module"'
+            if (html.split(main).length !== 2) throw Error('首页应当只有一个主脚本')
+            return html.replace(main, `<script async fetchpriority="high" src="/${early.fileName}"></script>\n    ${main}`)
+          },
+        },
+        generateBundle() {
+          this.emitFile(early)
         },
       },
       {

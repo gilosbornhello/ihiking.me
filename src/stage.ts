@@ -6,12 +6,13 @@ import { framing } from './framing'
 import { NEAR, drawCompanion, drawPath, type Pixel } from './trace'
 import { choicesOf } from './destinations'
 import { companionOf } from './places'
-import { light, unpack, type Detail } from './routes'
+import { largestPicture, light, unpack, type Detail } from './routes'
+import { download } from './download'
 import { Finish } from './finish'
 import type { Look, Portrait } from './look'
 
 async function get(url: string, signal?: AbortSignal) {
-  const r = await fetch(url, { signal })
+  const r = await download(url, signal)
   if (!r.ok) throw Error('读取地形失败')
   return r
 }
@@ -64,8 +65,6 @@ function shade(heights: Int16Array, size: number) {
   return canvas
 }
 
-// A larger satellite picture waits until someone looks closer at a light map.
-const largestPicture = 150000
 const wait = (ms: number) => new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))
 type Ground = {
   trail: Trail

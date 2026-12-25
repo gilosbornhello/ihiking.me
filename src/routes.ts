@@ -46,6 +46,9 @@ export function detail(t: Trail, trails: Trail[], picture: number, doubtful: boo
   }
 }
 
+// A larger satellite picture waits until someone looks closer at a light map.
+export const largestPicture = 150000
+
 // A coarser terrain for the first sight of a shared route: the detailed grid, then
 // the horizon, in one file. Distances along a track do not depend on the grid.
 export const light = { samples: 160, horizon: 96 }

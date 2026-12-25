@@ -12,6 +12,7 @@ import { copyText, reportText, systemShare } from './report'
 import { closureChecked, closureLine, closuresOf } from './closures'
 import { absence, facts, figures, headline, shareText, sourcesButton, viewTitle } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
+import { download } from './download'
 import type { Trail } from './model'
 import type { Look, Portrait } from './look'
 import type { Detail } from './routes'
@@ -372,7 +373,7 @@ stage.onTime = (progress, playing) => {
 // The catalogue comes in two parts (see routes.ts). A shared route needs only its
 // own file. The index is fetched once something asks for other routes.
 const get = async (url: string) => {
-  const r = await fetch(url, { signal: AbortSignal.timeout(20000) })
+  const r = await download(url, AbortSignal.timeout(20000))
   if (!r.ok) throw Error('读取路线失败')
   return r.json()
 }

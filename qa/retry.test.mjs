@@ -1,10 +1,13 @@
 // 照片清单整体读不到时，链接点名的一站不能丢；用户点「重试」后仍打开原来的画面。
 // 只替换浏览器的空壳，运行的是真正的 main.ts、地图和实景窗口代码。离线运行。
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { registerHooks } from 'node:module'
+import { runInNewContext, runInThisContext } from 'node:vm'
 import { test } from 'node:test'
 import { detail, brief, pack } from '../src/routes.ts'
+import { earlyScript } from '../scripts/early.ts'
+import { download } from '../src/download.ts'
 
 registerHooks({
   load: (url, context, next) =>
@@ -16,6 +19,7 @@ const trails = read('catalog.json')
 const route = (id) => trails.find((t) => t.id === id)
 const views = (id) => read(`views/${id}.json`)
 const idOf = (shot) => 'p' + shot.src.slice('/views/'.length, -'.webp'.length)
+const pictureOf = (id) => statSync(new URL(`../public/sentinel/${id}.webp`, import.meta.url)).size
 const grid = (name) => new Int16Array(new Uint8Array(file(name)).buffer)
 const define = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 
@@ -57,9 +61,10 @@ function shell(tag) {
   return node
 }
 
+const code = earlyScript(trails, pictureOf)
 // 打开一个地址。net 决定哪些文件读得到，可以中途改。
 let visits = 0
-async function visit(path, net = {}, card = false) {
+async function visit(path, net = {}, card = false, ahead = false) {
   made = []
   const root = shell('document')
   // 分享页的静态卡片，地图载完才消失。
@@ -75,7 +80,7 @@ async function visit(path, net = {}, card = false) {
   define('window', globalThis)
   define('addEventListener', listen)
   define('document', Object.assign(root, {
-    createElement: shell, createElementNS: (_, tag) => shell(tag), addEventListener: listen, title: '', hidden: false,
+    createElement: shell, createElementNS: (_, tag) => shell(tag), addEventListener: listen, title: '', hidden: false, head: shell('head'),
   }))
   define('location', { get href() { return page.url.href }, get origin() { return page.url.origin }, get pathname() { return page.url.pathname }, get search() { return page.url.search } })
   define('history', {
@@ -92,7 +97,7 @@ async function visit(path, net = {}, card = false) {
   define('requestIdleCallback', (run) => void (page.idle = run))
   define('ResizeObserver', class { observe() {} disconnect() {} })
   define('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
-  define('Image', class { decode() { return Promise.reject(Error('没有图片')) } })
+  define('Image', class { set src(url) { page.asked.push(url) } decode() { return Promise.reject(Error('没有图片')) } })
   define('__ROUTE_IDS__', trails.map((t) => t.id))
   define('__VERSION__', 'test')
   define('fetch', async (url) => {
@@ -102,7 +107,7 @@ async function visit(path, net = {}, card = false) {
     if (answer) return answer()
     const [, id, kind] = /^\/routes\/(.+)\.(json|bin)$/.exec(url) ?? []
     if (id === 'index') return Response.json(trails.map(brief))
-    if (kind === 'json') return Response.json(detail(route(id), trails, 1, false))
+    if (kind === 'json') return Response.json(detail(route(id), trails, pictureOf(id), false))
     if (kind === 'bin') return new Response(pack(grid(`terrain/${id}.bin`), grid(`horizon/${id}.bin`)))
     return existsSync(new URL('../public' + url, import.meta.url)) ? new Response(file(url.slice(1))) : new Response('', { status: 404 })
   })
@@ -135,6 +140,8 @@ async function visit(path, net = {}, card = false) {
   page.mapped = () => until(() => root.querySelector('#status').hidden, '地图载完')
   page.failed = () => until(() => page.notice().includes('实景读取失败') && page.again(), '读取失败的提示')
   page.shown = () => until(() => page.shot(), '实景窗口')
+  define('early', undefined)
+  if (ahead) runInThisContext(code)
   await import('../src/main.ts?visit=' + ++visits)
   return page
 }
@@ -461,4 +468,65 @@ test('预取失败不出声，点开时再试', async () => {
   page.net = {}
   page.act('next')
   await until(() => indexed(page) === 2 && page.url.searchParams.get('trail') !== 'jiuxi', '用到时再取，照常换路线')
+})
+
+// V7.2：小脚本提前取的，必须正好是主脚本随后要用的那几个。少一个就又排队，多一个就是白下载或重复下载。
+function early(path) {
+  const asked = []
+  const window = {}
+  runInNewContext(code, {
+    window, URLSearchParams, AbortController,
+    location: new URL(path, 'https://ihiking.me/'),
+    fetch: async (url) => (asked.push(url), new Response()),
+    document: { createElement: () => ({}), head: { append: ({ rel, as, href }) => (assert.deepEqual([rel, as], ['preload', 'image']), asked.push(href)) } },
+  })
+  return asked
+}
+for (const path of ['/', '/?find=1', '/r/jiuxi/', '/r/yubeng/', '/r/badu-wulong/', '/r/jiuxi/index.html?at=0.3', '/?trail=jiuxi', '/?trail=yubeng&view=walk', '/?trail=badu-ginkgo', '/?trail=fuji&trail=jiuxi', '/r/fuji/?trail=jiuxi'])
+  test('提前取的正好是主脚本要用的，不多不少：' + path, async () => {
+    // 上一项测试留下的下载不算进来。
+    await rest()
+    const page = await visit(path)
+    await page.mapped()
+    const asked = page.asked.filter((url) => !/^\/find/.test(url))
+    assert.equal(new Set(asked).size, asked.length, '主脚本自己取了两遍')
+    assert.deepEqual(early(path).sort(), asked.sort())
+    // 小脚本先跑时，主脚本接过去用，每个文件仍只有一次请求。
+    await rest()
+    const joined = await visit(path, {}, false, true)
+    await joined.mapped()
+    const files = joined.asked.filter((url) => !/^\/(find|sentinel)/.test(url))
+    assert.deepEqual(files.sort(), asked.filter((url) => !/^\/sentinel/.test(url)).sort())
+  })
+test('提前取的断了：主脚本自己再取；重试后不会拿到旧的失败', async () => {
+  await rest()
+  const page = await visit('/r/jiuxi/', { '/routes/': 'down', '/tracks/': 'down' }, false, true)
+  await until(() => page.status().includes('重新加载') || page.status().includes('重试'), '失败的提示')
+  page.net = {}
+  await rest()
+  const refresh = document.querySelector('[data-act="refresh"]')
+  await (refresh.onclick ?? document.querySelector('[data-act="retry"]').onclick)()
+  await page.mapped()
+})
+test('接过去的下载仍听主脚本的取消，也只能接一次', async () => {
+  const control = new AbortController()
+  define('early', { '/a': { answer: Promise.resolve('甲'), control } })
+  define('fetch', async (url, { signal }) => [url, signal])
+  const mine = new AbortController()
+  assert.equal(await download('/a', mine.signal), '甲')
+  mine.abort()
+  assert.ok(control.signal.aborted)
+  assert.deepEqual(await download('/a', mine.signal), ['/a', mine.signal])
+})
+test('123 条路线都认得出；看照片的链接只提前取资料，不取地图', () => {
+  for (const { id } of trails) {
+    assert.ok(early(`/r/${id}/`).includes(`/routes/${id}.bin`), id)
+    assert.equal(early(`/r/${id}/`).includes(`/sentinel/${id}.webp`), pictureOf(id) <= 150000, id)
+    assert.ok(early(`/?trail=${id}`).includes(`/terrain/${id}.bin`), id)
+    for (const view of ['real', '360']) assert.deepEqual(early(`/r/${id}/?view=${view}&spot=1`), [`/routes/${id}.json`], id)
+  }
+})
+test('认不出的路线、写错的参数和只要清单的地址，什么都不提前取', () => {
+  for (const path of ['/?trail=nope', '/?trail=', '/?trail=toString', '/?trail=jiuxi%20', '/r/nope/', '/r/%E0%A4%A/', '/r/', '/?province=浙江', '/?city=杭州', '/?collection=jzh', '/?view=walk', '/?view=globe', '/?at=0.5', '/?spot=3', '/other/'])
+    assert.deepEqual(early(path), [], path)
 })

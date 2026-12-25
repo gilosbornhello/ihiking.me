@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { build } from 'vite'
 import { sharedPage } from '../src/card.ts'
 import { trails } from './expected.mjs'
@@ -68,6 +69,19 @@ test('只在原来的位置换掉那一个标签，脚本、预载和其余内�
     assert.deepEqual(tags(html), want, name)
     assert.equal(html.split(around).length, 2, name + ' 样式换了位置')
   }
+})
+
+test('提前取文件的小脚本每页一个，排在主脚本前，不挡首屏，也不写在网页里', () => {
+  const [name, ...more] = [...files.keys()].filter((name) => /^assets\/early-/.test(name))
+  assert.ok(name && !more.length)
+  const tag = `<script async fetchpriority="high" src="/${name}"></script>`
+  for (const [page, html] of pages) {
+    assert.equal(html.split(tag).length, 2, page)
+    assert.ok(html.indexOf(tag) < html.indexOf('<script type="module"'), page)
+    // 正式站的安全规则不许网页内脚本。
+    assert.doesNotMatch(html, /<script(?![^>]* src=)/, page)
+  }
+  assert.ok(gzipSync(text(files.get(name))).length < 1500)
 })
 
 test('字体都是根绝对地址并且还在，主样式不重复输出也没有丢失的引用', () => {
