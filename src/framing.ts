@@ -17,6 +17,8 @@ export function framing(
   most = room,
   // Whether one of the two ends is hidden, circles of radius r, with the map this wide.
   hidden?: (ends: { x: number; y: number }[], r: number, width: number) => boolean,
+  // Ends closer than this, in px, are drawn as one circle, that of the start.
+  near = 0,
 ) {
   const ar = w / h,
     phone = w <= 760,
@@ -98,29 +100,51 @@ export function framing(
   }
   const usual = [Math.max(free, room.left / w), Math.max(high, room.top / h), Math.min(low, room.bottom / h)] as const
   const limit = [Math.max(usual[0], most.left / w), Math.max(usual[1], most.top / h), Math.min(usual[2], most.bottom / h)] as const
-  const clear = (f: ReturnType<typeof solve>, r: number) =>
-    !hidden?.(
-      [projected[0], projected[path.length - 1]].map((p) => ({
-        x: (p.x / (f.width - p.front) + f.cx) * w,
-        y: (p.y / (f.width - p.front) + f.cy) * h,
-      })),
-      r,
-      f.width,
-    )
+  const ends = (f: ReturnType<typeof solve>) =>
+    [projected[0], projected[path.length - 1]].map((p) => ({
+      x: (p.x / (f.width - p.front) + f.cx) * w,
+      y: (p.y / (f.width - p.front) + f.cy) * h,
+    }))
+  const gap = ([a, b]: { x: number; y: number }[]) => Math.hypot(a.x - b.x, a.y - b.y)
   const plain = solve(...usual)
+  const now = ends(plain),
+    two = gap(now) >= near
   // The circles are 7.6 px with their edge.
-  if (clear(plain, 7.6)) return plain
-  // Give way on the left, above or below, by as little as shows both ends, and of these
-  // the frame that keeps the route largest.
-  let best: typeof plain | undefined
-  for (const sides of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]])
-    for (let k = 1; k <= 16; k++) {
-      const [x1, y1, y2] = usual.map((u, i) => u + ((limit[i] - u) * sides[i] * k) / 16)
-      const next = solve(x1, y1, y2)
-      if (best && next.width >= best.width) break
-      if (!clear(next, 9)) continue
-      best = next
-      break
-    }
-  return best ?? solve(...limit)
+  if (!hidden?.(two ? now : [now[0]], 7.6, plain.width)) return plain
+  const clear = (f: ReturnType<typeof solve>, r: number) => {
+    const next = ends(f)
+    // Two circles stay two: a smaller route must not turn them into one.
+    return !(two && gap(next) < near + 1) && !hidden(two ? next : [next[0]], r, f.width)
+  }
+  const b = bounds(plain.width)!
+  // With a little air around the circles if there is room for it.
+  for (const r of [9, 7.6]) {
+    // Give way on the left, above or below, by as little as shows both ends, and of these
+    // the frame that keeps the route largest.
+    let best: typeof plain | undefined
+    for (const sides of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]])
+      for (let k = 1; k <= 16; k++) {
+        const [x1, y1, y2] = usual.map((u, i) => u + ((limit[i] - u) * sides[i] * k) / 16)
+        const next = solve(x1, y1, y2)
+        if (best && next.width >= best.width) break
+        if (!clear(next, r)) continue
+        best = next
+        break
+      }
+    if (best && best.width < plain.width * 1.3) return best
+    // On a small screen a smaller route may have no room for two circles, or become tiny. Then
+    // it keeps its size and moves, by as little as shows both ends, down to the words at most.
+    let shift = Infinity
+    best = undefined
+    for (let y = 0; y <= (most.bottom / h - b.bottom - plain.cy) * h; y += 2)
+      for (let x = Math.ceil((usual[0] - b.left - plain.cx) * w); x <= (x2 - b.right - plain.cx) * w; x += 2) {
+        const next = { ...plain, cx: plain.cx + x / w, cy: plain.cy + y / h }
+        if (Math.hypot(x, y) >= shift || !clear(next, r)) continue
+        best = next
+        shift = Math.hypot(x, y)
+      }
+    if (best) return best
+  }
+  // Where nothing helps, the route stays as it is.
+  return plain
 }

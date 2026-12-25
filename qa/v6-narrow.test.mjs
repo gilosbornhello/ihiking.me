@@ -44,6 +44,9 @@ define('document', {
   hidden: false, addEventListener() {}, createElement: () => element(), querySelector: () => null, getElementById: () => null,
   querySelectorAll: (list) => Object.entries(boxes).filter(([name]) => list.split(',').some((s) => s.trim().endsWith(name))).map(([, box]) => ({ getBoundingClientRect: () => box })),
 })
+// 圆角不算，按整块外框量，更严。
+define('DOMRect', class { constructor(x, y, width, height) { Object.assign(this, { x, y, width, height, left: x, top: y, right: x + width, bottom: y + height }) } })
+define('getComputedStyle', () => ({ borderTopLeftRadius: '0px' }))
 define('matchMedia', () => ({ matches: false }))
 define('requestAnimationFrame', () => 1)
 define('Path2D', class { moveTo() {} lineTo() {} })

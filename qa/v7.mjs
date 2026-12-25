@@ -1,5 +1,5 @@
-// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄、成片里的路线带、封闭标记、起终点的圆。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film closures ends]
+// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄、成片里的路线带、封闭标记、起终点的圆、小屏的取景。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film closures ends small]
 // SIZES=390x844,320x568 只跑封闭标记里的这几种尺寸，好分几份同时跑；不给就全跑。
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -219,9 +219,9 @@ async function pano() {
 // 记下最近一帧画布上的标签、引线、起终点圆、亮线和对照虚线。
 const record = () => {
   const pen = CanvasRenderingContext2D.prototype
-  const { clearRect, roundRect, moveTo, lineTo, arc, stroke } = pen
+  const { clearRect, roundRect, moveTo, lineTo, arc, stroke, fillText } = pen
   const { moveTo: start, lineTo: go } = Path2D.prototype
-  const fresh = () => ({ labels: [], leaders: [], rings: [], lime: [], dashed: [] })
+  const fresh = () => ({ labels: [], leaders: [], rings: [], words: [], lime: [], dashed: [] })
   window.frame = fresh()
   const own = (c) => c.canvas.id === 'track'
   let from
@@ -232,6 +232,7 @@ const record = () => {
   pen.moveTo = function (x, y) { from = [x, y]; return moveTo.call(this, x, y) }
   pen.lineTo = function (x, y) { if (own(this)) window.frame.leaders.push([...from, x, y]); return lineTo.call(this, x, y) }
   pen.arc = function (x, y, r, ...a) { if (own(this) && r === 6.5) window.frame.rings.push([x, y]); return arc.call(this, x, y, r, ...a) }
+  pen.fillText = function (text, ...a) { if (own(this)) window.frame.words.push(text); return fillText.call(this, text, ...a) }
   pen.stroke = function (path) {
     if (own(this) && path?.points) {
       if (this.getLineDash().length) window.frame.dashed = path.points
@@ -582,7 +583,13 @@ const marksOver = () => {
       const range = document.createRange()
       range.selectNodeContents(e)
       const boxes = e.matches('button,#profile,#mapScale') ? [e.getBoundingClientRect()] : [...range.getClientRects()]
-      for (const [name, l, t, r, b] of marks) if (boxes.some((x) => x.width && l < x.right - 1 && r > x.left + 1 && t < x.bottom - 1 && b > x.top + 1)) over.push(name + '压住 ' + (e.dataset.act ?? s))
+      // 按钮的圆角外面是空的，圆可以挨在那里。圆连白边半径 7.6，擦到半像素看不出来。
+      const round = e.matches('button') ? parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0 : 0
+      const corner = (x, l, t, r, b) => {
+        const k = Math.min(round, x.width / 2, x.height / 2), cx = (l + r) / 2, cy = (t + b) / 2
+        return Math.hypot(cx - Math.max(x.left + k, Math.min(x.right - k, cx)), cy - Math.max(x.top + k, Math.min(x.bottom - k, cy))) >= k + 7.1
+      }
+      for (const [name, l, t, r, b] of marks) if (boxes.some((x) => x.width && l < x.right - 1 && r > x.left + 1 && t < x.bottom - 1 && b > x.top + 1 && !(name === '圆' && round && corner(x, l, t, r, b)))) over.push(name + '压住 ' + (e.dataset.act ?? s))
     }
   return { ends: rings.length > 0, over: [...new Set(over)] }
 }
@@ -747,7 +754,45 @@ async function ends() {
   report('起终点', rows)
 }
 
-const groups = { contrast, pano, lines, search, resize, profile, words, film, closures, ends }
+// 手机小屏，全部路线：圆的个数和标签文字同 V7 一样。V7 上圆没被盖的一点不动，被盖的要露出来。
+// v7-ends.json 是正式版 7dd4c40 上量的，每条依次是圆的位置、标签文字，圆被盖住的末尾写「盖」。
+// SIZES 只跑其中几种尺寸，PART=1/4 只跑四份里的第一份，好同时跑。
+async function small() {
+  const rows = []
+  const before = JSON.parse(readFileSync(new URL('./v7-ends.json', import.meta.url)))
+  const sizes = [[320, 568], [360, 640], [375, 667]].filter(([w, h]) => !process.env.SIZES || process.env.SIZES.split(',').includes(`${w}x${h}`))
+  // 按钮、比例尺和文字之间没有空位，保持 V7 的样子：终点的圆擦到按钮边，盖住不到 2%。
+  const stuck = ['320x568 立体 badu-ginkgo']
+  const [part, parts] = (process.env.PART || '1/1').split('/').map(Number)
+  const ids = Object.keys(before['320x568 立体']).filter((_, i) => i % parts === part - 1)
+  await share(sizes.flatMap(([w, h]) => ids.map((id) => [w, h, id])), async ([w, h, id]) => {
+    const page = await open(w, h, record)
+    try {
+      await page.goto(`${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      for (const mode of ['立体', '平面']) {
+        if (mode === '平面') await page.locator('[data-act=flat]').click()
+        await settle(page)
+        const what = `${w}x${h} ${mode} ${id}`
+        const old = before[`${w}x${h} ${mode}`][id]
+        const at = old.filter((v) => typeof v === 'number'), words = old.filter((v) => typeof v === 'string' && v !== '盖')
+        const now = await page.evaluate(() => ({ at: window.frame.rings.flat(), words: window.frame.words }))
+        add(rows, what + ' 圆和标签的数目、文字', now.at.length === at.length && now.words.join() === words.join(), now.words.join('、'))
+        if (old.includes('盖') && !stuck.includes(what)) {
+          const over = (await page.evaluate(marksOver)).over.filter((o) => o.startsWith('圆'))
+          add(rows, what + ' 圆露出来', !over.length, over.join('、'))
+        } else add(rows, what + ' 没有动', at.every((v, i) => Math.abs(v - now.at[i]) < 1), now.at.map(Math.round).join())
+      }
+    } catch (e) {
+      add(rows, `${w}x${h} ${id} 中断`, false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
+  report('小屏取景', rows)
+}
+
+const groups = { contrast, pano, lines, search, resize, profile, words, film, closures, ends, small }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {

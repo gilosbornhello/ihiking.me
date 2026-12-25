@@ -3,7 +3,7 @@ import { at, clamp, lerp, trace, type LonLat, type Trail, type Point } from './m
 import { Landscape, type Pose } from './landscape'
 import { ground } from './footpath'
 import { framing } from './framing'
-import { drawCompanion, drawPath, type Pixel } from './trace'
+import { NEAR, drawCompanion, drawPath, type Pixel } from './trace'
 import { choicesOf } from './destinations'
 import { companionOf } from './places'
 import { light, unpack, type Detail } from './routes'
@@ -841,21 +841,45 @@ export class Stage {
   }
   // Whether something in front of the map covers the circle of an end.
   private cover(w: number) {
-    const boxes = this.boxes('header button,header a,.switch,.lens > :not(#mapScale),#controls > *,#profile,.actions button')
-    // The box of a line of words is wider than the words.
-    for (const e of document.querySelectorAll('article > :not(.actions)')) {
-      const range = document.createRange()
-      range.selectNodeContents(e)
-      boxes.push(...(range.getClientRects() as Iterable<DOMRect>))
+    const boxes: { box: DOMRect; round: number }[] = []
+    for (const e of document.querySelectorAll('header button,header a,.switch,.lens button,.no-views,#controls > *,#profile,.place button,button.closure,.actions button')) {
+      const { x, y, width, height } = e.getBoundingClientRect()
+      // The profile has no border, and half a pixel of it does not show.
+      const edge = e.id === 'profile' ? 0.5 : 0
+      const box = new DOMRect(x + edge, y + edge, width - 2 * edge, height - 2 * edge)
+      // Round corners leave room for a circle.
+      const round = Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, box.width / 2, box.height / 2)
+      boxes.push({ box, round })
     }
+    // The strokes of the words: the box of a line is wider and higher.
+    const pen = this.overlay.getContext('2d')!
+    pen.save()
+    for (const e of document.querySelectorAll('article > :not(.actions)')) {
+      const texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+      const range = document.createRange()
+      while (texts.nextNode()) {
+        const text = texts.currentNode
+        range.selectNodeContents(text)
+        pen.font = getComputedStyle(text.parentElement!).font
+        const ink = pen.measureText(text.textContent!.trim())
+        const above = ink.fontBoundingBoxAscent - ink.actualBoundingBoxAscent + 1.5
+        const below = ink.fontBoundingBoxDescent - ink.actualBoundingBoxDescent + 1.5
+        for (const box of range.getClientRects() as Iterable<DOMRect>)
+          boxes.push({ box: new DOMRect(box.x + 1.5, box.y + above, box.width - 3, box.height - above - below), round: 0 })
+      }
+    }
+    pen.restore()
     const bar = document.getElementById('mapScale')?.getBoundingClientRect()
-    // Ends close together share one circle, see drawPath.
-    const apart = !!this.other || !!companionOf(this.trail!.id)
-    return ([a, b]: { x: number; y: number }[], r: number, width: number) => {
-      // The scale is as long as the map will make it.
-      const all = bar?.width ? [...boxes, new DOMRect(bar.x - 6, bar.y - 10, this.scale(w, width).length + 12, bar.height + 16)] : boxes
-      return (apart || Math.hypot(a.x - b.x, a.y - b.y) >= 90 ? [a, b] : [a]).some(({ x, y }) =>
-        all.some((c) => c.width > 0 && x + r > c.left && x - r < c.right && y + r > c.top && y - r < c.bottom),
+    return (ends: { x: number; y: number }[], r: number, width: number) => {
+      // The scale is as long as the map will make it. Its plate has a soft shadow, and the
+      // size here is what shows on the screen.
+      const all = bar?.width ? [...boxes, { box: new DOMRect(bar.x - 6, bar.y - 10.8, this.scale(w, width).length + 12, bar.height + 16.3), round: 5 }] : boxes
+      return ends.some(({ x, y }) =>
+        all.some(
+          ({ box: b, round }) =>
+            b.width > 0 &&
+            Math.hypot(x - clamp(x, b.left + round, b.right - round), y - clamp(y, b.top + round, b.bottom - round)) < r + round,
+        ),
       )
     }
   }
@@ -874,7 +898,7 @@ export class Stage {
     if (!this.fit) {
       const shut = !!document.querySelector('article .closure')
       const beside = shut || (choicesOf(id).length > 0 && !companionOf(id))
-      this.fit = framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path, beside, shut ? this.room(w, h, false) : undefined, this.room(w, h, true), this.cover(w))
+      this.fit = framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path, beside, shut ? this.room(w, h, false) : undefined, this.room(w, h, true), this.cover(w), this.other || companionOf(id) ? 0 : NEAR)
     }
     this.initialYaw = this.fit.yaw
     const yaw = this.initialYaw + (this.isFlat ? 0 : this.yaw)

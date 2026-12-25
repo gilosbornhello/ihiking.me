@@ -3,6 +3,8 @@ import { at, clamp, lerp, type Point, type Trail } from './model'
 
 export type Pixel = { x: number; y: number; visible: boolean }
 type Project = (p: Point) => Pixel
+// Ends of a route closer than this on the screen are drawn as one, at the start.
+export const NEAR = 90
 const lime = '#d0fb62'
 // A box marked as line is a piece of the dashed route, not a control or some text.
 type Box = { left: number; right: number; top: number; bottom: number; line?: boolean }
@@ -298,7 +300,7 @@ export function drawPath(
     ctx.restore()
   }
   // Drawn with a second route, the ends may look close without being one place.
-  const near = start && end && Math.hypot(start.x - end.x, start.y - end.y) < 90
+  const near = start && end && Math.hypot(start.x - end.x, start.y - end.y) < NEAR
   const same = near && !paired && !companionOf(t.id)
   const yubeng = t.id === 'yubeng'
   if (start && (!following || progress > 0.08))
