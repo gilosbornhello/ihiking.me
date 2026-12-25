@@ -136,7 +136,7 @@ const findWindow = {
       part('function run\\(').includes("case 'find': {") && part('function run\\(').includes('if (!again || !here) void openFind(!here)') && lines(main, 'openFind') === 4
   },
 }
-// 清单、搜索和说明类窗口。点了按钮（fill 和 action）、要求打开清单又不带路线的地址，会马上取。
+// 清单、搜索和说明类窗口。点了按钮（fill）、要求打开清单又不带路线的地址，会马上取。
 // 此外 stock 在地图画好、页面空闲后先取好，它只在 select 画完地图之后调用，不影响第一眼。
 // 照片链接打开时不画地图，所以看照片时也不会取。这一份的大小另列，见「空闲后再取多少」。
 const listWindow = {
@@ -148,7 +148,7 @@ const listWindow = {
     const part = (start) => new RegExp('^' + start + '[\\s\\S]*?^\\}', 'm').exec(main)?.[0] ?? ''
     const begin = part('async function start\\(')
     const photos = begin.indexOf('if (photosFirst(params, initial.trail)) return void (await openPhotos(initial.trail, params, notes))')
-    const list = begin.indexOf('} else if (initial.list && !notes.length) openIndex(initial.classics)')
+    const list = begin.indexOf('} else if (initial.list && !notes.length && !dialog.open) openIndex(initial.classics)')
     // fill 的每个调用都在清单函数、点击处理或地球选点的回调里。
     const inside = ['function restoreList\\(', 'function openIndex\\(', 'async function view\\(', 'function run\\('].map(part)
     const calls = (text) => text.split(/\bfill\(/).length - 1
@@ -159,8 +159,7 @@ const listWindow = {
       main.split(/\bstock\(/).length === 3 && drawn.includes("    current = t\n    paint(t)\n    // A map that came after its viewer is already at its place.\n    if (stage.position) stage.seek(stage.position)\n    status.hidden = true\n    dismissCard()\n    stock()\n") &&
       main.includes("const loadWindows = async () => (windows ??= await import('./library'))") &&
       main.split('./library').length === 3 && main.includes("type Windows = typeof import('./library')") &&
-      lines(main, 'loadWindows') === 5 && part('function fill\\(').includes('const w = await loadWindows()') &&
-      part('function action\\(').includes("if (name === 'list' || name in areas) void loadWindows().catch(() => {})") &&
+      lines(main, 'loadWindows') === 4 && part('function fill\\(').includes('const w = await Promise.all([loadWindows(), !lists || whole || everything()])') &&
       begin.includes("if (!link.has('trail') && ['collection', 'province', 'city'].some((key) => link.has(key)))\n      void loadWindows().catch(() => {})") &&
       photos > 0 && list > photos && lines(main, 'openIndex(') === 4 && lines(main, 'restoreList(') === 3 &&
       part('function readRoute\\(').includes('const list = !selected && (') &&

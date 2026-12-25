@@ -187,23 +187,31 @@ function stock() {
   else setTimeout(load, 1000)
 }
 function fill(kind: 'library' | 'information', show: (w: Windows, typed?: string) => void, search = false) {
-  if (windows) return show(windows)
+  const lists = kind === 'library'
+  if (windows && (whole || !lists)) return show(windows)
   openWindow(
     kind + ' coming',
-    kind === 'library' ? '徒步路线' : '说明',
+    lists ? '徒步路线' : '说明',
     `${search ? '<input class="early" type="search" autocomplete="off" placeholder="搜索路线或地点" aria-label="搜索路线、国家或城市">' : ''}<div class="finder waiting" role="status" tabindex="-1"></div>`,
   )
   const box = dialog.querySelector<HTMLElement>('.finder')!
   const early = dialog.querySelector<HTMLInputElement>('.early')
   // Not on the button that closes the window: Enter belongs to the words typed here.
   const settle = () => (early ?? box).focus()
+  // Words still being chosen in an input method are left alone until they are.
+  let chosen: Promise<unknown> | undefined
+  early?.addEventListener('compositionstart', () => {
+    chosen = new Promise((go) => early.addEventListener('compositionend', () => setTimeout(go), { once: true }))
+  })
   const load = async () => {
     box.textContent = '正在打开…'
     settle()
-    const w = await loadWindows().catch(() => undefined)
+    if (lists && stalled) void start()
+    const w = await Promise.all([loadWindows(), !lists || whole || everything()]).then(([w]) => w, () => undefined)
+    if (w) await chosen
     if (!dialog.open || !box.isConnected) return
     if (!w) {
-      box.innerHTML = '<span role="alert">这个窗口没有载入，地图和当前路线都还在。</span><button>重试</button>'
+      box.innerHTML = '<span role="alert">这个窗口没有载入' + (current ? '，地图和当前路线都还在' : '') + '。</span><button>重试</button>'
       box.querySelector('button')!.onclick = load
       return
     }
@@ -513,6 +521,8 @@ let stalled = false
 async function start() {
   if (stalled) status.textContent = '正在载入地形…'
   stalled = false
+  // A route picked in the search meanwhile is a later wish than the address.
+  const before = selecting
   try {
     const link = readLink(location)
     const finding = isFind(link)
@@ -521,6 +531,7 @@ async function start() {
     if (!link.has('trail') && ['collection', 'province', 'city'].some((key) => link.has(key)))
       void loadWindows().catch(() => {})
     await prepare(link)
+    if (selecting !== before) return
     const { clean: params, notes } = checkLink(link, trails)
     const initial = readRoute(params)
     inRegion = initial.region
@@ -537,9 +548,10 @@ async function start() {
     else if (hasView(params)) {
       const lost = await reopen(params)
       if (lost) notes.push(lost)
-    } else if (initial.list && !notes.length) openIndex(initial.classics)
+    } else if (initial.list && !notes.length && !dialog.open) openIndex(initial.classics)
     warn(notes)
   } catch {
+    if (selecting !== before) return
     stalled = true
     status.innerHTML = '无法读取路线 <button data-act="refresh">重新加载</button>'
     act('refresh').onclick = () => void start()
@@ -970,18 +982,13 @@ function updateFull() {
   btn.setAttribute('aria-label', btn.title)
 }
 document.addEventListener('fullscreenchange', updateFull)
-const listing = ['list', 'china', 'jzh', 'world', 'search', 'saved', 'earth', 'prev', 'next']
 function withList(run: () => void) {
   void everything().then(run, () => toast('路线清单没有载入，请检查网络后重试'))
 }
 function action(name: string) {
-  // 发现下一站 opens and asks again without a map.
-  if (!current && name !== 'find') return
-  if (!whole && listing.includes(name)) {
-    // Both files at once, not one after the other. A failure is told by fill.
-    if (name === 'list' || name in areas) void loadWindows().catch(() => {})
-    return withList(() => action(name))
-  }
+  // These windows open, and ask again, before there is a map.
+  if (!current && !['find', 'search', 'saved'].includes(name)) return
+  if (!whole && ['earth', 'prev', 'next'].includes(name)) return withList(() => action(name))
   if (name !== 'close') returning = false
   const covers = ['list', 'china', 'jzh', 'world', 'search', 'info', 'sources', 'outside', 'saved', 'reply', 'earth', 'me', 'movie', 'find']
   if (covers.includes(name) && stage.playing) {
@@ -1285,8 +1292,7 @@ document.addEventListener('keydown', (e) => {
     closeReal ||
     e.ctrlKey ||
     e.metaKey ||
-    e.altKey ||
-    !current
+    e.altKey
   )
     return
   if (e.key === '/') {
@@ -1294,6 +1300,7 @@ document.addEventListener('keydown', (e) => {
     action('search')
     return
   }
+  if (!current) return
   if (globe) {
     if (e.key === 'Escape') action('home')
     return

@@ -584,6 +584,155 @@ async function windows() {
     })
     await page.context().close()
   }
+  // 首页的地图要等总目录，这时还没有；分享页的地图不等它。
+  // 总目录没到：点了立刻开窗口，字（带空格）留着，漫游不会开始，键盘不动地图；到了就出结果。
+  const isIndex = (url) => url.pathname === '/routes/index.json'
+  const isRoute = (url) => url.pathname === '/routes/jiuxi.json'
+  const early = 'dialog.coming[open] .early'
+  const typing = (page) => page.evaluate((early) => document.activeElement === document.querySelector(early), early)
+  const still = (page) => page.evaluate(() => ({ path: location.pathname + location.search, play: [...document.querySelectorAll('[data-act=play],[data-act=tour]')].map((e) => e.getAttribute('aria-label') + e.innerText), value: document.querySelector('input[type=range]')?.value }))
+  await share([['首页按键', '', desk], ['分享页按键', 'r/jiuxi/', desk], ['首页点', '', phone(390, 844)], ['分享页点', 'r/jiuxi/', phone(390, 844)]], async ([name, path, options]) => {
+    const check = job(rows, '目录没到 ' + name)
+    const page = await open(options)
+    await guard(check, async () => {
+      let go
+      const gate = new Promise((r) => (go = r))
+      await page.route(isIndex, async (r) => { await gate; await r.continue() })
+      if (path) await visit(page, path)
+      else {
+        await page.goto(site, { waitUntil: 'domcontentloaded' })
+        await until(page, () => performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd > 0)
+      }
+      const before = await still(page)
+      if (options === desk) await page.keyboard.press('/')
+      else await page.press('header [data-act=search]')
+      check('立刻开窗口，光标在输入框', await typing(page))
+      await page.keyboard.type('杭州 九溪')
+      await page.keyboard.press('Space')
+      await page.keyboard.press('ArrowLeft')
+      await page.keyboard.press('Home')
+      await page.keyboard.press('End')
+      await page.waitForTimeout(600)
+      check('字和空格都在', (await page.inputValue(early)) === '杭州 九溪 ', await page.inputValue(early))
+      const after = await still(page)
+      check('漫游没开始，路线没换', same(before, after) && (!path || before.play.length > 0), JSON.stringify([before, after]))
+      await shot(page, '目录没到-' + name)
+      await page.fill(early, '九溪十八涧')
+      go()
+      await page.locator('dialog.library[open] .entry').first().waitFor()
+      const now = await page.evaluate(() => ({ q: document.querySelector('#q').value, on: document.activeElement?.id, ids: [...document.querySelectorAll('.library .entry')].map((e) => e.dataset.id) }))
+      check('目录到了就出结果', now.q === '九溪十八涧' && now.on === 'q' && now.ids.join() === 'jiuxi', JSON.stringify(now))
+      await page.keyboard.press('Escape')
+      await mapped(page)
+      check('关掉后地图在', (await page.locator('#route h1').innerText()).includes('九溪'))
+    })
+    await page.context().close()
+  })
+  // 目录读不到：说清楚，字还在，点一次重试就好。
+  await share([['分享页', 'r/jiuxi/', true], ['首页地图也没有', '', false]], async ([name, path, drawn]) => {
+    const check = job(rows, '目录读不到 ' + name)
+    const page = await open(phone(390, 844))
+    await guard(check, async () => {
+      const cut = (url) => isIndex(url) || (!drawn && isRoute(url))
+      await page.route(cut, (r) => r.abort('internetdisconnected'))
+      if (drawn) await visit(page, path)
+      else {
+        await page.goto(site + path, { waitUntil: 'domcontentloaded' })
+        await page.locator('#status [data-act=refresh]').waitFor()
+      }
+      await page.press('header [data-act=search]')
+      await page.locator('dialog.coming[open] [role=alert]').waitFor()
+      const said = await page.locator('dialog.coming[open] [role=alert]').innerText()
+      check('说得对', said === (drawn ? '这个窗口没有载入，地图和当前路线都还在。' : '这个窗口没有载入。'), said)
+      await page.fill(early, '宝石山')
+      await page.unroute(cut)
+      await page.locator('dialog[open] .finder button').tap()
+      await page.locator('dialog.library[open] .entry').first().waitFor()
+      check('点一次重试就好，字还在', (await page.inputValue('#q')) === '宝石山')
+      await page.locator('dialog[open] [data-act=close]').tap()
+      await mapped(page)
+      check('地图也在', (await page.locator('#route h1').innerText()).includes('九溪'))
+    })
+    await page.context().close()
+  })
+  // 地图还没来就搜到并选好：打开的是选的那条，晚到的首页路线不盖掉它。
+  await share(['', 'r/jiuxi/'], async (path) => {
+    const check = job(rows, '先选路线 ' + (path || '首页'))
+    const page = await open(desk)
+    await guard(check, async () => {
+      let go
+      const gate = new Promise((r) => (go = r))
+      await page.route(isRoute, async (r) => { await gate; await r.continue() })
+      await page.goto(site + path, { waitUntil: 'domcontentloaded' })
+      await page.locator('header [data-act=search]').waitFor()
+      await page.keyboard.press('/')
+      await page.locator('dialog.library[open] .entry').first().waitFor()
+      await page.fill('#q', '老和山')
+      const entry = page.locator('.library .entry[data-id]').first()
+      const id = await entry.getAttribute('data-id')
+      await entry.click()
+      await mapped(page)
+      const chosen = await map(page)
+      go()
+      await page.waitForTimeout(1200)
+      const now = await map(page)
+      check('一直是选的那条', id !== 'jiuxi' && now.path.includes(id) && !now.h1.includes('九溪') && now.dialogs === 0 && same(chosen, now), JSON.stringify([id, chosen, now]))
+    })
+    await page.context().close()
+  })
+  // 清单地址还在载入时先开了搜索：清单到了不把搜索换掉。
+  {
+    const check = job(rows, '清单地址先搜索')
+    const page = await open(desk)
+    await guard(check, async () => {
+      let go
+      const gate = new Promise((r) => (go = r))
+      await page.route(isIndex, async (r) => { await gate; await r.continue() })
+      await page.goto(site + '?collection=jzh', { waitUntil: 'domcontentloaded' })
+      await page.locator('header [data-act=search]').waitFor()
+      await page.keyboard.press('/')
+      await page.locator(early).waitFor()
+      await page.keyboard.type('九溪十八涧')
+      go()
+      await page.locator('dialog.library[open] .entry').first().waitFor()
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      await page.waitForTimeout(500)
+      check('搜索和字都还在', (await page.inputValue('#q')) === '九溪十八涧' && (await page.locator('.library .entry').count()) === 1)
+    })
+    await page.context().close()
+  }
+  // 拼音还没选字时载入完：等选好字再换，框里不留拼音。Chrome 走真的输入法通道，WebKit 没有，用同样的事件代替。
+  {
+    const check = job(rows, '拼音')
+    const page = await open(desk)
+    await guard(check, async () => {
+      let go
+      const gate = new Promise((r) => (go = r))
+      await page.route(isIndex, async (r) => { await gate; await r.continue() })
+      await visit(page, 'r/jiuxi/')
+      await page.keyboard.press('/')
+      await page.locator(early).waitFor()
+      const ime = safari ? undefined : await page.context().newCDPSession(page)
+      const fake = (type, value) => page.locator(early).evaluate((e, [type, value]) => {
+        e.dispatchEvent(new CompositionEvent(type, { bubbles: true, data: value }))
+        e.value = value
+        e.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: type !== 'compositionend' }))
+      }, [type, value])
+      if (ime) await ime.send('Input.imeSetComposition', { text: "jiu'xi", selectionStart: 6, selectionEnd: 6 })
+      else await fake('compositionstart', "jiu'xi")
+      const arrived = page.waitForResponse((r) => isIndex(new URL(r.url())))
+      go()
+      await (await arrived).finished()
+      await page.waitForTimeout(600)
+      check('没选好字就不换框', (await page.inputValue(early)) === "jiu'xi" && (await typing(page)))
+      if (ime) await ime.send('Input.insertText', { text: '九溪' })
+      else await fake('compositionend', '九溪')
+      await page.locator('dialog.library[open] .entry').first().waitFor()
+      const q = await page.inputValue('#q')
+      check('选好后只有「九溪」，有结果', q === '九溪' && (await page.locator('.library .entry[data-id=jiuxi]').count()) === 1, q)
+    })
+    await page.context().close()
+  }
   // 载入途中关掉，不再弹出来。
   {
     const check = job(rows, '途中关掉')

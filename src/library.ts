@@ -85,7 +85,7 @@ function options(label: string, totals: Map<string, number>, selected: string) {
 function entry(
   { trail: t, classic: c }: Listing,
   index: number,
-  current: Trail,
+  current: Trail | undefined,
   saved: Set<string>,
   local: boolean,
   classic: boolean,
@@ -101,7 +101,7 @@ function entry(
     <span class="waiting">待补 3D</span></div>`
       : ''
   const coverage = coverageOf(t)
-  const viewed = current.id === t.id
+  const viewed = current?.id === t.id
   const walk = walkOf(t.id)
   const [label, other] = entryNames({ trail: t, classic: c }, classic)
   const badge = hasMedia(t)
@@ -126,7 +126,7 @@ function entry(
 
 export function library(
   trails: Trail[],
-  current: Trail,
+  current: Trail | undefined,
   saved: Set<string>,
   scope: Scope,
   matches?: Trail[],
