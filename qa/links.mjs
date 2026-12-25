@@ -12,12 +12,15 @@ export const stations = {
   'badu-ginkgo': { google: 0, yun: ginkgo },
 }
 
+// 主人 2026-12-25 定的首页路线。这里另写一遍，不借用网页自己的常量。
+export const home = 'jiuxi'
+
 // 期望：route 页面应显示的路线；view 应打开的画面；notice 是否必须提示。
 export const bad = (query, route, notice, view = 'none') => ({ query, route, view, notice })
 export const invalid = [
-  bad('?trail=not-a-route', 'yubeng', /没有找到路线/),
-  bad('?trail=not-a-route&view=real&spot=3&at=0.5', 'yubeng', /没有找到路线/),
-  bad('?trail=<img src=x>', 'yubeng', /没有找到路线/),
+  bad('?trail=not-a-route', home, /没有找到路线/),
+  bad('?trail=not-a-route&view=real&spot=3&at=0.5', home, /没有找到路线/),
+  bad('?trail=<img src=x>', home, /没有找到路线/),
   bad('?trail=jiuxi&view=real&spot=99', 'jiuxi', /第 99 站不存在/),
   bad('?trail=jiuxi&view=real&spot=0', 'jiuxi', /第 0 站不存在/),
   bad('?trail=xiongying&view=360&spot=abc', 'xiongying', /画面在这条路线上找不到/),
@@ -32,14 +35,14 @@ export const invalid = [
   bad('?trail=jiuxi&view=movie', 'jiuxi', /movie/),
   bad('?trail=jiuxi&at=7', 'jiuxi', /里程位置/),
   bad('?trail=jiuxi&at=abc', 'jiuxi', /里程位置/),
-  bad('?collection=nowhere', 'yubeng', /nowhere/),
+  bad('?collection=nowhere', home, /nowhere/),
   bad('?collection=jzh&city=火星', null, /火星/),
   bad('?province=火星', null, /火星/),
   // 缺路线名：里程、站点、画面都无从对应。
   ...['view=real&spot=3', 'spot=3', 'view=real', 'view=360', 'view=walk', 'at=0.5', 'view=movie', 'spot=abc'].map((q) =>
-    bad('?' + q, 'yubeng', /缺少路线名/),
+    bad('?' + q, home, /缺少路线名/),
   ),
-  bad('?view=globe&spot=3', 'yubeng', /缺少路线名/, 'globe'),
+  bad('?view=globe&spot=3', home, /缺少路线名/, 'globe'),
   bad('?collection=jzh&view=real&spot=3', 'wufengshan', /缺少路线名/),
   // 有路线、有站点，但没说看照片还是 360°。
   bad('?trail=jiuxi&spot=3', 'jiuxi', /第 3 站.*没有打开/),
@@ -52,7 +55,7 @@ export const invalid = [
   bad('?trail=jiuxi&view=real&spot=1e0', 'jiuxi', /画面在这条路线上找不到/),
   // 省、市、合集、路线互相矛盾。
   bad('?collection=jzh&province=江苏&city=湖州', 'wufengshan', /湖州.*不在.*江苏/),
-  bad('?province=云南&city=杭州', 'yubeng', /杭州.*不在.*云南/),
+  bad('?province=云南&city=杭州', home, /杭州.*不在.*云南/),
   bad('?collection=jzh&province=云南', 'wufengshan', /江浙沪.*没有.*云南/),
   bad('?collection=classics&city=大理', 'wufengshan', /江浙沪.*没有.*大理/),
   bad('?trail=jiuxi&province=江苏', 'jiuxi', /不在.*江苏/),

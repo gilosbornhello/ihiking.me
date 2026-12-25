@@ -70,7 +70,7 @@ async function explore() {
   const go = (action) => click(page, action)
   await open(page)
   assert.ok(await page.locator('#land').isVisible())
-  assert.match(await page.title(), /雨崩冰湖线/)
+  assert.match(await page.title(), /九溪十八涧/)
   await screenshot(page, 'desktop')
   await go('bookmark')
   await page.reload()

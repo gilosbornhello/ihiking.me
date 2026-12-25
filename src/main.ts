@@ -3,7 +3,7 @@ import '@fontsource-variable/manrope/index.css'
 import './style.css'
 import './entry.css'
 import { listState, locations, manualReport, open as openWindow, sharePanel, walksButton, type ListState } from './window'
-import { checkLink, pagePath, readLink, routePath, unavailable, type Note } from './links'
+import { checkLink, homeRoute, pagePath, readLink, routePath, unavailable, type Note } from './links'
 import { cityOf, companionOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './places'
 import { choicesOf, destinationOf } from './destinations'
 import { Stage, type Place } from './stage'
@@ -158,7 +158,9 @@ function readRoute(q: URLSearchParams) {
       (!q.get('province') || t.region === q.get('province')) &&
       (!q.get('city') || cityOf(t) === q.get('city')),
   )
-  const trail = selected ?? matches[0] ?? scope[0]
+  // An address that asks for a list stands on the first route of that list.
+  const list = !selected && (jzh || collection === 'china' || q.has('city') || q.has('province'))
+  const trail = selected ?? (list ? (matches[0] ?? scope[0]) : trails.find((t) => t.id === homeRoute)!)
   const filtered = matches.includes(trail)
   return {
     trail,
@@ -166,7 +168,7 @@ function readRoute(q: URLSearchParams) {
     classics: collection === 'classics',
     province: filtered && q.get('province') ? trail.region : '',
     city: filtered && q.get('city') ? cityOf(trail) : '',
-    list: !selected && (jzh || collection === 'china' || q.has('city') || q.has('province')),
+    list,
   }
 }
 // The lists, the search and the pages of words come with their first use. Their window opens

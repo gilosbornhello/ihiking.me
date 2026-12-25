@@ -3,6 +3,10 @@ import type { Trail } from './model'
 import { allStops, outlinksFor, stopsFor } from './panoramas'
 import { numberOf } from './stations'
 
+// The route of an address that names none, and of one that names a route we do not have.
+// The order of the catalogue has no say in it.
+export const homeRoute = 'jiuxi'
+
 // A link that cannot be honoured must say so. It never opens another station
 // or passes the default route off as the one in the link.
 function pictures(trail: Trail) {

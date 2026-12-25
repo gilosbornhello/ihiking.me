@@ -157,7 +157,7 @@ const listWindow = {
       part('function action\\(').includes("if (name === 'list' || name in areas) void loadWindows().catch(() => {})") &&
       begin.includes("if (!link.has('trail') && ['collection', 'province', 'city'].some((key) => link.has(key)))\n      void loadWindows().catch(() => {})") &&
       photos > 0 && list > photos && lines(main, 'openIndex(') === 4 && lines(main, 'restoreList(') === 3 &&
-      part('function readRoute\\(').includes('list: !selected && (') &&
+      part('function readRoute\\(').includes('const list = !selected && (') &&
       inside.every((text) => calls(text) > 0) && inside.reduce((n, text) => n + calls(text), 0) === calls(main) - 1
   },
 }
@@ -230,7 +230,7 @@ for (const part of [walksWindow, findWindow, listWindow]) test(part.what + '只�
     ...(part === findWindow ? [['带路线的地址也打开', output, /只能在点击/, main.replace(" && !q.has('trail')", '')]] : []),
     ...(part === listWindow ? [
       ['带路线的地址也先取', output, /只能在点击/, main.replace("!link.has('trail') && [", '[')],
-      ['选好路线的地址也打开清单', output, /只能在点击/, main.replace('list: !selected && (', 'list: (')],
+      ['选好路线的地址也打开清单', output, /只能在点击/, main.replace('const list = !selected && (', 'const list = (')],
       ['一打开就开说明', output, /只能在点击/, main + "\nfill('information', (w) => w.information(current))\n"],
     ] : []),
   ]

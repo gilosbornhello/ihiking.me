@@ -1,6 +1,6 @@
 # iHiking.me · 3D 徒步地图
 
-从雨崩村出发，跟着背包客走到雪山脚下。切到全球地图，可以旋转地球，从中国山径一路看到新西兰的火山湖。
+打开就是杭州的九溪十八涧，跟着背包客沿石径溯溪而上。切到全球地图，可以旋转地球，从中国山径一路看到新西兰的火山湖。
 
 [手机和电脑直接打开](https://ihiking.me/) · [全球地图](https://ihiking.me/?view=globe) · [麦理浩径](https://ihiking.me/?trail=maclehose) · [手机扫码](docs/ihiking.me.png)
 
@@ -52,7 +52,7 @@ npm ci
 npm run dev
 ```
 
-[雨崩冰湖线](http://127.0.0.1:5186/) · [中国香港麦理浩径](http://127.0.0.1:5186/?trail=maclehose) · [全球地图](http://127.0.0.1:5186/?view=globe) · [富士山](http://127.0.0.1:5186/?trail=fuji) · [平面模式](http://127.0.0.1:5186/?trail=yubeng&flat=1)
+[九溪十八涧](http://127.0.0.1:5186/) · [中国香港麦理浩径](http://127.0.0.1:5186/?trail=maclehose) · [全球地图](http://127.0.0.1:5186/?view=globe) · [富士山](http://127.0.0.1:5186/?trail=fuji) · [平面模式](http://127.0.0.1:5186/?trail=yubeng&flat=1)
 
 构建后还可双击 [打开徒步地图.command](打开徒步地图.command)，或运行 `python3 scripts/preview.py --open`。预览仅绑定本机，默认端口 4186。
 

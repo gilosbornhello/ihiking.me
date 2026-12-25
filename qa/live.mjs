@@ -48,7 +48,8 @@ for (const [name, engine, options] of [
     const response = await page.goto(link, { waitUntil: 'domcontentloaded' })
     assert.ok(response.ok())
     assert.equal(page.url(), link.replace('www.ihiking.me', 'ihiking.me'))
-    await page.getByRole('heading', { name: '雨崩冰湖线' }).waitFor()
+    // 安卓那一次用旧链接，仍要打开雨崩。
+    await page.getByRole('heading', { name: link === origin ? '九溪十八涧' : '雨崩冰湖线' }).waitFor()
     await page.locator('#land').waitFor({ timeout: 12000 })
     const loaded = Date.now() - start
     await page.screenshot({ path: join(output, name + '.jpg'), quality: 87 })

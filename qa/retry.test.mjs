@@ -389,3 +389,30 @@ test('从地图点开时失败：仍按当前里程就近打开，只多一层�
   page.close()
   near(page, fuji, 0.6 * fuji.length, '关闭后')
 })
+
+// ---- 地址没写路线，或写错了 ----
+test('没写路线和写错路线都打开九溪；旧的路线链接、清单链接照旧', async () => {
+  for (const [path, name, told] of [
+    ['/', '九溪十八涧', ''],
+    ['/?find=2', '九溪十八涧', /不认识，没有打开/],
+    ['/?trail=not-a-route', '九溪十八涧', /没有找到路线.*现在显示的是默认路线/],
+    ['/r/not-a-route/', '九溪十八涧', /没有找到路线/],
+    ['/?at=0.5', '九溪十八涧', /缺少路线名.*现在显示的是默认路线/],
+    ['/?collection=nowhere', '九溪十八涧', /没有路线合集/],
+    ['/?trail=yubeng', '雨崩冰湖线', ''],
+    ['/r/yubeng/', '雨崩冰湖线', ''],
+    ['/?collection=china', '雨崩冰湖线', ''],
+    ['/?province=云南', '雨崩冰湖线', ''],
+    ['/?collection=jzh', '五峰山', ''],
+  ]) {
+    const page = await visit(path)
+    await page.mapped()
+    await rest()
+    assert.ok(document.title.startsWith(name), path + ' ' + document.title)
+    if (told) assert.match(page.notice(), told, path)
+    else assert.equal(page.notice(), '', path)
+    assert.equal(page.url.href, new URL(path, 'https://ihiking.me/').href, '地址不变')
+  }
+  // 目录顺序没有动，雨崩仍是第一条。
+  assert.equal(trails[0].id, 'yubeng')
+})

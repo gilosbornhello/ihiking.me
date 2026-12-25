@@ -564,7 +564,7 @@ async function closures() {
   const ids = [...new Set(list.map((c) => c.id))]
   const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [844, 390], [820, 1180], [1024, 768], [1440, 900]]
   // 首页不带路线时打开默认那一条，也按同样标准看。
-  const home = JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url)))[0].id
+  const home = 'jiuxi'
   // 一条没登记的路线对照。
   const free = JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url))).find((t) => !shut[t.id]).id
   const jobs = sizes.flatMap(([w, h]) => [...ids.map((id) => [w, h, id]), [w, h, free], [w, h, home, true]])
