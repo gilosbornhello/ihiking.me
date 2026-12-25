@@ -634,6 +634,19 @@ async function closures() {
         return bad
       })
       add(rows, what + ' 不遮里程和按钮', !bad.length, bad.join('、'))
+      // 提示和「没有实拍」挨着，各自都要有 44 高点得到。左中右三处取最小的。
+      const low = await page.evaluate(() => ['button.closure', 'button.gap'].flatMap((s) => {
+        const e = document.querySelector(s)
+        if (!e?.checkVisibility()) return []
+        const b = e.getBoundingClientRect()
+        const high = Math.min(...[0.1, 0.5, 0.9].map((f) => {
+          let n = 0
+          for (let y = b.top - 30; y < b.bottom + 30; y += 0.5) if (e.contains(document.elementFromPoint(b.x + b.width * f, y))) n += 0.5
+          return n
+        }))
+        return high < 44 ? [`${s} ${high}`] : []
+      }))
+      add(rows, what + ' 提示和「没有实拍」都够高', !low.length, low.join('、'))
       for (const mode of ['立体', '平面']) {
         if (mode === '平面') { await page.locator('[data-act=flat]').click(); await settle(page) }
         const { ends, over } = await page.evaluate(marksOver)

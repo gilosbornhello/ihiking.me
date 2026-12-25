@@ -906,7 +906,7 @@ button.gap::after,button.closure::after,.pair button::after,.place button::after
 
 /* A notice under the name takes room from its neighbours. Their 44 px then reach down over
    words instead of over another button. Low tablets also set it as small as phones do. */
-@media(max-height:530px) and (orientation:landscape) {
+@media(max-height:530px) and (orientation:landscape),(max-width:400px) and (max-height:600px) {
   article:has(.closure) button.gap::after {transform:translate(-50%,-11px)}
 }
 /* On one line itself, it reaches up over the name. Without that neighbour it need not. */
