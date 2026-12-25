@@ -821,29 +821,61 @@ export class Stage {
     const fov = clamp((w < h ? 83 : 62) / this.zoom, 25, 97)
     return { focus: new Vector3(pt.x, y, pt.z), width: 0.003, cx: 0.5, cy: 0.5, pitch, yaw, fov }
   }
-  // A notice makes the words of a route larger, so the map measures what they leave free:
-  // right of the figures on a narrow landscape screen, elsewhere below the tools and
-  // above the words of a phone or the profile of a large screen. The ends are circles of 6.5 px.
-  private room(w: number, h: number) {
-    const words = document.querySelector('article:has(.closure)')
-    if (!words) return
+  // A map may come before its words, so any of these may be missing.
+  private boxes(all: string) {
+    return [...document.querySelectorAll(all)].map((e) => e.getBoundingClientRect())
+  }
+  // What the words, tools and profile leave free. A notice makes the words larger, so its
+  // route always keeps to the first of these: right of the figures on a narrow landscape
+  // screen, elsewhere below the tools and above the words of a phone or the profile of a
+  // large screen. The most any route gives way is all of it at once, clear of the plate of
+  // the scale as well, which is 6 px larger than its box.
+  private room(w: number, h: number, most: boolean) {
+    const landscape = h < 530 && w > h
     const room = { left: 0, top: 0, bottom: h }
-    const boxes = (s: string) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect())
-    if (h < 530 && w > h) {
-      if (w <= 760) room.left = Math.max(...boxes('.stats > div,button.closure').map((b) => b.right)) + 9
-    } else {
-      room.top = Math.max(...boxes('.lens > *').map((b) => b.bottom)) + 9
-      room.bottom = w <= 760 ? words.getBoundingClientRect().top - 11 : boxes('#profile')[0].top - 9
-    }
+    if (most ? landscape || w > 760 : landscape && w <= 760)
+      room.left = Math.max(...this.boxes('.stats > div,button.closure' + (most ? ',.place button' : '')).map((b) => b.right)) + 9
+    if (most || !landscape) room.top = Math.max(...this.boxes('.lens > *').map((b) => b.bottom)) + (most ? 15 : 9)
+    if (!landscape) room.bottom = Math.min(...this.boxes(w <= 760 ? 'article' : '#profile').map((b) => b.top)) - (w <= 760 ? 11 : 9)
     return room
+  }
+  // Whether something in front of the map covers the circle of an end.
+  private cover(w: number) {
+    const boxes = this.boxes('header button,header a,.switch,.lens > :not(#mapScale),#controls > *,#profile,.actions button')
+    // The box of a line of words is wider than the words.
+    for (const e of document.querySelectorAll('article > :not(.actions)')) {
+      const range = document.createRange()
+      range.selectNodeContents(e)
+      boxes.push(...(range.getClientRects() as Iterable<DOMRect>))
+    }
+    const bar = document.getElementById('mapScale')?.getBoundingClientRect()
+    // Ends close together share one circle, see drawPath.
+    const apart = !!this.other || !!companionOf(this.trail!.id)
+    return ([a, b]: { x: number; y: number }[], r: number, width: number) => {
+      // The scale is as long as the map will make it.
+      const all = bar?.width ? [...boxes, new DOMRect(bar.x - 6, bar.y - 10, this.scale(w, width).length + 12, bar.height + 16)] : boxes
+      return (apart || Math.hypot(a.x - b.x, a.y - b.y) >= 90 ? [a, b] : [a]).some(({ x, y }) =>
+        all.some((c) => c.width > 0 && x + r > c.left && x - r < c.right && y + r > c.top && y - r < c.bottom),
+      )
+    }
+  }
+  // Approximate screen scale in the horizontal plane through the camera target.
+  private scale(w: number, width: number) {
+    const mpp = (width * this.trail!.size) / w
+    const most = mpp * (w < 760 ? 66 : 108)
+    const unit = Math.pow(10, Math.floor(Math.log10(most)))
+    const metres = unit * [5, 2, 1].find((n) => unit * n <= most)!
+    return { metres, length: Math.round(metres / mpp) }
   }
   private camera(w: number, h: number): Pose {
     if (this.eye) return this.walkingCamera(w, h)
     // Routes with a notice, and the walks of a destination that are picked by hand.
     const { id } = this.trail!
-    const room = this.fit ? undefined : this.room(w, h)
-    const beside = !!room || (choicesOf(id).length > 0 && !companionOf(id))
-    this.fit ??= framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path, beside, room)
+    if (!this.fit) {
+      const shut = !!document.querySelector('article .closure')
+      const beside = shut || (choicesOf(id).length > 0 && !companionOf(id))
+      this.fit = framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path, beside, shut ? this.room(w, h, false) : undefined, this.room(w, h, true), this.cover(w))
+    }
     this.initialYaw = this.fit.yaw
     const yaw = this.initialYaw + (this.isFlat ? 0 : this.yaw)
     const pitch = this.isFlat ? Math.PI / 2 : this.pitch
@@ -936,15 +968,12 @@ export class Stage {
         }
       return this.scene!.project(this.world(p), w, h)
     }
-    // Approximate screen scale in the horizontal plane through the camera target.
-    const mpp = (width * this.trail.size) / w
-    const unit = Math.pow(10, Math.floor(Math.log10(mpp * (w < 760 ? 66 : 108))))
-    const metres = unit * [5, 2, 1].find((n) => unit * n <= mpp * (w < 760 ? 66 : 108))!
+    const { metres, length } = this.scale(w, width)
     const bar = this.compass.ownerDocument.getElementById('mapScale')
     if (bar) {
       const text = metres >= 1000 ? metres / 1000 + ' km' : metres + ' m'
       if (bar.textContent !== text) bar.textContent = text
-      bar.style.width = Math.round(metres / mpp) + 'px'
+      bar.style.width = length + 'px'
     }
     // On phones and tablets the buttons and text around the map leave little room. With a
     // second route the ends may lie anywhere, on a large screen too. The profile is always
@@ -954,7 +983,7 @@ export class Stage {
     const avoid = this.following ? [] : [...document.querySelectorAll(around + '#profile')].map((e) => e.getBoundingClientRect())
     // The words of the scale stand above its bar and may be wider than it.
     const rule = avoid.length ? bar?.getBoundingClientRect() : undefined
-    if (rule?.width) avoid.push(new DOMRect(rule.x - 6, rule.y - 10, rule.width + 12, rule.height + 14))
+    if (rule?.width) avoid.push(new DOMRect(rule.x - 6, rule.y - 10, rule.width + 12, rule.height + 16))
     if (this.other) drawCompanion(ctx, w, h, this.other, this.path, project, this.following, avoid, !chosen)
     // On the flat map of a phone held sideways the walks of a destination picked by hand reach
     // down to the dark at the bottom, where the folded profile stands. The ends are named above it.

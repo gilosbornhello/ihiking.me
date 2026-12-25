@@ -13,6 +13,10 @@ export function framing(
   beside = false,
   // The room a route with a notice has, in px, measured on the page. See Stage.room.
   room = { left: 0, top: 0, bottom: h },
+  // Where that hides the circle of an end, the frame gives way at most this far.
+  most = room,
+  // Whether one of the two ends is hidden, circles of radius r, with the map this wide.
+  hidden?: (ends: { x: number; y: number }[], r: number, width: number) => boolean,
 ) {
   const ar = w / h,
     phone = w <= 760,
@@ -52,7 +56,6 @@ export function framing(
   }
   // The words end 287 px from the left there. Below 567 px the map keeps some width instead.
   const free = landscape ? (beside && phone ? clamp(306 / w, 0.44, 0.54) : 0.44) : phone ? 0.12 : w < 1150 ? 0.425 : 0.365
-  const x1 = Math.max(free, room.left / w)
   const x2 = phone ? 1 - 84 / w : Math.min(0.865, 1 - 119 / w)
   // On narrow landscape screens the avatar and film buttons end 133 px from the top.
   const high = landscape
@@ -62,7 +65,6 @@ export function framing(
     : phone
       ? Math.max(0.211, 200 / h)
       : Math.max(0.22, 137 / h)
-  const y1 = Math.max(high, room.top / h)
   const low = landscape
     ? phone
       ? 0.79
@@ -70,27 +72,55 @@ export function framing(
     : phone
       ? clamp(1 - (h <= 690 ? 273 : 333) / h, 0.5, 0.61)
       : Math.min(0.68, 1 - 208 / h)
-  const y2 = Math.min(low, room.bottom / h)
-  let lo = 0.35,
-    hi = 4
-  for (let i = 0; i < 14; i++) {
-    const width = (lo + hi) / 2,
-      b = bounds(width)
-    if (!b || b.right - b.left > x2 - x1 || b.bottom - b.top > y2 - y1) lo = width
-    else hi = width
+  const solve = (x1: number, y1: number, y2: number) => {
+    let lo = 0.35,
+      hi = 4
+    for (let i = 0; i < 14; i++) {
+      const width = (lo + hi) / 2,
+        b = bounds(width)
+      if (!b || b.right - b.left > x2 - x1 || b.bottom - b.top > y2 - y1) lo = width
+      else hi = width
+    }
+    // A second route may reach far beyond the terrain of the first.
+    for (let i = 0; other.length && i < 40; i++) {
+      const b = bounds(hi)
+      if (b && b.right - b.left <= x2 - x1 && b.bottom - b.top <= y2 - y1) break
+      hi *= 1.06
+    }
+    const b = bounds(hi)!
+    return {
+      width: hi,
+      yaw,
+      pitch,
+      cx: (x1 + x2 - b.left - b.right) * 0.5,
+      cy: (y1 + y2 - b.top - b.bottom) * 0.5,
+    }
   }
-  // A second route may reach far beyond the terrain of the first.
-  for (let i = 0; other.length && i < 40; i++) {
-    const b = bounds(hi)
-    if (b && b.right - b.left <= x2 - x1 && b.bottom - b.top <= y2 - y1) break
-    hi *= 1.06
-  }
-  const b = bounds(hi)!
-  return {
-    width: hi,
-    yaw,
-    pitch,
-    cx: (x1 + x2 - b.left - b.right) * 0.5,
-    cy: (y1 + y2 - b.top - b.bottom) * 0.5,
-  }
+  const usual = [Math.max(free, room.left / w), Math.max(high, room.top / h), Math.min(low, room.bottom / h)] as const
+  const limit = [Math.max(usual[0], most.left / w), Math.max(usual[1], most.top / h), Math.min(usual[2], most.bottom / h)] as const
+  const clear = (f: ReturnType<typeof solve>, r: number) =>
+    !hidden?.(
+      [projected[0], projected[path.length - 1]].map((p) => ({
+        x: (p.x / (f.width - p.front) + f.cx) * w,
+        y: (p.y / (f.width - p.front) + f.cy) * h,
+      })),
+      r,
+      f.width,
+    )
+  const plain = solve(...usual)
+  // The circles are 7.6 px with their edge.
+  if (clear(plain, 7.6)) return plain
+  // Give way on the left, above or below, by as little as shows both ends, and of these
+  // the frame that keeps the route largest.
+  let best: typeof plain | undefined
+  for (const sides of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]])
+    for (let k = 1; k <= 16; k++) {
+      const [x1, y1, y2] = usual.map((u, i) => u + ((limit[i] - u) * sides[i] * k) / 16)
+      const next = solve(x1, y1, y2)
+      if (best && next.width >= best.width) break
+      if (!clear(next, 9)) continue
+      best = next
+      break
+    }
+  return best ?? solve(...limit)
 }

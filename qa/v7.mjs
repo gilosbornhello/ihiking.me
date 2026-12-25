@@ -1,5 +1,5 @@
-// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄、成片里的路线带、封闭标记。
-// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film closures]
+// V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄、成片里的路线带、封闭标记、起终点的圆。
+// SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film closures ends]
 // SIZES=390x844,320x568 只跑封闭标记里的这几种尺寸，好分几份同时跑；不给就全跑。
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -40,10 +40,10 @@ const report = (name, rows) => {
   console.log(name, rows.filter((r) => r.ok).length + '/' + rows.length)
 }
 const add = (rows, name, ok, detail = '') => rows.push({ name, ok: !!ok, detail: String(detail) })
-// 每张画面都用新页面，最多同时开四个。
+// 每张画面都用新页面，最多同时开四个，PAGES=2 只开两个。
 async function share(list, run) {
   const queue = [...list]
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  await Promise.all(Array.from({ length: Number(process.env.PAGES) || 4 }, async () => {
     for (let item; (item = queue.shift()) !== undefined; ) await run(item)
   }))
 }
@@ -707,7 +707,34 @@ async function closures() {
   report('封闭标记', rows)
 }
 
-const groups = { contrast, pano, lines, search, resize, profile, words, film, closures }
+// 没有封闭提示的路线：起终点的圆不被剖面、按钮、比例尺和文字盖住。这些路线修前各有一种尺寸会。
+async function ends() {
+  const rows = []
+  const ids = ['west-lake', 'jiuxi', 'taishan', 'maclehose', 'changle', 'xishan', 'feiyun', 'jizu', 'fitz-roy', 'xiongying', 'huishan-flower', 'qiniang']
+  await share(ids, async (id) => {
+    const page = await open(1440, 900, record)
+    try {
+      await page.goto(`${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
+      await page.locator('#card').waitFor({ state: 'detached' })
+      await page.locator('#status').waitFor({ state: 'hidden' })
+      for (const mode of ['立体', '平面']) {
+        if (mode === '平面') await page.locator('[data-act=flat]').click()
+        for (const [width, height] of [[1440, 900], [1024, 768], [820, 1180], [390, 844], [844, 390]]) {
+          await page.setViewportSize({ width, height })
+          await settle(page)
+          const { ends, over } = await page.evaluate(marksOver)
+          add(rows, `${width}×${height} ${mode} ${id}`, ends && !over.length, ends ? over.join('、') : '没有起终点')
+        }
+      }
+    } catch (e) {
+      add(rows, `${id} 中断`, false, e.message.split('\n')[0])
+    }
+    await page.context().close()
+  })
+  report('起终点', rows)
+}
+
+const groups = { contrast, pano, lines, search, resize, profile, words, film, closures, ends }
 const wanted = process.argv.slice(2)
 try {
   for (const name of wanted.length ? wanted : Object.keys(groups)) {
