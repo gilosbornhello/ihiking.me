@@ -93,6 +93,19 @@ async function together(browser, name, [path, files]) {
     await visit.close()
   }
 }
+// 小脚本自己取不到，就照以前那样一个接一个取，地图照样出来。
+async function without(browser, name, how) {
+  const visit = await open(browser, '/r/jiuxi/', (url) => (/^\/assets\/early-/.test(url) ? how : undefined))
+  try {
+    await visit.settled()
+    const said = await visit.say()
+    const { asked } = visit
+    check(`${name} 小脚本 ${how} 时地图照样出来`, said.startsWith('九溪十八涧 | | |'), said)
+    check(`${name} 小脚本 ${how} 时没有重复下载`, asked.filter((u) => data.test(u)).every((u, i, l) => l.indexOf(u) === i), asked.join())
+  } finally {
+    await visit.close()
+  }
+}
 // 取不到时说什么、重试后怎样。与旧版逐条对照。
 const troubles = []
 for (const [path, id] of [['/r/jiuxi/', 'jiuxi'], ['/?trail=yubeng', 'yubeng'], ['/', 'jiuxi']])
@@ -111,6 +124,8 @@ async function trouble(browser, name, [path, file, how]) {
   try {
     await visit.settled()
     const first = await visit.say()
+    // 连接被切断时，浏览器自己会重连几次，次数不定，不比。
+    const tried = how === 404 && visit.asked.filter((u) => u === file).length
     broken = false
     const button = visit.page.locator('#status button')
     let then = ''
@@ -119,7 +134,7 @@ async function trouble(browser, name, [path, file, how]) {
       await visit.page.waitForFunction(() => document.querySelector('#status').hidden)
       then = await visit.say()
     }
-    told[[name, path, file, how].filter(Boolean).join(' ')] = { first, then, errors: visit.errors.filter((e) => !/preload/i.test(e)) }
+    told[[name, path, file, how].filter(Boolean).join(' ')] = { times: tried || undefined, first, then, errors: visit.errors.filter((e) => !/preload/i.test(e)) }
   } finally {
     await visit.close()
   }
@@ -134,7 +149,7 @@ async function all(jobs) {
 await Promise.all(names.map(async (name) => {
   const browser = await { chromium, webkit }[name].launch(name === 'chromium' ? { channel: 'chrome', args: ['--enable-unsafe-swiftshader'] } : {})
   await all([
-    ...(old ? [] : starts.map((s) => [`${name} ${s[0]}`, () => together(browser, name, s)])),
+    ...(old ? [] : [...starts.map((s) => [`${name} ${s[0]}`, () => together(browser, name, s)]), ...[404, 'cut'].map((how) => [`${name} 小脚本 ${how}`, () => without(browser, name, how)])]),
     ...troubles.map((t) => [`${name} ${t.join(' ')}`, () => trouble(browser, name, t)]),
   ])
   await browser.close()

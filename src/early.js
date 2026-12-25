@@ -15,15 +15,15 @@
   const routes = ROUTES
   const mate = MATES[id]
   const large = routes.includes(` ${id}! `)
-  if (/^[a-z0-9-]+$/.test(id) && (large || routes.includes(` ${id} `))) {
+  // Once the main script runs it has asked by itself.
+  if (!window.early && /^[a-z0-9-]+$/.test(id) && (large || routes.includes(` ${id} `))) {
     const early = (window.early = {})
     const load = (url) => {
       const control = new AbortController()
       const answer = fetch(url, { signal: control.signal })
       early[url] = { answer, control }
-      // A failure is not handed over. Whoever needs the file asks again.
-      const drop = () => delete early[url]
-      answer.then((r) => r.ok || drop(), drop)
+      // The main script hears of a failure when it takes this over.
+      answer.catch(() => {})
     }
     if (front && plain) load('/routes/index.json')
     load(`/routes/${id}.json`)

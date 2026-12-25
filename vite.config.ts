@@ -71,6 +71,7 @@ export default defineConfig(() => {
       },
       {
         // The first map is asked for next to the main script, not after it. See src/early.js.
+        // Deferred scripts run in order, each once it is there. WebKit holds async ones back.
         name: 'early-files',
         apply: 'build',
         transformIndexHtml: {
@@ -78,7 +79,7 @@ export default defineConfig(() => {
           handler(html) {
             const main = '<script type="module"'
             if (html.split(main).length !== 2) throw Error('首页应当只有一个主脚本')
-            return html.replace(main, `<script async fetchpriority="high" src="/${early.fileName}"></script>\n    ${main}`)
+            return html.replace(main, `<script defer fetchpriority="high" src="/${early.fileName}"></script>\n    ${main}`)
           },
         },
         generateBundle() {

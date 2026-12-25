@@ -12,7 +12,7 @@ import { copyText, reportText, systemShare } from './report'
 import { closureChecked, closureLine, closuresOf } from './closures'
 import { absence, facts, figures, headline, shareText, sourcesButton, viewTitle } from './stations'
 import { el, icon, meters, pad, tool } from './icons'
-import { download } from './download'
+import { download, forget } from './download'
 import type { Trail } from './model'
 import type { Look, Portrait } from './look'
 import type { Detail } from './routes'
@@ -416,6 +416,7 @@ async function select(
   settle?: () => void,
   again: () => unknown = () => select(t, then, settle),
 ) {
+  if (selecting) forget()
   const mine = (selecting = {})
   // Loading the map of the same route again does not answer for its pictures.
   if (!failed || t !== current) warn([])
@@ -524,7 +525,10 @@ async function openPhotos(t: Trail, q: URLSearchParams, notes: Note[]) {
 // The routes could not be read at all, so there is no map yet.
 let stalled = false
 async function start() {
-  if (stalled) status.textContent = '正在载入地形…'
+  if (stalled) {
+    forget()
+    status.textContent = '正在载入地形…'
+  }
   stalled = false
   // A route picked in the search meanwhile is a later wish than the address.
   const before = selecting

@@ -498,7 +498,7 @@ for (const path of ['/', '/?find=1', '/r/jiuxi/', '/r/yubeng/', '/r/badu-wulong/
     const files = joined.asked.filter((url) => !/^\/(find|sentinel)/.test(url))
     assert.deepEqual(files.sort(), asked.filter((url) => !/^\/sentinel/.test(url)).sort())
   })
-test('提前取的断了：主脚本自己再取；重试后不会拿到旧的失败', async () => {
+test('提前取的断了，重试后不会拿到旧的失败', async () => {
   await rest()
   const page = await visit('/r/jiuxi/', { '/routes/': 'down', '/tracks/': 'down' }, false, true)
   await until(() => page.status().includes('重新加载') || page.status().includes('重试'), '失败的提示')
@@ -507,6 +507,19 @@ test('提前取的断了：主脚本自己再取；重试后不会拿到旧的�
   const refresh = document.querySelector('[data-act="refresh"]')
   await (refresh.onclick ?? document.querySelector('[data-act="retry"]').onclick)()
   await page.mapped()
+})
+test('提前取的断了，主脚本不自动多取一次，和以前一样', async () => {
+  await rest()
+  const page = await visit('/?trail=jiuxi', { '/horizon/': 'down' }, false, true)
+  await page.mapped()
+  assert.equal(page.asked.filter((url) => url.startsWith('/horizon/')).length, 1)
+})
+test('小脚本比主脚本晚到，就什么都不取', async () => {
+  await rest()
+  const page = await visit('/r/jiuxi/')
+  runInThisContext(code)
+  await page.mapped()
+  assert.equal(new Set(page.asked).size, page.asked.length, page.asked.join())
 })
 test('接过去的下载仍听主脚本的取消，也只能接一次', async () => {
   const control = new AbortController()

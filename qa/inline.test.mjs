@@ -74,7 +74,7 @@ test('只在原来的位置换掉那一个标签，脚本、预载和其余内�
 test('提前取文件的小脚本每页一个，排在主脚本前，不挡首屏，也不写在网页里', () => {
   const [name, ...more] = [...files.keys()].filter((name) => /^assets\/early-/.test(name))
   assert.ok(name && !more.length)
-  const tag = `<script async fetchpriority="high" src="/${name}"></script>`
+  const tag = `<script defer fetchpriority="high" src="/${name}"></script>`
   for (const [page, html] of pages) {
     assert.equal(html.split(tag).length, 2, page)
     assert.ok(html.indexOf(tag) < html.indexOf('<script type="module"'), page)
