@@ -57,7 +57,7 @@ export function coverage(trail: string, length: number) {
 
 // 65 km on a grid of 146 m: the track catches the slopes beside it, and the ascent comes
 // out about 30 % too high. data/verified.json says so to the reader.
-const coarse = new Set(['bonan'])
+export const coarse = new Set(['bonan'])
 // The ascent as shown, or nothing when it is not known: on nearly flat routes it is
 // within the error of the elevation. Never read t.ascent for display or comparison.
 export const climb = (t: Trail) =>

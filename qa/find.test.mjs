@@ -52,6 +52,12 @@ test('给人看的话里没有地图编号、内部用语和站外地址', () =>
   const said = JSON.stringify(facts)
   assert.doesNotMatch(said, /[NWR]\d{6,}|第 ?\d ?路|协调人|待你定|access=|foot=|https?:|@/)
 })
+test('营业时间写成「景区时间」，票价照留，不写开放', () => {
+  const said = JSON.stringify(facts)
+  for (const want of ['旺山景区时间 9:00–17:00，车能否开到到达点未核实', '仙佛谷景区内，景区时间 8:30–16:30，外来车能否开到未核实', '携程写门票 39 元起、景区时间 8:30–16:30', '大阳山景区时间 9:00–17:00，40 元', '天池山和花山景区时间 8:00–16:30，合票 60 元', '平台页面写景区时间 09:00–16:00，未见官方原文', '收费景区：景区时间 7:30–17:00，门票旺季 100 元'])
+    assert.ok(said.includes(want), want)
+  assert.doesNotMatch(said, /\d 开放|开放时间|开放 ?\d/)
+})
 test('坏数据会被体检拦下', () => {
   const cases = [
     ['少一条', (d) => delete d.routes.jiuxi, /正好是 58/],
@@ -65,6 +71,9 @@ test('坏数据会被体检拦下', () => {
     ['路面缺来源', (d) => (d.routes.jiuxi.ground.source = ''), /jiuxi .*路面缺来源/],
     ['路面米数对不上', (d) => (d.routes.jiuxi.ground.unknown += 90), /jiuxi .*路面合计/],
     ['照片早于 2015 年', (d) => (d.routes.wufengshan.seen.taken = '2009'), /wufengshan .*2015/],
+    ['限制写成开放', (d) => (d.routes.jiuxi.limits = { ...d.routes.wangshan.limits, items: [{ kind: '通行限制', text: '全年开放' }] }), /jiuxi 的卡片写了“开放”：全年开放/],
+    ['车程提醒写成开放', (d) => (d.routes.wangshan.driveNote.text = '旺山对外开放，9:00 起'), /wangshan 的卡片写了“开放”/],
+    ['停车点写成开放', (d) => (d.routes.wangshan.parking = { ...d.routes.wangshan.parking, open: true, name: '已开放停车场' }), /wangshan 的卡片写了“开放”/],
     ['出发点换了顺序', (d) => d.origins.reverse(), /出发点/],
   ]
   for (const [name, change, want] of cases) {

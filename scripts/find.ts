@@ -59,14 +59,25 @@ export function checkFind(data: Facts, trails: Trail[]) {
     }
     for (const { kind, text } of r.limits?.items ?? []) if (!kinds.includes(kind) || !text) fail(`有不认识的限制“${kind}”`)
   }
+  // The words of a card may not sound as if somebody had made sure that a route is open.
+  if (!errors.length)
+    for (const [id, { why, note, parking, seen, limits, words }] of Object.entries(findFile(data, trails)))
+      for (const text of [why, note, parking, seen, ...limits, ...words.map(([name]) => name)])
+        if (text.replace(unsure, '').includes('开放')) errors.push(`筛选数据 ${id} 的卡片写了“开放”：${text}`)
   return errors
 }
+// Only these ways of saying it are fine: it is shut, limited, or nobody knows.
+const unsure = /暂停开放|未查到恢复开放的消息|不开放|只能走开放区域|开放或禁入情况未核实|开放情况未核实|没查到今年的官方开放或封闭公告|不能当作确认开放|是否在开放范围未知/g
 
 // Ids of map objects and the notes of whoever collected the facts mean nothing to a reader.
 const plain = (text: string) =>
   text
     .replace(/[：:]?\s*[（(]?\b[NWR]\d{6,}(\s+[NWR]\d{6,})*[）)]?/g, '')
     .replace('access=no、foot=yes', '为只许步行')
+    // The hours of a place are its own. They do not say that this route can be walked.
+    .replace(/(?:景区)? ?(\d{1,2}:\d\d–\d{1,2}:\d\d) ?开放/g, '景区时间 $1')
+    .replace(/开放(?:时间)? ?(?=\d{1,2}:\d\d)/g, '景区时间 ')
+    .replace('有开放时间', '进出受景区时间限制')
     .trim()
 // What the page loads once the window is opened. The start above the lowest point is not in
 // the index of routes, so it comes along.

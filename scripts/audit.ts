@@ -8,6 +8,7 @@ import { coverageOf } from '../src/directory.ts'
 import { stats, trace, type LonLat, type Trail } from '../src/model.ts'
 import { allStops, outlinksFor, stopsFor } from '../src/panoramas.ts'
 import { elevation, sourceKey, type Elevation } from '../src/sources.ts'
+import { coarse } from '../src/stations.ts'
 import { checkFind } from './find.ts'
 import { published } from './published.ts'
 
@@ -323,7 +324,9 @@ export function audit(read: Reader, known: Elevation = elevation) {
       if (found.low < 0)
         doubts.push(`最低海拔估算为 ${found.low} m，水边高程误差较大，待核。`)
       for (const k of verified.known) if (current(k)) doubts.push(k.text)
-      return `按高程重算，爬升、最高和最低海拔都与目录相符。最陡处估算坡度 ${Math.round(steepest * 100)}%。近景和远景文件与登记相符，来源都有署名和许可说明${facts.join('')}`
+      // Where the page writes the ascent as unknown, the number that agrees would only confuse.
+      const agreed = coarse.has(t.id) ? '最高和最低海拔都与目录相符。爬升写未知，原因见待核' : '爬升、最高和最低海拔都与目录相符'
+      return `按高程重算，${agreed}。最陡处估算坡度 ${Math.round(steepest * 100)}%。近景和远景文件与登记相符，来源都有署名和许可说明${facts.join('')}`
     })
     part('影像', () => {
       const scene: { urls: string[]; coverage: number } = json(`public/sentinel/${t.id}.json`)

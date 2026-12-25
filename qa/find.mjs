@@ -227,7 +227,9 @@ async function results() {
       need('里程', text.includes(`本段 ${(t.length / 1000).toFixed(1)} km`))
       if (f.drive[0] != null) need('车程说明和日期', text.includes(`约 ${f.drive[0]} 分钟`) && /自驾估算，不含拥堵 · \d{4}-\d\d-\d\d 计算/.test(text))
       else need('车程未知', /车程 未知/.test(text))
-      if (f.driveNote && f.drive[0] != null) need('车程提醒', f.driveNote.text.match(/限行|升降杆|未核实|开放|不要开车/g).every((w) => text.includes(w)))
+      if (f.driveNote && f.drive[0] != null) need('车程提醒', f.driveNote.text.match(/限行|升降杆|未核实|\d+:\d\d–\d+:\d\d|不要开车/g).every((w) => text.includes(w)))
+      // 营业时间只写「景区时间」。别处的「开放」只能出现在说不能去或不确定的话里。
+      need('没有写开放', !text.replace(/暂停开放|未查到恢复开放的消息|不开放|只能走开放区域|(?:今年林场的)?开放或禁入情况未核实|开放情况|没查到今年的官方开放或封闭公告|不能当作确认开放|不等于确认开放|是否在开放范围未知/g, '').includes('开放'))
       if (f.driveWhy && f.drive[0] == null) need('未知原因', text.includes(f.driveWhy.slice(0, 6)))
       if (f.ground.unknown) need('路面缺口', /路面未知|路面只查到/.test(text))
       // 到达点开不到或没核实的，到起点的路也写未核实。

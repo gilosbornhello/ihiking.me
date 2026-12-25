@@ -93,6 +93,11 @@ test('博南古道网格太粗，爬升处处写未知并待核，不写 3,745 m
     assert.doesNotMatch(words, /3,?745|爬升约/)
   }
   assert.deepEqual(row(now, 'bonan').doubts, ['路线长，地形网格每格 146 m，按网格算出的爬升 3,745 m 偏高。按原始高程沿线计算约 2,900–3,000 m，待核。'])
+  // 体检不再说爬升相符，免得和「未知」打架。其余路线照旧这样写。
+  assert.match(height(row(now, 'bonan')), /，最高和最低海拔都与目录相符。爬升写未知，原因见待核。/)
+  assert.doesNotMatch(height(row(now, 'bonan')), /爬升、最高/)
+  assert.match(height(row(now, 'yubeng')), /爬升、最高和最低海拔都与目录相符。/)
+  assert.equal(trail('bonan').ascent, 3745)
   // 其余路线照旧：起伏不到 50 米才写未知。
   for (const x of catalog) assert.equal(climb(x) === '', x.id === 'bonan' || x.peak - x.low < 50, x.id)
 })
