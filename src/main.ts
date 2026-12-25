@@ -508,7 +508,11 @@ async function openPhotos(t: Trail, q: URLSearchParams, notes: Note[]) {
   }
   if (notes.length) warn(lost ? [...notes, lost] : notes)
 }
+// The routes could not be read at all, so there is no map yet.
+let stalled = false
 async function start() {
+  if (stalled) status.textContent = '正在载入地形…'
+  stalled = false
   try {
     const link = readLink(location)
     const finding = isFind(link)
@@ -536,11 +540,9 @@ async function start() {
     } else if (initial.list && !notes.length) openIndex(initial.classics)
     warn(notes)
   } catch {
+    stalled = true
     status.innerHTML = '无法读取路线 <button data-act="refresh">重新加载</button>'
-    act('refresh').onclick = () => {
-      status.textContent = '正在载入地形…'
-      void start()
-    }
+    act('refresh').onclick = () => void start()
   }
 }
 
@@ -973,7 +975,8 @@ function withList(run: () => void) {
   void everything().then(run, () => toast('路线清单没有载入，请检查网络后重试'))
 }
 function action(name: string) {
-  if (!current) return
+  // 发现下一站 opens and asks again without a map.
+  if (!current && name !== 'find') return
   if (!whole && listing.includes(name)) {
     // Both files at once, not one after the other. A failure is told by fill.
     if (name === 'list' || name in areas) void loadWindows().catch(() => {})
@@ -1014,8 +1017,15 @@ function run(name: string) {
         (w, typed) => w.library(trails, current, saved, areas[name], undefined, false, '', '', undefined, typed),
         name === 'search',
       )
-    case 'find':
-      return void openFind(!finder)
+    case 'find': {
+      // In its own address the window opens as the address says. Without the routes the map
+      // starts again as well, and that opens the window of such an address by itself.
+      const here = isFind(readLink(location))
+      const again = stalled
+      if (again) void start()
+      if (!again || !here) void openFind(!here)
+      return
+    }
     case 'info':
       return fill('information', (w) => w.information(current))
     case 'report':
@@ -1109,9 +1119,11 @@ dialog.addEventListener('close', () => {
   if (history.state?.list) history.replaceState({ ...history.state, list: undefined }, '')
   if (!finder) return
   // Closed by hand: back to the page it was opened from, or to the map when a link led here.
+  // A link that could not be shown yet stays in the address, so a reload asks for it again.
+  const { read } = finder
   leaveFind()
   if (history.state?.pushed) history.back()
-  else history.replaceState(null, '', current ? pageLink() : '/')
+  else if (read) history.replaceState(null, '', current ? pageLink() : '/')
 })
 // 发现下一站 has its own address, with every condition except where someone sets out from.
 // That one is kept in the state of the entry, so a reload and the way back still know it.

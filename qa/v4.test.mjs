@@ -133,7 +133,7 @@ const findWindow = {
       lines(main, '/find.json') === 1 &&
       part('async function start\\(').includes('const finding = isFind(link)\n    if (finding) void openFind()') &&
       main.includes('if (isFind(link)) {\n    clearAway()\n    return void openFind()') &&
-      part('function run\\(').includes("case 'find':\n      return void openFind(!finder)") && lines(main, 'openFind') === 4
+      part('function run\\(').includes("case 'find': {") && part('function run\\(').includes('if (!again || !here) void openFind(!here)') && lines(main, 'openFind') === 4
   },
 }
 // 清单、搜索和说明类窗口。点了按钮（fill 和 action）、要求打开清单又不带路线的地址，会马上取。

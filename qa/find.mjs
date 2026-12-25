@@ -404,6 +404,65 @@ async function fail() {
     })
     await page.context().close()
   })
+  // 朋友发的筛选链接：三种文件各自第一次没取到，恢复后点一次重试就好，地图也一起回来，条件不丢。
+  const friend = '?find=1&from=suzhou&within=90&km=8'
+  const asks = (page) => page.evaluate(() => { const q = new URL(location.href).searchParams; return ['find', 'within', 'km'].map((k) => q.get(k)).join() })
+  const chosen = (page) => page.evaluate((box) => ['from', 'within', 'km'].map((k) => document.querySelector(`${box} [name=${k}]`).value).join(), box)
+  await share(['routes/index.json', 'find.json', 'assets/discover-'].flatMap((what) => ['重试', '刷新', '关掉再开'].map((how) => [what, how])), async ([what, how]) => {
+    const check = job(rows, `朋友的链接 ${what} ${how}`)
+    const page = await open(phone(390, 844))
+    await guard(check, async () => {
+      const stop = (url) => url.pathname.startsWith('/' + what)
+      await page.route(stop, (r) => r.abort())
+      await page.goto(site + friend, { waitUntil: 'domcontentloaded' })
+      const alert = page.locator(box + ' [role=alert]')
+      await alert.waitFor()
+      check('没载入时地址里条件还在', (await asks(page)) === '1,90,8', page.url())
+      // 仍然断着：再试一次照样说清楚，不是没反应。
+      const before = page.asked.length
+      await page.press(box + ' .finder button')
+      await page.waitForTimeout(300)
+      await alert.waitFor()
+      check('还断着时重试真的去取了', page.asked.slice(before).some((p) => p.startsWith('/' + what)))
+      if (how === '关掉再开') {
+        await page.press(box + ' .tool')
+        await page.locator('dialog[open]').waitFor({ state: 'detached' })
+        check('没载入就关掉，条件还在地址里', (await asks(page)) === '1,90,8', page.url())
+      }
+      await page.unroute(stop)
+      if (how === '刷新') await page.reload({ waitUntil: 'domcontentloaded' })
+      else await page.press(how === '重试' ? box + ' .finder button' : door)
+      check('一次就好', await ready(page).then(() => true, () => false))
+      check('朋友的条件都在', (await chosen(page)) === 'suzhou,90,8', await chosen(page))
+      check('地图和路线也载入了', await until(page, () => document.querySelector('#status').hidden && document.querySelector('#route h1')?.textContent === '九溪十八涧'))
+      check('窗口还开着，地址里还是这些条件', (await page.locator(box).count()) === 1 && (await asks(page)) === '1,90,8', page.url())
+      await page.press(box + ' .tool')
+      check('关掉回到地图', await until(page, () => !document.querySelector('dialog[open]') && !location.search.includes('find')))
+    })
+    await page.context().close()
+  })
+  // 地图慢，资料先失败：不等地图，重试就打开。
+  {
+    const check = job(rows, '地图没好时重试')
+    const page = await open(phone(390, 844))
+    await guard(check, async () => {
+      let go
+      const gate = new Promise((r) => (go = r))
+      await page.route((url) => url.pathname.endsWith('.bin'), async (r) => { await gate; await r.continue().catch(() => {}) })
+      const stop = (url) => url.pathname === '/find.json'
+      await page.route(stop, (r) => r.abort())
+      await page.goto(site + friend, { waitUntil: 'domcontentloaded' })
+      await page.locator(box + ' [role=alert]').waitFor()
+      await page.unroute(stop)
+      await page.press(box + ' .finder button')
+      check('一次就好', await ready(page).then(() => true, () => false))
+      check('这时地图确实还没好', !(await page.locator('#route h1').count()))
+      go()
+      check('地图随后画好，窗口不动', await until(page, () => document.querySelector('#status').hidden && document.querySelector('dialog.discover[open] .ask')))
+      check('朋友的条件都在', (await chosen(page)) === 'suzhou,90,8')
+    })
+    await page.context().close()
+  }
   const check = job(rows, '途中关掉')
   const page = await open(phone(390, 844))
   await guard(check, async () => {
