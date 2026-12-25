@@ -56,16 +56,14 @@ export type Fact = {
   why: string
   note: string
   // Metres to walk and to climb from where a car can stop to the start, null when unknown,
-  // and the start above the lowest point.
+  // and how the card says it.
   walkIn: [metres: number, climb: number | null] | null
-  above: number
-  parking: string
+  way: string
   // Metres of paving, steps, earth or gravel, and without any label on the map.
   ground: number[]
-  words: [name: string, metres: number][]
+  soil: string
   softSteps: number
   share: number
-  seen: string
   // What the card always says, and what it keeps behind its button, see sift in scripts/find.ts.
   limits: string[]
   more: string[]

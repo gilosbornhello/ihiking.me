@@ -2,7 +2,10 @@
 // scripts/find-data.mjs from the merged survey and never edited by hand. Every value has a
 // source, a licence and a date. What could not be worked out is null, never 0.
 import classics from '../data/classics.json' with { type: 'json' }
+import { closuresOf } from '../src/closures.ts'
 import type { Trail } from '../src/model.ts'
+import { placeOf } from '../src/places.ts'
+import { coverage, gapLine } from '../src/stations.ts'
 import { origins, shareOf, type Fact, type Facts, type Proof } from '../src/find.ts'
 
 const day = /^20\d\d-\d\d-\d\d$/
@@ -64,13 +67,13 @@ export function checkFind(data: Facts, trails: Trail[]) {
   if (days.size > 1) errors.push(`车程不是同一天算的，页面只写一个日期：${[...days].sort().join('、')}`)
   // The words of a card may not sound as if somebody had made sure that a route is open.
   if (!errors.length)
-    for (const [id, { why, note, parking, seen, limits, more, words }] of Object.entries(findFile(data, trails)))
-      for (const text of [why, note, parking, seen, ...limits, ...more, ...words.map(([name]) => name)])
+    for (const [id, { why, note, limits, more }] of Object.entries(findFile(data, trails)))
+      for (const text of [why, note, ...limits, ...more])
         if (text.replace(unsure, '').includes('开放')) errors.push(`筛选数据 ${id} 的卡片写了“开放”：${text}`)
   return errors
 }
 // Only these ways of saying it are fine: it is shut, limited, or nobody knows.
-const unsure = /暂停开放|未查到恢复开放的消息|不开放|只能走开放区域|开放或禁入情况未核实|开放情况未核实|没查到今年的官方开放或封闭公告|不能当作确认开放|是否在开放范围未知/g
+const unsure = /暂停开放|未查到恢复开放的消息|不开放|只能走开放区域|开放或禁入情况未核实|开放情况未核实|没查到今年的官方开放或封闭公告|不能当作确认开放|不等于确认开放|是否在开放范围未知/g
 
 // Ids of map objects and the notes of whoever collected the facts mean nothing to a reader.
 const plain = (text: string) =>
@@ -103,16 +106,32 @@ export function sift(texts: string[], note: string, checked: string) {
 }
 // Where to park and the way from there have their own lines on the card.
 const parked = /泊位|停车场入口|^从.*走到起点/
+const metres = (m: number) => (m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km')
+// What the survey says about one route, for one side of the card or the other.
+export function remarksOf(r: Facts['routes'][string]) {
+  // The way to the start has a line of its own on the card.
+  const notes = r.driveNote ? plain(r.driveNote.text.replace(/停车后还要走 \d+ m、爬升 \d+ m 才?到起点[，。]?/, '')).split('。').filter(Boolean) : []
+  const note = notes.filter((x) => !parked.test(x)).join('。')
+  const { limits, more } = sift(r.limits?.items.map((x) => plain(x.text)) ?? [], note, r.openChecked)
+  return { note, limits, more: [...notes.filter((x) => parked.test(x)), ...more] }
+}
+function wayIn([far, climb]: [number, number | null], above: number) {
+  const high = above >= 100 && climb == null ? `起点比本段最低处高 ${above} m` : ''
+  if (!far) return high
+  return `停车后先走 ${metres(far)}${climb == null ? `，爬升未知${high && '。' + high}` : `、爬 ${climb} m`}`
+}
 // What the page loads once the window is opened. The start above the lowest point is not in
 // the index of routes, so it comes along.
 export function findFile(data: Facts, trails: Trail[]): Record<string, Fact> {
   return Object.fromEntries(
     Object.entries(data.routes).map(([id, r]) => {
       const t = trails.find((t) => t.id === id)!
-      // The way to the start has a line of its own on the card.
-      const notes = r.driveNote ? plain(r.driveNote.text.replace(/停车后还要走 \d+ m、爬升 \d+ m 才?到起点[，。]?/, '')).split('。').filter(Boolean) : []
-      const note = notes.filter((x) => !parked.test(x)).join('。')
-      const { limits, more } = sift(r.limits?.items.map((x) => plain(x.text)) ?? [], note, r.openChecked)
+      const { note, limits, more } = remarksOf(r)
+      const ground = [r.ground.paved, r.ground.steps, r.ground.dirt, r.ground.unknown]
+      const share = shareOf(ground)
+      const detail = r.ground.detail.filter(([name]) => name !== '未知' || share).map(([name, m]) => `${name} ${metres(m)}`)
+      const walkIn: Fact['walkIn'] = r.arrive?.drivable && r.walkIn && r.walkIn.m !== null ? [r.walkIn.m, r.walkIn.up] : null
+      const park = r.parking?.open === true ? plain(r.parking.name ?? '') : ''
       return [
         id,
         {
@@ -120,16 +139,23 @@ export function findFile(data: Facts, trails: Trail[]): Record<string, Fact> {
           day: r.driveInfo?.date ?? '',
           why: r.driveWhy ? plain(r.driveWhy.split('；')[0]) : '',
           note,
-          walkIn: r.arrive?.drivable && r.walkIn && r.walkIn.m !== null ? [r.walkIn.m, r.walkIn.up] : null,
-          above: Math.round(t.profile[0] - t.low),
-          parking: r.parking?.open === true ? plain(r.parking.name ?? '') : '',
-          ground: [r.ground.paved, r.ground.steps, r.ground.dirt, r.ground.unknown],
-          words: r.ground.detail,
+          walkIn,
+          way: walkIn ? wayIn(walkIn, Math.round(t.profile[0] - t.low)) : '到起点怎么走未核实',
+          ground,
+          soil: ['铺装', '台阶', '土石'].flatMap((name, i) => (ground[i] ? `${name} ${metres(ground[i])}` : [])).join(' · '),
           softSteps: r.ground.dirtSteps ?? 0,
-          share: shareOf([r.ground.paved, r.ground.steps, r.ground.dirt, r.ground.unknown]),
-          seen: r.seen ? `${r.seen.taken.slice(0, 4)} 年照片可见${r.seen.kinds.join('、')}` : '',
+          share,
           limits,
-          more: [...notes.filter((x) => parked.test(x)), ...more],
+          more: [
+            park ? '停车：' + park : '停车未核实',
+            ...more,
+            share && `路面明细：${detail.join(' · ')}${r.ground.dirtSteps ? `（台阶里 ${metres(r.ground.dirtSteps)} 是土石）` : ''}`,
+            r.seen && `${r.seen.taken.slice(0, 4)} 年照片可见${r.seen.kinds.join('、')}，只代表拍到的地方，不算标注`,
+            // Finding nothing is not the same as knowing that it is open.
+            !limits.length && !more.length && !closuresOf(id).length && '没查到限制，不等于确认开放',
+            gapLine(t) || (coverage(id, t.length)?.empty ? '路线上没有实拍，只有周边画面' : '有实拍，缺口位置未知'),
+            `${t.region} · ${placeOf(t)}`,
+          ].filter((x): x is string => !!x),
           checked: r.openChecked,
         },
       ]

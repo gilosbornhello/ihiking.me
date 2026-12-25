@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { audit, disk } from '../scripts/audit.ts'
-import { checkFind, findFile, sift } from '../scripts/find.ts'
+import { checkFind, findFile, remarksOf, sift } from '../scripts/find.ts'
 import { blank, choices, groundGap, judge, keys, openingLine, origins, readConditions, shareOf, sizeOf, sortOut, withClosures, wording, writeConditions } from '../src/find.ts'
 import { closureSentence, closuresOf } from '../src/closures.ts'
 import { checkLink } from '../src/links.ts'
@@ -26,6 +26,7 @@ const group = (t, now) => {
   return why.length ? 'no' : lacks.length ? 'unknown' : 'yes'
 }
 
+const photographed = () => stops.flatMap((t) => t.more.filter((x) => /照片可见/.test(x)).map((x) => [t, x]))
 test('筛选数据正好 58 条经典路线，每个值有来源、许可和日期', () => {
   assert.deepEqual(checkFind(data, trails), [])
   assert.equal(stops.length, 58)
@@ -38,14 +39,16 @@ test('筛选数据正好 58 条经典路线，每个值有来源、许可和日�
   assert.match(facts.changshanao.why, /已封山，禁止进入/)
   assert.equal(facts.jiuxi.note, '双休日单双号限行')
   for (const [id, r] of Object.entries(data.routes)) assert.equal(!!facts[id].note, !!r.driveNote, id)
-  assert.deepEqual(Object.fromEntries(stops.filter((t) => t.seen).map((t) => [t.id, t.seen])), {
+  assert.deepEqual(Object.fromEntries(photographed().map(([t, line]) => [t.id, line.split('，')[0]])), {
     'tianmu-dashuwang': '2019 年照片可见石板', huashanbone: '2015 年照片可见石板', wufengshan: '2015 年照片可见土路、碎石',
   })
 })
 test('照片可见的路面不算标注，也不写米数', () => {
-  for (const t of stops.filter((t) => t.seen)) {
+  assert.equal(photographed().length, 3)
+  for (const [t, line] of photographed()) {
     assert.equal(groundGap(t), '路面未知', t.id)
-    assert.doesNotMatch(t.seen, /\d ?(m|米|公里)/)
+    assert.doesNotMatch(line, /\d ?(m|米|公里)/)
+    assert.match(line, /，只代表拍到的地方，不算标注$/)
   }
 })
 test('给人看的话里没有地图编号、内部用语和站外地址', () => {
@@ -57,7 +60,10 @@ const grave = /封山|封闭|封过|闭过|关闭|禁止|严禁|不得|不许|�
 test('提醒一条不少：每一条要么直接显示，要么折叠，不重复也不丢', () => {
   let total = 0
   for (const [id, r] of Object.entries(data.routes)) {
-    const { note, limits, more } = facts[id]
+    const { note, limits, more } = remarksOf(r)
+    // 页面拿到的就是这些：直接显示的一样，折叠的一条不少，另加停车、路面明细、实拍和地点。
+    assert.deepEqual([facts[id].note, facts[id].limits], [note, limits], id)
+    assert.ok(more.every((x) => facts[id].more.includes(x)) && /^停车/.test(facts[id].more[0]) && facts[id].more.length >= more.length + 3, id)
     const raw = [...(r.driveNote ? [r.driveNote.text] : []), ...(r.limits?.items ?? []).map((x) => x.text)]
     const flat = (text) => text.replace(/[^\u4e00-\u9fff]/g, '').replace(/景区|开放|时间|停车后还要走爬升才?到起点/g, '')
     // 原文的字数，等于直接显示的加折叠的：没有哪句话两边都没有，或两边都有。
@@ -69,7 +75,7 @@ test('提醒一条不少：每一条要么直接显示，要么折叠，不重�
   assert.ok(total > 100, total)
   // 这三条的原文有编者用语，换过说法，单独核对。
   assert.deepEqual(facts.gaolishan.limits, ['地图标为只许步行', '近三年救援 46 次', '要求遵守封山管控、禁火'])
-  for (const id of ['qionglong', 'qionglongheart']) assert.deepEqual([facts[id].limits.length, facts[id].more.length, facts[id].more[1]], [1, 2, '收费景区，80 元，进出受景区时间限制'], id)
+  for (const id of ['qionglong', 'qionglongheart']) assert.deepEqual([facts[id].limits.length, remarksOf(data.routes[id]).more.length, remarksOf(data.routes[id]).more[1]], [1, 2, '收费景区，80 元，进出受景区时间限制'], id)
 })
 test('封闭、可能封山、险段、外来车进不去的话从不折叠', () => {
   // 只有往年的通知，或车程旁已经说过同一件事，才可以折叠。

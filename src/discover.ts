@@ -1,6 +1,6 @@
 import { closureSentence, closuresOf } from './closures'
 import css from './discover.css?inline'
-import { coverageOf, localRoutes, placeOf, rangeOf, walkOf } from './places'
+import { coverageOf, localRoutes, rangeOf, walkOf } from './places'
 import {
   blank,
   choices,
@@ -24,12 +24,11 @@ import {
 import { icon, meters, tool } from './icons'
 import type { Trail } from './model'
 import { copyText, systemShare } from './report'
-import { coverage, figures, gapLine } from './stations'
+import { figures } from './stations'
 
 // The window of 发现下一站. Its rules are in find.ts, its place in the history in main.ts.
 type Row = Stop & { trail: Trail; name: string }
 type Sheet = Pick<Navigator, 'share'>
-const metres = (m: number) => (m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km')
 
 function rowsOf(trails: Trail[], facts: Record<string, Fact>): Row[] {
   return localRoutes(trails).flatMap((trail) => {
@@ -47,45 +46,17 @@ function driveLine(t: Stop, now: Conditions) {
 }
 function groundLine(t: Stop) {
   const bar = t.ground.map((m, i) => (m ? `<i class="g${i}" style="flex:${m}"></i>` : '')).join('')
-  const words = ['铺装', '台阶', '土石'].flatMap((name, i) => (t.ground[i] ? `${name} ${metres(t.ground[i])}` : [])).join(' · ')
   const gap = groundGap(t)
-  return `<span class="under"><small>${gap ? `<b>${gap}</b>` : '路面　'}${words}</small><span class="surface" aria-hidden="true">${bar}</span></span>`
-}
-function wayIn(t: Stop) {
-  if (!t.walkIn) return '到起点怎么走未核实'
-  const [far, climb] = t.walkIn
-  const high = t.above >= 100 && climb == null ? `起点比本段最低处高 ${t.above} m` : ''
-  if (!far) return high
-  return `停车后先走 ${metres(far)}${climb == null ? `，爬升未知${high && '。' + high}` : `、爬 ${climb} m`}`
-}
-// Everything else that is known, one line each. The button says how many there are.
-function asides(t: Row, opening: string) {
-  const words = t.words
-    .filter(([name]) => name !== '未知' || t.share)
-    .map(([name, m]) => `${name} ${metres(m)}`)
-    .join(' · ')
-  return [
-    t.parking ? `停车：${t.parking}` : '停车未核实',
-    ...t.more,
-    t.share && `路面明细：${words}${t.softSteps ? `（台阶里 ${metres(t.softSteps)} 是土石）` : ''}`,
-    t.seen && `${t.seen}，只代表拍到的地方，不算标注`,
-    // Finding nothing is not the same as knowing that it is open.
-    !t.limits.length && !t.more.length && !t.paused && '没查到限制，不等于确认开放',
-    opening,
-    gapLine(t.trail) ||
-      (coverage(t.id, t.trail.length)?.empty ? '路线上没有实拍，只有周边画面' : '有实拍，缺口位置未知'),
-    `${t.trail.region} · ${placeOf(t.trail)}`,
-  ].filter((x): x is string => !!x)
+  return `<span class="under"><small>${gap ? `<b>${gap}</b>` : '路面　'}${t.soil}</small><span class="surface" aria-hidden="true">${bar}</span></span>`
 }
 function entry({ t, lacks }: Verdict, now: Conditions, open: boolean) {
   const { trail, name } = t as Row
   const kind = coverageOf(trail)
   const walk = walkOf(t.id)
-  const way = wayIn(t)
   const opening = openingLine(t.checked, new Date())
   // Too old to be left behind the button.
   const old = opening.includes('没有核对')
-  const more = asides(t as Row, old ? '' : opening)
+  const more = [...t.more, ...(old ? [] : [opening])]
   // The second button stands beside the first, not in it: it never opens the route.
   return `<div class="card"><button class="entry" data-id="${t.id}" data-local="true">
     <img src="/covers/${t.id}.jpg" loading="lazy" alt="" width="78" height="56">
@@ -93,7 +64,7 @@ function entry({ t, lacks }: Verdict, now: Conditions, open: boolean) {
       <small class="ends">${rangeOf(walk)} · ${walk.back}</small>
       ${t.paused && `<small><b>${t.paused}</b></small>`}
       ${driveLine(t, now)}
-      <span class="effort"><span><small>本段</small><strong>${figures(trail).length} km</strong></span><span><small>估算爬升</small>${t.up == null ? '<strong class="unsure">未知</strong>' : `<strong>${meters(t.up)} m</strong>`}</span>${way && `<small class="way">${way}</small>`}</span>
+      <span class="effort"><span><small>本段</small><strong>${figures(trail).length} km</strong></span><span><small>估算爬升</small>${t.up == null ? '<strong class="unsure">未知</strong>' : `<strong>${meters(t.up)} m</strong>`}</span>${t.way && `<small class="way">${t.way}</small>`}</span>
       ${groundLine(t)}
       ${(old ? [...t.limits, opening] : t.limits).map((x) => `<small class="remark">${x}</small>`).join('')}
       ${lacks.length ? `<small class="remark">不能确认：${lacks.join('、')}</small>` : ''}</span>
