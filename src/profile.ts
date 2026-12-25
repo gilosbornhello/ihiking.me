@@ -19,9 +19,12 @@ export const toggleFold = () => choose(!el('#profile').classList.contains('fold'
 // On a small screen the open profile stands in place of the words, so a window that is made
 // small folds it, unless it was opened there. Made large again, it is as it was chosen there.
 let size: MediaQueryList
-export function followSize() {
+export function followSize(changed: () => void) {
   size = matchMedia(small)
-  size.onchange = () => fold(!open[size.matches ? 'small' : 'large'])
+  size.onchange = () => {
+    fold(!open[size.matches ? 'small' : 'large'])
+    changed()
+  }
 }
 // Shape and label tell the lanes apart. Stretches without a mark have no picture.
 function lane(name: string, metres: number[], length: number) {

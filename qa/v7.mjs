@@ -1,5 +1,6 @@
 // V7 小修的浏览器验收：实景窗口的文字对比度、手机全景画面的高度、对照时标签和两条线的位置、城市加地名的搜索、窗口变宽变窄、成片里的路线带、封闭标记。
 // SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/v7.mjs [contrast pano lines search resize profile words film closures]
+// SIZES=390x844,320x568 只跑封闭标记里的这几种尺寸，好分几份同时跑；不给就全跑。
 // 不给 SITE 时脚本自己临时读取 dist（可用 DIST 换目录），跑完即关。ENGINE=webkit 换 WebKit。外部请求一律用替身，不联网。
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { shut, shutLine } from './expected.mjs'
@@ -390,6 +391,9 @@ async function resize() {
           const profile = document.querySelector('#profile'), small = matchMedia('(max-width:760px), (max-height:530px)').matches
           if (profile.classList.contains('fold') !== small) bad.push(small ? '剖面没有收起' : '剖面没有展开')
           if (document.querySelector('[data-act=fold]').getAttribute('aria-expanded') !== String(!small)) bad.push('读屏状态不对')
+          // 小屏上点「没有实拍」会展开剖面；大屏剖面本来就在，只是一句话。
+          const gaps = [...document.querySelectorAll('.gap')]
+          if (gaps.length !== 1 || (gaps[0].tagName === 'BUTTON' && getComputedStyle(gaps[0]).pointerEvents !== 'none' && getComputedStyle(gaps[0]).textDecorationLine === 'underline') !== small) bad.push(small ? '「没有实拍」点不动' : '「没有实拍」不该像按钮')
           return bad
         })
         add(rows, `${what} ${width}×${height}`, !bad.length, bad.join('、'))
@@ -418,6 +422,16 @@ async function resize() {
   await settle(page)
   add(rows, '手机宽度里自己展开的剖面，微调宽度不收起', !(await folded()))
   await page.context().close()
+  // 宽窗口变窄后，点「没有实拍」真的展开剖面。
+  const wide = await open(1440, 900)
+  await wide.goto(`${site}r/west-lake/`, { waitUntil: 'domcontentloaded' })
+  await wide.locator('#card').waitFor({ state: 'detached' })
+  await wide.locator('#status').waitFor({ state: 'hidden' })
+  await wide.setViewportSize({ width: 390, height: 844 })
+  await settle(wide)
+  await wide.locator('.gap').click({ timeout: 3000 }).catch(() => {})
+  add(rows, '宽窗口变窄后点「没有实拍」会展开剖面', !(await wide.evaluate(() => document.querySelector('#profile').classList.contains('fold'))))
+  await wide.context().close()
   // 小屏上自己展开的，转屏或分屏越过大小屏的界线再回来，照旧展开；没动过的照旧收起。
   await share([
     ['小平板转屏', [600, 960], [960, 600]],
@@ -557,12 +571,27 @@ async function film() {
   report('成片路线带', rows)
 }
 
+// 起终点的圆和标签压到了哪些字和按钮。成段的字按笔画所在的行量，按钮按整块量。
+const marksOver = () => {
+  const { rings, labels } = window.frame
+  const marks = [...rings.map(([x, y]) => ['圆', x - 6.5, y - 6.5, x + 6.5, y + 6.5]), ...labels.map((l) => ['标签', ...l])]
+  const over = []
+  for (const s of ['.place', '#route h1', 'button.closure', '.range', '.gap', '.intro', '.stats', '#mapScale', '.no-views', '.switch', '.lens button', '.actions button', '#controls button', '#profile', 'footer'])
+    for (const e of document.querySelectorAll(s)) {
+      if (!e.checkVisibility({ visibilityProperty: true })) continue
+      const range = document.createRange()
+      range.selectNodeContents(e)
+      const boxes = e.matches('button,#profile,#mapScale') ? [e.getBoundingClientRect()] : [...range.getClientRects()]
+      for (const [name, l, t, r, b] of marks) if (boxes.some((x) => x.width && l < x.right - 1 && r > x.left + 1 && t < x.bottom - 1 && b > x.top + 1)) over.push(name + '压住 ' + (e.dataset.act ?? s))
+    }
+  return { ends: rings.length > 0, over: [...new Set(over)] }
+}
 // 登记为封闭的路线：路名下方写明、点开看来源，清单和搜索有短标记，最窄的屏也不遮里程和按钮。
 async function closures() {
   const rows = []
   const list = JSON.parse(readFileSync(new URL('../data/closures.json', import.meta.url)))
   const ids = [...new Set(list.map((c) => c.id))]
-  const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [844, 390], [820, 1180], [1024, 768], [1440, 900]]
+  const sizes = [[320, 568], [360, 640], [390, 844], [568, 320], [667, 375], [844, 390], [820, 1180], [1024, 768], [1440, 900]].filter(([w, h]) => !process.env.SIZES || process.env.SIZES.split(',').includes(`${w}x${h}`))
   // 首页不带路线时打开默认那一条，也按同样标准看。
   const home = 'jiuxi'
   // 一条没登记的路线对照。
@@ -570,7 +599,7 @@ async function closures() {
   const jobs = sizes.flatMap(([w, h]) => [...ids.map((id) => [w, h, id]), [w, h, free], [w, h, home, true]])
   await share(jobs, async ([w, h, id, first]) => {
     const what = `${w}×${h} ${id}${first ? ' 首页' : ''}`
-    const page = await open(w, h)
+    const page = await open(w, h, record)
     try {
       await page.goto(first ? site : `${site}r/${id}/`, { waitUntil: 'domcontentloaded' })
       await page.locator('#card').waitFor({ state: 'detached' })
@@ -586,9 +615,12 @@ async function closures() {
       add(rows, what + ' 路名下方写明，带核对日期', words.startsWith(shutLine[id]) && /\d+ 月 \d+ 日核对$|已超过一个月没有核对$/.test(words), words)
       const bad = await page.evaluate(() => {
         const box = (e) => e.getBoundingClientRect()
-        const items = ['.switch', '.lens', '#mapScale', '.place', '#route h1', 'button.closure', '.range', '.intro', '.stats', '.actions .primary', '.actions .reply', '[data-act=bookmark]', '[data-act=share]', '#controls', '#profile', 'footer']
+        const items = ['.switch', '.lens>button', '.mine', '.no-views', '#mapScale', '.place', '#route h1', 'button.closure', '.range', '.gap', '.intro', '.stats', '.actions .primary', '.actions .reply', '[data-act=bookmark]', '[data-act=share]', '#controls', '#profile', 'footer']
           .map((s) => [s, document.querySelector(s)]).filter(([, e]) => e && box(e).width && e.checkVisibility({ visibilityProperty: true }))
         const bad = []
+        // 有实景的路线，「没有实拍」那一行也要看得见。最矮的横屏放不下，剖面里仍写着。
+        const line = document.querySelector('.gap')
+        if (line && innerHeight > 345 && !line.checkVisibility()) bad.push('不见了 .gap')
         for (const s of ['#route h1', 'button.closure', '.stats', '.actions .primary']) if (!items.some(([n]) => n === s)) bad.push('不见了 ' + s)
         for (const [s, e] of items) { const r = box(e); if (r.left < -1 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1) bad.push('出屏 ' + s) }
         items.forEach(([s, e], i) => items.slice(i + 1).forEach(([o, f]) => {
@@ -602,7 +634,13 @@ async function closures() {
         return bad
       })
       add(rows, what + ' 不遮里程和按钮', !bad.length, bad.join('、'))
-      if (process.env.SHOTS) await page.screenshot({ path: join(out, `封闭-${w}×${h}-${id}${first ? '-首页' : ''}.jpg`), type: 'jpeg', quality: 85 })
+      for (const mode of ['立体', '平面']) {
+        if (mode === '平面') { await page.locator('[data-act=flat]').click(); await settle(page) }
+        const { ends, over } = await page.evaluate(marksOver)
+        add(rows, `${what} ${mode} 起终点不压字和按钮`, ends && !over.length, ends ? over.join('、') : '没有起终点')
+        if (process.env.SHOTS) await page.screenshot({ path: join(out, `封闭-${w}×${h}-${mode}-${id}${first ? '-首页' : ''}.jpg`), type: 'jpeg', quality: 85 })
+      }
+      await page.locator('[data-act=flat]').click()
       await line.click()
       const said = await page.locator('dialog[open]').innerText()
       const own = list.filter((c) => c.id === id)

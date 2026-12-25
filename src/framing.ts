@@ -11,6 +11,8 @@ export function framing(
   other: Point[] = [],
   // Keep right of the words of the route on narrow landscape screens, marks included.
   beside = false,
+  // The room a route with a notice has, in px, measured on the page. See Stage.room.
+  room = { left: 0, top: 0, bottom: h },
 ) {
   const ar = w / h,
     phone = w <= 760,
@@ -49,23 +51,26 @@ export function framing(
     return { left, right, top, bottom }
   }
   // The words end 287 px from the left there. Below 567 px the map keeps some width instead.
-  const x1 = landscape ? (beside && phone ? clamp(306 / w, 0.44, 0.54) : 0.44) : phone ? 0.12 : w < 1150 ? 0.425 : 0.365
+  const free = landscape ? (beside && phone ? clamp(306 / w, 0.44, 0.54) : 0.44) : phone ? 0.12 : w < 1150 ? 0.425 : 0.365
+  const x1 = Math.max(free, room.left / w)
   const x2 = phone ? 1 - 84 / w : Math.min(0.865, 1 - 119 / w)
   // On narrow landscape screens the avatar and film buttons end 133 px from the top.
-  const y1 = landscape
+  const high = landscape
     ? phone
       ? clamp(146 / h, 0.27, 0.5)
       : 0.27
     : phone
       ? Math.max(0.211, 200 / h)
       : Math.max(0.22, 137 / h)
-  const y2 = landscape
+  const y1 = Math.max(high, room.top / h)
+  const low = landscape
     ? phone
       ? 0.79
       : 0.75
     : phone
       ? clamp(1 - (h <= 690 ? 273 : 333) / h, 0.5, 0.61)
       : Math.min(0.68, 1 - 208 / h)
+  const y2 = Math.min(low, room.bottom / h)
   let lo = 0.35,
     hi = 4
   for (let i = 0; i < 14; i++) {
