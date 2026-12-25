@@ -101,6 +101,8 @@ env TEST_WEBKIT=1 node qa/hosted.mjs
 env SITE=http://127.0.0.1:5186/ OUT=/tmp/trust node qa/trust.mjs
 # 全部站点往返、搜索、来源体检和矮屏。可分项：stations return search sources layout bare
 env SITE=http://127.0.0.1:4186/ OUT=/tmp/v5 node qa/v5.mjs
+# 路线文件与主脚本同时开始下载、不重复下载、取不到时照旧提示。读取 dist
+node qa/early.mjs chromium webkit
 # 西湖群山走法与对照。可分项：routes pairs switch badu search viewer modes fail low，ENGINE=webkit 换内核
 env SITE=http://127.0.0.1:4186/ OUT=/tmp/v6 node qa/v6.mjs
 ```
