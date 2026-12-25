@@ -390,6 +390,9 @@ async function resize() {
           const profile = document.querySelector('#profile'), small = matchMedia('(max-width:760px), (max-height:530px)').matches
           if (profile.classList.contains('fold') !== small) bad.push(small ? '剖面没有收起' : '剖面没有展开')
           if (document.querySelector('[data-act=fold]').getAttribute('aria-expanded') !== String(!small)) bad.push('读屏状态不对')
+          // 小屏上点「没有实拍」会展开剖面；大屏剖面本来就在，只是一句话。
+          const gaps = [...document.querySelectorAll('.gap')]
+          if (gaps.length !== 1 || (gaps[0].tagName === 'BUTTON' && getComputedStyle(gaps[0]).pointerEvents !== 'none' && getComputedStyle(gaps[0]).textDecorationLine === 'underline') !== small) bad.push(small ? '「没有实拍」点不动' : '「没有实拍」不该像按钮')
           return bad
         })
         add(rows, `${what} ${width}×${height}`, !bad.length, bad.join('、'))
@@ -418,6 +421,16 @@ async function resize() {
   await settle(page)
   add(rows, '手机宽度里自己展开的剖面，微调宽度不收起', !(await folded()))
   await page.context().close()
+  // 宽窗口变窄后，点「没有实拍」真的展开剖面。
+  const wide = await open(1440, 900)
+  await wide.goto(`${site}r/west-lake/`, { waitUntil: 'domcontentloaded' })
+  await wide.locator('#card').waitFor({ state: 'detached' })
+  await wide.locator('#status').waitFor({ state: 'hidden' })
+  await wide.setViewportSize({ width: 390, height: 844 })
+  await settle(wide)
+  await wide.locator('.gap').click({ timeout: 3000 }).catch(() => {})
+  add(rows, '宽窗口变窄后点「没有实拍」会展开剖面', !(await wide.evaluate(() => document.querySelector('#profile').classList.contains('fold'))))
+  await wide.context().close()
   // 小屏上自己展开的，转屏或分屏越过大小屏的界线再回来，照旧展开；没动过的照旧收起。
   await share([
     ['小平板转屏', [600, 960], [960, 600]],

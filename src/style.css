@@ -497,6 +497,8 @@ button.closure small {display:inline-block}
 #profile.fold .lane-note {display:none}
 .gap {font-size:13px;font-weight:600;line-height:1.5;margin:0 0 8px;color:#e2ede8}
 button.gap {position:relative;gap:5px;text-decoration:underline;text-underline-offset:3px}
+/* Beside the open profile it only says so. */
+@media(min-width:761px) and (min-height:531px) {button.gap {pointer-events:none;text-decoration:none}.gap svg {display:none}}
 .pair {display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;font-size:13px;font-weight:600;line-height:1.5;margin:0 0 8px;max-width:min(36em,40vw)}
 .pair span {display:inline-flex;align-items:center;gap:6px}
 .pair i {width:22px;border-top:3.5px solid var(--accent)}
