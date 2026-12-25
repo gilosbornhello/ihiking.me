@@ -830,7 +830,7 @@ export class Stage {
     const room = { left: 0, top: 0, bottom: h }
     const boxes = (s: string) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect())
     if (h < 530 && w > h) {
-      if (w <= 760) room.left = Math.max(...boxes('.stats > div').map((b) => b.right)) + 9
+      if (w <= 760) room.left = Math.max(...boxes('.stats > div,button.closure').map((b) => b.right)) + 9
     } else {
       room.top = Math.max(...boxes('.lens > *').map((b) => b.bottom)) + 9
       room.bottom = w <= 760 ? words.getBoundingClientRect().top - 11 : boxes('#profile')[0].top - 9

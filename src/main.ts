@@ -19,7 +19,7 @@ import { checkLink, pagePath, readLink, routePath, unavailable, type Note } from
 import { cityOf, companionOf, domestic as local, localRoutes, rangeOf, regional, surroundOf, walkOf } from './directory'
 import { choicesOf, destinationOf } from './destinations'
 import { Stage, type Place } from './stage'
-import { choose as chooseFold, followSize, profile, toggleFold } from './profile'
+import { choose as chooseFold, compact, followSize, profile, toggleFold } from './profile'
 import { copyText, reportText, systemShare } from './report'
 import { closureChecked, closureLine, closuresOf } from './closures'
 import { absence, facts, figures, headline, shareText, sourcesButton, viewTitle } from './stations'
@@ -211,6 +211,9 @@ function legend(t = current) {
   )
   redraw?.()
 }
+// On a small screen it opens the folded profile. On a large one that stands beside it.
+const gapRow = (words: string) =>
+  compact() ? `<button class="gap" data-act="gap">${words} ${icon('ChartArea', 14)}</button>` : `<p class="gap">${words}</p>`
 function paint(t: Trail) {
   const spot = destinationOf(t.id)
   const walk = walkOf(t.id)
@@ -244,7 +247,7 @@ function paint(t: Trail) {
       <h1 class="${t.name.length > 7 ? 'long' : ''}">${t.name}</h1>
       ${closureLine(t.id) && `<button class="closure" data-act="closure" title="查看来源和核对日期"><span>${closureLine(t.id)} <small>${closureChecked(closuresOf(t.id)[0])}</small></span>${icon('ChevronRight', 14)}</button>`}
       <p class="range"><span>${rangeOf(walk)}</span> <span>· ${walk.back}</span></p>
-      ${gap && `<button class="gap" data-act="gap">没有实拍最长一段 ${gap} ${icon('ChartArea', 14)}</button>`}
+      ${gap && gapRow('没有实拍最长一段 ' + gap)}
       <div class="legend"></div>
       <p class="intro ${t.description.includes('管控') ? 'restricted' : ''}">${t.description}</p>
       <div class="stats">
@@ -854,7 +857,10 @@ function advance(direction: number) {
   const index = (list.indexOf(current) + list.length + direction) % list.length
   void navigate(list[index])
 }
-followSize()
+followSize(() => {
+  const row = document.querySelector('.gap')
+  if (row) row.outerHTML = gapRow(row.textContent!.trim())
+})
 const touch = matchMedia('(pointer:coarse)')
 // The share sheet of the device. WeChat and plain http pages have none.
 const system = () => (touch.matches && !!navigator.share ? navigator : undefined)

@@ -443,13 +443,15 @@ button.closure span {display:inline}
 button.closure small {display:inline-block}
 .closure small {font-size:.86em;font-weight:600}
 #card .closure small {display:block}
-@media(max-width:760px),(max-height:530px) {
-  button.closure {margin-bottom:4px;padding-block:2px;font-size:12px;line-height:17px;max-width:100%}
+@media(max-width:760px),(max-height:573px) {
+  button.closure {margin-bottom:4px;padding-block:2px;font-size:12px;line-height:17px}
 }
+@media(max-width:760px) {button.closure {max-width:100%}}
+@media(min-width:761px) and (min-height:531px) and (max-height:573px) {article:has(.closure) .stats {margin:6px 0 8px}}
 /* No height to spare. The two ends are in the list, and the notice says more than the words. */
 @media(max-width:400px) and (max-height:600px) {article:has(.closure) .range {display:none}}
 @media(max-height:530px) and (orientation:landscape) {article:has(.closure) :is(.range,.intro) {display:none}
-  button.closure {max-width:280px}
+  button.closure {max-width:clamp(280px,50vw - 40px,330px)}
   #app:has(article .closure) #mapScale {position:relative;left:auto;top:auto;margin-left:4px}}
 @media(max-height:345px) and (orientation:landscape) {article:has(.closure) .gap {display:none}}
 /* The map tools stand beside it there, so a long sentence takes two lines. */
@@ -502,8 +504,6 @@ button.closure small {display:inline-block}
 #profile.fold .lane-note {display:none}
 .gap {font-size:13px;font-weight:600;line-height:1.5;margin:0 0 8px;color:#e2ede8}
 button.gap {position:relative;gap:5px;text-decoration:underline;text-underline-offset:3px}
-/* Beside the open profile it only says so. */
-@media(min-width:761px) and (min-height:531px) {button.gap {pointer-events:none;text-decoration:none}.gap svg {display:none}}
 .pair {display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;font-size:13px;font-weight:600;line-height:1.5;margin:0 0 8px;max-width:min(36em,40vw)}
 .pair span {display:inline-flex;align-items:center;gap:6px}
 .pair i {width:22px;border-top:3.5px solid var(--accent)}
