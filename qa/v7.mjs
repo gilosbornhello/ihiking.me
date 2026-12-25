@@ -615,9 +615,12 @@ async function closures() {
       add(rows, what + ' 路名下方写明，带核对日期', words.startsWith(shutLine[id]) && /\d+ 月 \d+ 日核对$|已超过一个月没有核对$/.test(words), words)
       const bad = await page.evaluate(() => {
         const box = (e) => e.getBoundingClientRect()
-        const items = ['.switch', '.lens>button', '.mine', '.no-views', '#mapScale', '.place', '#route h1', 'button.closure', '.range', '.intro', '.stats', '.actions .primary', '.actions .reply', '[data-act=bookmark]', '[data-act=share]', '#controls', '#profile', 'footer']
+        const items = ['.switch', '.lens>button', '.mine', '.no-views', '#mapScale', '.place', '#route h1', 'button.closure', '.range', '.gap', '.intro', '.stats', '.actions .primary', '.actions .reply', '[data-act=bookmark]', '[data-act=share]', '#controls', '#profile', 'footer']
           .map((s) => [s, document.querySelector(s)]).filter(([, e]) => e && box(e).width && e.checkVisibility({ visibilityProperty: true }))
         const bad = []
+        // 有实景的路线，「没有实拍」那一行也要看得见。最矮的横屏放不下，剖面里仍写着。
+        const line = document.querySelector('.gap')
+        if (line && innerHeight > 345 && !line.checkVisibility()) bad.push('不见了 .gap')
         for (const s of ['#route h1', 'button.closure', '.stats', '.actions .primary']) if (!items.some(([n]) => n === s)) bad.push('不见了 ' + s)
         for (const [s, e] of items) { const r = box(e); if (r.left < -1 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1) bad.push('出屏 ' + s) }
         items.forEach(([s, e], i) => items.slice(i + 1).forEach(([o, f]) => {
