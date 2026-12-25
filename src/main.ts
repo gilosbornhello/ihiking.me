@@ -263,6 +263,7 @@ function paint(t: Trail) {
     </article>`
   // A map that comes after its viewer leaves the title to the viewer.
   if (!closeReal) document.title = headline(t)
+  stage.refit()
   legend(t)
   bookmark()
   updateGraph = profile(t, stage, placeSoon)

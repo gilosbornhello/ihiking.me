@@ -436,7 +436,9 @@ footer {z-index:1}
 .range span {display:inline-block}
 .tour .range,.tour .closure {display:none}
 /* A route that is shut says so right under its name. */
-button.closure {position:relative;gap:5px;margin:0 0 8px;padding:3px 6px 3px 9px;border-radius:6px;background:#ffcf70;color:#2b1a02;font-size:14px;font-weight:700;line-height:20px;text-align:left;max-width:min(34em,40vw)}
+button.closure {position:relative;gap:5px;margin:0 0 8px;padding:3px 6px 3px 9px;border-radius:6px;background:#ffcf70;color:#2b1a02;font-size:14px;font-weight:700;line-height:20px;text-align:left;max-width:calc(42vw - var(--margin) - 12px)}
+/* The map begins at 36.5% there, see framing.ts. */
+@media(min-width:1150px) {button.closure {max-width:calc(36vw - var(--margin) - 12px)}}
 button.closure span {display:inline}
 button.closure small {display:inline-block}
 .closure small {font-size:.86em;font-weight:600}
@@ -445,7 +447,9 @@ button.closure small {display:inline-block}
   button.closure {margin-bottom:4px;padding-block:2px;font-size:12px;line-height:17px;max-width:100%}
 }
 /* No height to spare. The two ends are in the list, and the notice says more than the words. */
+@media(max-width:400px) and (max-height:710px) {article:has(.closure) :is(.range,.gap) {display:none}}
 @media(max-height:530px) and (orientation:landscape) {article:has(.closure) :is(.range,.intro) {display:none}
+  button.closure {max-width:280px}
   #app:has(article .closure) #mapScale {position:relative;left:auto;top:auto;margin-left:4px}}
 @media(max-height:345px) and (orientation:landscape) {article:has(.closure) .gap {display:none}}
 /* The map tools stand beside it there, so a long sentence takes two lines. */

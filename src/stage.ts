@@ -558,6 +558,11 @@ export class Stage {
     this.onMode()
     this.invalidate()
   }
+  // The words beside the map are new, and it keeps clear of them.
+  refit() {
+    this.fit = undefined
+    this.invalidate()
+  }
   reset() {
     const wasEye = this.eye
     this.fit = undefined
@@ -816,12 +821,29 @@ export class Stage {
     const fov = clamp((w < h ? 83 : 62) / this.zoom, 25, 97)
     return { focus: new Vector3(pt.x, y, pt.z), width: 0.003, cx: 0.5, cy: 0.5, pitch, yaw, fov }
   }
+  // A notice makes the words of a route larger, so the map measures what they leave free:
+  // right of the figures on a narrow landscape screen, elsewhere below the tools and
+  // above the words of a phone or the profile of a large screen. The ends are circles of 6.5 px.
+  private room(w: number, h: number) {
+    const words = document.querySelector('article:has(.closure)')
+    if (!words) return
+    const room = { left: 0, top: 0, bottom: h }
+    const boxes = (s: string) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect())
+    if (h < 530 && w > h) {
+      if (w <= 760) room.left = Math.max(...boxes('.stats > div').map((b) => b.right)) + 9
+    } else {
+      room.top = Math.max(...boxes('.lens > *').map((b) => b.bottom)) + 9
+      room.bottom = w <= 760 ? words.getBoundingClientRect().top - 11 : boxes('#profile')[0].top - 9
+    }
+    return room
+  }
   private camera(w: number, h: number): Pose {
     if (this.eye) return this.walkingCamera(w, h)
-    // Only the walks of a destination that are picked by hand.
+    // Routes with a notice, and the walks of a destination that are picked by hand.
     const { id } = this.trail!
-    const beside = choicesOf(id).length > 0 && !companionOf(id)
-    this.fit ??= framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path, beside)
+    const room = this.fit ? undefined : this.room(w, h)
+    const beside = !!room || (choicesOf(id).length > 0 && !companionOf(id))
+    this.fit ??= framing(w, h, this.path, (p) => this.world(p).y, this.isFlat, this.other?.path, beside, room)
     this.initialYaw = this.fit.yaw
     const yaw = this.initialYaw + (this.isFlat ? 0 : this.yaw)
     const pitch = this.isFlat ? Math.PI / 2 : this.pitch
@@ -928,7 +950,7 @@ export class Stage {
     // second route the ends may lie anywhere, on a large screen too. The profile is always
     // in front of the map and would hide a label.
     const pair = !!this.other && !this.following
-    const around = w <= 1050 || pair ? '.lens button, article, .chosen + .ground, #controls, .switch, header, ' : ''
+    const around = w <= 1050 || pair ? '.lens button, .no-views, article, .chosen + .ground, #controls, .switch, header, ' : ''
     const avoid = this.following ? [] : [...document.querySelectorAll(around + '#profile')].map((e) => e.getBoundingClientRect())
     // The words of the scale stand above its bar and may be wider than it.
     const rule = avoid.length ? bar?.getBoundingClientRect() : undefined
