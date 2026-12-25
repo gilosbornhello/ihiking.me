@@ -1088,7 +1088,10 @@ async function foot() {
     await settle(page)
     const { targets, over, lost } = await feet(page)
     const notes = targets.filter((t) => t.text.includes('仅供预览，不能用于导航'))
-    check('标志和说明都在', targets.filter((t) => t.brand).length === 1 && notes.length === 1 && targets.length === (small ? 2 : 3), targets.map((t) => t.name).join('、'))
+    // V7 起，窄于 480 的手机把「发现下一站」放在页脚；更宽时它在路线切换旁，页脚里不该有。
+    const finds = targets.filter((t) => t.text === '发现下一站').length
+    const narrow = page.viewportSize().width < 480
+    check('标志和说明都在', targets.filter((t) => t.brand).length === 1 && notes.length === 1 && finds === (narrow ? 1 : 0) && targets.length === (small ? 2 : 3) + finds, targets.map((t) => t.name).join('、'))
     const bad = targets.filter((t) => t.width < 44 || t.height < 44)
     check('热区够 44', !bad.length, bad.map((t) => `${t.name} ${t.width}×${t.height}`).join('、'))
     check('文字完整、不缩小', targets.every((t) => t.inside && t.font >= 9), JSON.stringify(targets.map((t) => [t.name, t.font, t.box])))
@@ -1105,12 +1108,17 @@ async function foot() {
     // 点最上和最下一行，而不是正中：旧版这里点不到。
     const opens = async (check, name, t) => {
       for (const y of [t.top + 1, t.bottom - 1]) {
+        const find = name === '发现下一站'
+        const before = page.url()
         await press(t.x, y)
-        const box = page.locator('dialog.information[open]')
+        const box = page.locator(find ? 'dialog.discover[open]' : 'dialog.information[open]')
         await box.waitFor()
-        check(name + ' 打开说明窗口', (await box.innerText()).includes('仅供预览，不能用于导航'))
+        if (find) check(name + ' 打开发现窗口', await box.locator('.ask').waitFor().then(() => true, () => false))
+        else check(name + ' 打开说明窗口', (await box.innerText()).includes('仅供预览，不能用于导航'))
         await box.locator('[data-act=close]').click()
         await page.locator('dialog[open]').waitFor({ state: 'detached' })
+        // 发现窗口有自己的地址，关掉后要回到原来的。
+        if (find) check(name + ' 关掉后回到原地址', await page.waitForURL(before, { waitUntil: 'commit' }).then(() => true, () => false), page.url())
       }
     }
     for (const id of ['jiuxi', 'badu-wulong']) {
