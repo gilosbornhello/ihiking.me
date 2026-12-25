@@ -66,7 +66,9 @@ export type Fact = {
   softSteps: number
   share: number
   seen: string
+  // What the card always says, and what it keeps behind its button, see sift in scripts/find.ts.
   limits: string[]
+  more: string[]
   checked: string
 }
 // Said when nobody may go there, or not at the moment. Neither is ever a yes.

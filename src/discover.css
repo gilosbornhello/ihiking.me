@@ -3,7 +3,8 @@
 dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(860px,calc(100dvh - 16px));max-width:none;max-height:none}
 .discover .heading {gap:6px;flex:none;padding:8px 12px 4px var(--inset)}
 .discover .heading h2 {margin-right:auto}
-.send-find {height:44px;padding:0 10px;gap:6px;color:var(--accent);font-weight:650;white-space:nowrap}
+:is(.send-find,.count button,.more,.rest button) {min-height:44px;color:var(--accent);font-weight:650;white-space:nowrap}
+.send-find {padding:0 10px;gap:6px}
 .finder {flex:1;min-height:0;display:flex;flex-direction:column}
 .ask {flex:none;display:grid;gap:8px;padding:0 var(--inset) 10px}
 .sentence {display:flex;align-items:center;gap:8px;font-size:15px;white-space:nowrap}
@@ -19,7 +20,7 @@ dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(86
 .bounds select {font-size:14px;padding:0 20px 0 10px}
 .bounds .pick::after {right:9px}
 .count {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px;font-size:12px;color:#e2ede8}
-.count button {height:44px;margin:-7px 0;padding:0 2px 0 10px;color:var(--accent);font-weight:650;white-space:nowrap}
+.count button {margin:-7px 0;padding:0 2px 0 10px}
 .discover .legend {display:none}
 
 .discover .results {min-height:0;padding:0;border-top:1px solid #fff1}
@@ -29,16 +30,21 @@ dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(86
 .discover h3 b {color:var(--accent);font-variant-numeric:tabular-nums}
 .discover h3 small {font-size:12px;font-weight:500;color:#b7c9c2}
 .discover .unknown h3 b {color:#fff}
-.discover .none {padding:2px var(--inset) 14px;font-size:13px;line-height:1.65;color:#e2ede8}
-.discover .entry {position:relative;align-items:start;gap:12px;width:calc(100% - 12px);margin:0 6px;padding:12px calc(var(--inset) - 6px)}
+.discover .none {padding:2px var(--inset) 14px;font-size:13px;line-height:1.6}
+.discover .entry {align-items:start;gap:12px;width:calc(100% - 12px);margin:0 6px;padding:12px calc(var(--inset) - 6px) 2px}
 .discover .entry:hover {color:#fff}
 .discover .entry:focus-visible {outline-offset:-2px}
-.discover .entry+.entry::before {content:'';position:absolute;top:0;left:var(--inset);right:var(--inset);height:1px;background:#ffffff14}
-.discover .entry>svg {margin-top:16px;color:#e2ede8}
+.card+.card {border-top:1px solid #ffffff14}
+.basis {padding:7px var(--inset) 0}
+:is(.basis,.rest,.asides,.discover .note) {font-size:12px;line-height:1.6;color:#b7c9c2}
+.more {display:flex;align-items:center;gap:5px;margin-left:calc(var(--inset) - 6px);padding:0 10px 0 6px;font-size:13px}
+.more[aria-expanded=true] svg {transform:rotate(180deg)}
+.asides {margin:0;padding:0 var(--inset) 12px;list-style:none}
+.discover .entry>svg {margin-top:16px}
 .discover .entry-title {min-width:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
 .discover .entry-title small {margin-top:0;font-size:12px;line-height:1.55}
 .kind {display:inline-block;margin-left:4px;padding:0 6px;border:1px solid #ffffff45;border-radius:5px;font-size:12px;line-height:18px;font-weight:600;color:#e2ede8;white-space:nowrap}
-.kind:is([data-coverage=相关段],[data-coverage=接驳段]) {color:#f5cf93;border-color:#f5cf9370}
+.kind:not([data-coverage=选段]) {color:#f5cf93;border-color:#f5cf9370}
 .kind[data-coverage=全线] {color:var(--accent);border-color:#d0fb6270}
 .drive {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:6px}
 .discover strong {font-size:15px;line-height:1.35;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -46,26 +52,32 @@ dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(86
 /* What the reader must not miss: a doubt about the drive, and paths without a label. */
 .discover em,.discover .entry-title b {padding:1px 7px;border-radius:5px;font-size:12px;font-style:normal;font-weight:700;line-height:1.5;color:#1b1405;background:#f5cf93}
 .discover .entry-title b {display:inline-block;margin:1px 8px 1px 0}
-.effort {display:flex;gap:4px 22px;margin:4px 0 5px}
+.effort {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 16px;margin:2px 0}
 .effort span {display:flex;align-items:baseline;gap:7px}
 /* Part of the effort, though not of the route itself. */
-.discover .entry-title .way {margin:-2px 0 5px;font-size:13px;font-weight:650;color:#fff}
+.discover .entry-title .way {font-size:13px;font-weight:650;color:#fff}
 /* The four kinds of ground differ in texture, not in colour. */
-.surface {display:flex;height:9px;gap:2px;margin:2px 0 3px}
-:is(.surface,.discover .legend) i {display:block;min-width:3px;border-radius:2px;background:#cfe0d8}
-:is(.surface,.discover .legend) .g1 {background:repeating-linear-gradient(90deg,#cfe0d8 0 2px,transparent 2px 5px)}
-:is(.surface,.discover .legend) .g2 {background:radial-gradient(circle,#cfe0d8 1.2px,transparent 1.5px) 0 0/5px 4.5px}
-:is(.surface,.discover .legend) .g3 {background:none;border:1px dashed #cfe0d8a0}
+.under {display:flex;align-items:center;gap:10px}
+.surface {flex:1;min-width:48px;display:flex;height:9px;gap:2px}
+.discover i {display:block;min-width:3px;border-radius:2px;background:#cfe0d8}
+.discover .g1 {background:repeating-linear-gradient(90deg,#cfe0d8 0 2px,transparent 2px 5px)}
+.discover .g2 {background:radial-gradient(circle,#cfe0d8 1.2px,transparent 1.5px) 0 0/5px 4.5px}
+.discover .g3 {background:none;border:1px dashed #cfe0d8a0}
 .discover .entry-title .remark {color:#f5cf93}
-.rest {padding:10px var(--inset);font-size:12px;line-height:1.6;color:#b7c9c2;border-top:1px solid #fff1}
+.rest {padding:10px var(--inset);border-top:1px solid #fff1}
 .rest a {color:#dcf7a6;text-decoration:underline;text-underline-offset:3px}
 .rest.closed {color:#f5cf93}
-.rest button {min-height:44px;color:var(--accent);font-weight:650}
-.discover .note {flex:none;padding:9px var(--inset);font-size:12px;line-height:1.5;color:#b7c9c2}
+.discover .note {flex:none;padding:9px var(--inset)}
 .find-share label {display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:8px;cursor:pointer}
 .find-share label input {width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .find-share textarea {height:150px}
 
+/* The picture stands beside the name only, so that the rest has the whole width. */
+@media(max-width:559px) {
+  .discover .entry {display:block;padding-top:9px}
+  .discover .entry>svg {display:none}
+  .discover .entry img {float:right;width:72px;height:52px;margin:2px 0 4px 8px}
+}
 @media(max-width:365px) {
   dialog.discover {--inset:12px}
   .sentence {gap:5px;font-size:14px}
@@ -93,7 +105,7 @@ dialog.discover {--inset:16px;width:min(1040px,calc(100vw - 16px));height:min(86
   dialog.discover {--inset:24px}
   .ask {gap:14px}
   .sentence {display:grid;grid-template-columns:auto minmax(0,1fr)}
-  .discover .entry {gap:18px;padding-block:16px}
+  .discover .entry {gap:18px;padding-top:16px}
   .discover .entry img {width:96px;height:69px}
   .discover .legend {display:grid;gap:7px;margin-top:4px;padding-top:14px;border-top:1px solid #fff1;font-size:12px;color:#b7c9c2}
   .discover .legend div {display:flex;align-items:center;gap:10px}

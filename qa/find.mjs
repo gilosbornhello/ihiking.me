@@ -183,6 +183,7 @@ async function results() {
   await guard(check, async () => {
     await visit(page, '')
     await enter(page)
+    page.found = await page.evaluate(() => fetch('/find.json').then((r) => r.json()))
     for (const from of facts.origins) for (const within of ['60', '90', '120', '150', '180']) {
       await pick(page, 'from', from)
       await pick(page, 'within', within)
@@ -216,28 +217,38 @@ async function results() {
     check('里程和爬升不超上限', got.yes.length > 0 && !over.length, over.join() + got.count)
     await page.press(box + ' .count button')
     check('清除后只剩出发点和时长', same((await look(page)).now, { from: 'xujiahui', within: '180', km: '', up: '', avoid: '' }))
-    const cards = await page.locator(box + ' .entry').evaluateAll((es) => es.map((e) => ({ id: e.dataset.id, text: e.innerText.replace(/\s+/g, ' ') })))
+    check('车程说明只在结果上方写一次', (await page.locator(box + ' .results').innerText()).split('自驾估算，不含拥堵').length === 2 && /^车程是自驾估算，不含拥堵 · \d{4}-\d\d-\d\d 计算$/.test(await page.locator(box + ' .basis').innerText()))
+    // text 是整张卡，shown 是不点开就看得见的。
+    const cards = await page.locator(box + ' .card').evaluateAll((es) => es.map((e) => {
+      const flat = (text) => text.replace(/\s+/g, ' ')
+      const [entry, more, list] = [e.querySelector('.entry'), e.querySelector('.more'), e.querySelector('.asides')]
+      return { id: entry.dataset.id, shown: flat(entry.innerText), text: flat(entry.innerText + ' ' + list.textContent), says: more.innerText.trim(), aside: [...list.children].map((x) => x.textContent), folded: list.checkVisibility() === false && more.getAttribute('aria-expanded') === 'false', direct: [...entry.querySelectorAll('.remark')].map((x) => x.textContent).filter((x) => !x.startsWith('不能确认：')), inside: entry.contains(more) }
+    }))
     const count = {}
-    for (const { id, text } of cards) {
+    for (const { id, text, shown, says, aside, folded, direct, inside } of cards) {
       const f = facts.routes[id]
       const t = trails.find((t) => t.id === id)
       const lost = []
       const need = (what, ok) => ok || lost.push(what)
-      need('范围', /选段|相关段|接驳段|全线/.test(text))
-      need('里程', text.includes(`本段 ${(t.length / 1000).toFixed(1)} km`))
-      if (f.drive[0] != null) need('车程说明和日期', text.includes(`约 ${f.drive[0]} 分钟`) && /自驾估算，不含拥堵 · \d{4}-\d\d-\d\d 计算/.test(text))
-      else need('车程未知', /车程 未知/.test(text))
+      need('折叠', folded && !inside && says === `另有 ${aside.length} 条提醒`)
+      const f0 = page.found[id]
+      const yearly = closures.filter((c) => c.id === id && c.kind === 'seasonal').length
+      need('提醒总数', direct.length === f0.limits.length + yearly && f0.limits.every((x) => direct.includes(x)) && f0.more.every((x) => aside.includes(x)) && !direct.some((x) => aside.includes(x)))
+      need('范围', /选段|相关段|接驳段|全线/.test(shown))
+      need('里程', shown.includes(`本段 ${(t.length / 1000).toFixed(1)} km`))
+      if (f.drive[0] != null) need('车程', shown.includes(`约 ${f.drive[0]} 分钟`))
+      else need('车程未知', /车程 未知/.test(shown))
       if (f.driveNote && f.drive[0] != null) need('车程提醒', f.driveNote.text.match(/限行|升降杆|未核实|\d+:\d\d–\d+:\d\d|不要开车/g).every((w) => text.includes(w)))
       // 营业时间只写「景区时间」。别处的「开放」只能出现在说不能去或不确定的话里。
       need('没有写开放', !text.replace(/暂停开放|未查到恢复开放的消息|不开放|只能走开放区域|(?:今年林场的)?开放或禁入情况未核实|开放情况|没查到今年的官方开放或封闭公告|不能当作确认开放|不等于确认开放|是否在开放范围未知/g, '').includes('开放'))
-      if (f.driveWhy && f.drive[0] == null) need('未知原因', text.includes(f.driveWhy.slice(0, 6)))
-      if (f.ground.unknown) need('路面缺口', /路面未知|路面只查到/.test(text))
+      if (f.driveWhy && f.drive[0] == null) need('未知原因', shown.includes(f.driveWhy.slice(0, 6)))
+      if (f.ground.unknown) need('路面缺口', /路面未知|路面只查到/.test(shown))
       // 到达点开不到或没核实的，到起点的路也写未核实。
-      if (f.walkIn?.m && f.arrive?.drivable) need('停车后先走', text.includes('停车后先走'))
-      if (f.walkIn?.m == null || !f.arrive?.drivable) need('到起点未核实', text.includes('到起点怎么走未核实'))
+      if (f.walkIn?.m && f.arrive?.drivable) need('停车后先走', shown.includes('停车后先走'))
+      if (f.walkIn?.m == null || !f.arrive?.drivable) need('到起点未核实', shown.includes('到起点怎么走未核实'))
       need('开放情况', /开放情况核对于 \d{4}-\d\d-\d\d，出发前看景区公告|开放情况已超过一个月没有核对/.test(text))
       if (!f.limits && !barred(id)) need('没查到限制的说法', text.includes('没查到限制，不等于确认开放'))
-      for (const c of closures.filter((c) => c.id === id && c.kind !== 'closed')) need('封闭登记 ' + c.what, told(c, text))
+      for (const c of closures.filter((c) => c.id === id && c.kind !== 'closed')) need('封闭登记 ' + c.what, told(c, shown))
       if (shut(id, 'closed')) lost.push('封山的路线出了卡片')
       need('实拍', /实景|实拍/.test(text))
       if (/false|true|undefined|null|NaN|\[object/.test(text)) lost.push('印出了程序里的字')
@@ -251,6 +262,25 @@ async function results() {
     await quiet(check, page)
   })
   await page.context().close()
+  // 390×844 一屏至少两张完整的卡。
+  {
+    const check = job(rows, '手机')
+    const page = await open(phone(390, 844))
+    await guard(check, async () => {
+      await visit(page, '')
+      await enter(page)
+      for (const from of facts.origins) {
+        await pick(page, 'from', from)
+        await pick(page, 'within', '120')
+        const full = await page.evaluate((box) => {
+          const r = document.querySelector(box + ' .results').getBoundingClientRect()
+          return [...document.querySelectorAll(box + ' .card')].map((e) => e.getBoundingClientRect()).filter((c) => c.top >= r.top && c.bottom <= r.bottom + 0.5).length
+        }, box)
+        check(`一屏两张完整的卡 ${from}`, full >= 2, full)
+      }
+    })
+    await page.context().close()
+  }
   report('结果', rows)
 }
 
@@ -268,6 +298,24 @@ async function round() {
       const id = 'jiuxi'
       await page.locator(`${box} [data-id=${id}]`).evaluate((e) => e.scrollIntoView({ block: 'center' }))
       await settle(page)
+      // 展开和收起都在原地，不打开路线。
+      const more = page.locator(`${box} .more[aria-controls=more-${id}]`)
+      const list = page.locator(`${box} #more-${id}`)
+      const size = await more.boundingBox()
+      check('展开按钮够大', size.width >= 44 && size.height >= 44, JSON.stringify(size))
+      check('读屏读得出路名和条数', /^九溪十八涧，另有 \d+ 条提醒$/.test(await more.getAttribute('aria-label')) && (await more.getAttribute('aria-controls')) === `more-${id}`)
+      const press = () => (options === desk ? more.click() : more.tap())
+      const at = await look(page)
+      await press()
+      check('点开就在原地', (await more.getAttribute('aria-expanded')) === 'true' && (await list.isVisible()) && same(await look(page).then((x) => [x.scroll, x.path]), [at.scroll, at.path]))
+      await shot(page, `展开-${name}`)
+      await press()
+      check('再点收起', (await more.getAttribute('aria-expanded')) === 'false' && !(await list.isVisible()) && (await page.locator(box).count()) === 1)
+      await more.focus()
+      await page.keyboard.press('Enter')
+      check('键盘也能展开，不打开路线', (await list.isVisible()) && (await page.locator(box).count()) === 1)
+      await page.locator(`${box} .entry[data-id=${id}]`).evaluate((e) => e.scrollIntoView({ block: 'center' }))
+      await settle(page)
       const before = await look(page)
       check('列表真的滚动过', before.scroll > 100, before.scroll)
       const back = async (what) => {
@@ -278,6 +326,7 @@ async function round() {
         check(what + '条件和结果不变', same([after.now, after.yes, after.unknown], [before.now, before.yes, before.unknown]), JSON.stringify(after.now))
         check(what + '位置不变', Math.abs(after.scroll - before.scroll) <= 1, `${before.scroll} ${after.scroll}`)
         check(what + '焦点在那一条', after.focus === id, after.focus)
+        check(what + '展开过的还展开，别的没有', (await list.isVisible()) && (await page.locator(box + ' .more[aria-expanded=true]').count()) === 1)
       }
       await page.press(`${box} [data-id=${id}]`)
       await page.waitForFunction((id) => !document.querySelector('dialog[open]') && location.search.includes('trail=' + id), id)

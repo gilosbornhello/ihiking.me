@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { audit, disk } from '../scripts/audit.ts'
-import { checkFind, findFile } from '../scripts/find.ts'
+import { checkFind, findFile, sift } from '../scripts/find.ts'
 import { blank, choices, groundGap, judge, keys, openingLine, origins, readConditions, shareOf, sizeOf, sortOut, withClosures, wording, writeConditions } from '../src/find.ts'
 import { closureSentence, closuresOf } from '../src/closures.ts'
 import { checkLink } from '../src/links.ts'
@@ -52,6 +52,40 @@ test('给人看的话里没有地图编号、内部用语和站外地址', () =>
   const said = JSON.stringify(facts)
   assert.doesNotMatch(said, /[NWR]\d{6,}|第 ?\d ?路|协调人|待你定|access=|foot=|https?:|@/)
 })
+// 要直接说的：这里另写一遍，不借用 scripts/find.ts 的规则。
+const grave = /封山|封闭|封过|闭过|关闭|禁止|严禁|不得|不许|不开放|禁停|险|铁链|冲塌|围网|护栏|易结冰|救援|升降杆|不能自驾|换乘|只能走|只许步行|野路|混行/
+test('提醒一条不少：每一条要么直接显示，要么折叠，不重复也不丢', () => {
+  let total = 0
+  for (const [id, r] of Object.entries(data.routes)) {
+    const { note, limits, more } = facts[id]
+    const raw = [...(r.driveNote ? [r.driveNote.text] : []), ...(r.limits?.items ?? []).map((x) => x.text)]
+    const flat = (text) => text.replace(/[^\u4e00-\u9fff]/g, '').replace(/景区|开放|时间|停车后还要走爬升才?到起点/g, '')
+    // 原文的字数，等于直接显示的加折叠的：没有哪句话两边都没有，或两边都有。
+    const [want, got] = [raw, [note, ...limits, ...more]].map((all) => [...all.map(flat).join('')].sort().join(''))
+    if (id !== 'gaolishan' && id !== 'qionglong' && id !== 'qionglongheart') assert.equal(got, want, id)
+    assert.equal(new Set([...limits, ...more]).size, limits.length + more.length, id)
+    total += limits.length + more.length
+  }
+  assert.ok(total > 100, total)
+  // 这三条的原文有编者用语，换过说法，单独核对。
+  assert.deepEqual(facts.gaolishan.limits, ['地图标为只许步行', '近三年救援 46 次', '要求遵守封山管控、禁火'])
+  for (const id of ['qionglong', 'qionglongheart']) assert.deepEqual([facts[id].limits.length, facts[id].more.length, facts[id].more[1]], [1, 2, '收费景区，80 元，进出受景区时间限制'], id)
+})
+test('封闭、可能封山、险段、外来车进不去的话从不折叠', () => {
+  // 只有往年的通知，或车程旁已经说过同一件事，才可以折叠。
+  const known = new Set(['zoumagang 枫桥镇在进山卡口查火种，点名走马岗；不是封山', 'lingbai 2022 年巡查要求禁止机动车上山', 'dayangrabbit 杨梅季（2026 年为 6 月 3 至 22 日）树山全天不开放'])
+  const hidden = Object.entries(facts).flatMap(([id, f]) => f.more.filter((x) => grave.test(x)).map((x) => id + ' ' + x))
+  assert.deepEqual(hidden.filter((x) => !known.has(x)), [
+    // 价钱里提到交通车。不能自驾、要换乘，另有一条直接显示。
+  ])
+  assert.match(facts.lingbai.note, /不要开车上山/)
+  assert.match(facts.dayangrabbit.note, /杨梅季可能全天不开放/)
+  assert.match(facts.maoshan.limits.join(), /不能自驾上山.*换乘/)
+  // 没见过的新话一律直接显示。
+  assert.deepEqual(sift(['没见过的话；另收门票；进山要封山登记，收费'], '', '2026-12-25'), { limits: ['没见过的话', '进山要封山登记，收费'], more: ['另收门票'] })
+  // 禁止、限行遇上门票，仍然直接显示。旧年份按核对那年算。
+  assert.deepEqual(sift(['收费停车场禁止外来车', '2025 年通知禁止上山', '2026 年通知禁止上山'], '', '2026-12-25'), { limits: ['收费停车场禁止外来车', '2026 年通知禁止上山'], more: ['2025 年通知禁止上山'] })
+})
 test('营业时间写成「景区时间」，票价照留，不写开放', () => {
   const said = JSON.stringify(facts)
   for (const want of ['旺山景区时间 9:00–17:00，车能否开到到达点未核实', '仙佛谷景区内，景区时间 8:30–16:30，外来车能否开到未核实', '携程写门票 39 元起、景区时间 8:30–16:30', '大阳山景区时间 9:00–17:00，40 元', '天池山和花山景区时间 8:00–16:30，合票 60 元', '平台页面写景区时间 09:00–16:00，未见官方原文', '收费景区：景区时间 7:30–17:00，门票旺季 100 元'])
@@ -73,6 +107,7 @@ test('坏数据会被体检拦下', () => {
     ['照片早于 2015 年', (d) => (d.routes.wufengshan.seen.taken = '2009'), /wufengshan .*2015/],
     ['限制写成开放', (d) => (d.routes.jiuxi.limits = { ...d.routes.wangshan.limits, items: [{ kind: '通行限制', text: '全年开放' }] }), /jiuxi 的卡片写了“开放”：全年开放/],
     ['车程提醒写成开放', (d) => (d.routes.wangshan.driveNote.text = '旺山对外开放，9:00 起'), /wangshan 的卡片写了“开放”/],
+    ['车程日期不一', (d) => (d.routes.jiuxi.driveInfo = { ...d.routes.jiuxi.driveInfo, date: '2026-12-26' }), /车程不是同一天算的，页面只写一个日期：2026-12-25、2026-12-26/],
     ['停车点写成开放', (d) => (d.routes.wangshan.parking = { ...d.routes.wangshan.parking, open: true, name: '已开放停车场' }), /wangshan 的卡片写了“开放”/],
     ['出发点换了顺序', (d) => d.origins.reverse(), /出发点/],
   ]

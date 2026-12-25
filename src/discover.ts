@@ -30,11 +30,6 @@ import { coverage, figures, gapLine } from './stations'
 type Row = Stop & { trail: Trail; name: string }
 type Sheet = Pick<Navigator, 'share'>
 const metres = (m: number) => (m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km')
-const kindText: Record<string, string> = {
-  选段: '选段，不是全程',
-  相关段: '相关段，不是全程',
-  接驳段: '接驳段，不是全程',
-}
 
 function rowsOf(trails: Trail[], facts: Record<string, Fact>): Row[] {
   return localRoutes(trails).flatMap((trail) => {
@@ -47,22 +42,14 @@ function rowsOf(trails: Trail[], facts: Record<string, Fact>): Row[] {
 function driveLine(t: Stop, now: Conditions) {
   const minutes = minutesOf(t, now)
   // A reminder about the last stretch of road belongs right beside the minutes.
-  if (minutes != null)
-    return `<span class="drive"><small>车程</small><strong>约 ${minutes} 分钟</strong>${t.note ? `<em>${t.note}</em>` : ''}</span>
-      <small>自驾估算，不含拥堵 · ${t.day} 计算</small>`
-  return `<span class="drive"><small>车程</small><strong class="unsure">未知</strong>${t.why ? `<em>${t.why}</em>` : ''}</span>`
+  const notes = [minutes == null && t.why, t.note].map((x) => (x ? `<em>${x}</em>` : '')).join('')
+  return `<span class="drive"><small>车程</small>${minutes == null ? '<strong class="unsure">未知</strong>' : `<strong>约 ${minutes} 分钟</strong>`}${notes}</span>`
 }
-function groundLines(t: Stop) {
-  const gap = groundGap(t)
+function groundLine(t: Stop) {
   const bar = t.ground.map((m, i) => (m ? `<i class="g${i}" style="flex:${m}"></i>` : '')).join('')
-  const words = t.words
-    .filter(([name]) => name !== '未知' || t.share)
-    .map(([name, m]) => `${name} ${metres(m)}`)
-    .join(' · ')
-  const soft = t.softSteps ? `（台阶里 ${metres(t.softSteps)} 是土石）` : ''
-  return `<span class="surface" aria-hidden="true">${bar}</span>
-    <small>${gap ? `<b>${gap}</b>` : '路面　'}${words}${soft}</small>
-    ${t.seen ? `<small>${t.seen}，只代表拍到的地方，不算标注</small>` : ''}`
+  const words = ['铺装', '台阶', '土石'].flatMap((name, i) => (t.ground[i] ? `${name} ${metres(t.ground[i])}` : [])).join(' · ')
+  const gap = groundGap(t)
+  return `<span class="under"><small>${gap ? `<b>${gap}</b>` : '路面　'}${words}</small><span class="surface" aria-hidden="true">${bar}</span></span>`
 }
 function wayIn(t: Stop) {
   if (!t.walkIn) return '到起点怎么走未核实'
@@ -71,41 +58,53 @@ function wayIn(t: Stop) {
   if (!far) return high
   return `停车后先走 ${metres(far)}${climb == null ? `，爬升未知${high && '。' + high}` : `、爬 ${climb} m`}`
 }
-function entry({ t, lacks }: Verdict, now: Conditions) {
+// Everything else that is known, one line each. The button says how many there are.
+function asides(t: Row, opening: string) {
+  const words = t.words
+    .filter(([name]) => name !== '未知' || t.share)
+    .map(([name, m]) => `${name} ${metres(m)}`)
+    .join(' · ')
+  return [
+    t.parking ? `停车：${t.parking}` : '停车未核实',
+    ...t.more,
+    t.share && `路面明细：${words}${t.softSteps ? `（台阶里 ${metres(t.softSteps)} 是土石）` : ''}`,
+    t.seen && `${t.seen}，只代表拍到的地方，不算标注`,
+    // Finding nothing is not the same as knowing that it is open.
+    !t.limits.length && !t.more.length && !t.paused && '没查到限制，不等于确认开放',
+    opening,
+    gapLine(t.trail) ||
+      (coverage(t.id, t.trail.length)?.empty ? '路线上没有实拍，只有周边画面' : '有实拍，缺口位置未知'),
+    `${t.trail.region} · ${placeOf(t.trail)}`,
+  ].filter((x): x is string => !!x)
+}
+function entry({ t, lacks }: Verdict, now: Conditions, open: boolean) {
   const { trail, name } = t as Row
   const kind = coverageOf(trail)
   const walk = walkOf(t.id)
   const way = wayIn(t)
-  const remarks = [t.parking ? '' : '停车未核实', ...t.limits.map((x) => '注意：' + x)]
-  // Finding nothing is not the same as knowing that it is open.
-  const opening = [
-    t.limits.length || t.paused ? '' : '没查到限制，不等于确认开放',
-    openingLine(t.checked, new Date()),
-  ]
-  const pictures =
-    gapLine(trail) ||
-    (coverage(t.id, trail.length)?.empty ? '路线上没有实拍，只有周边画面' : '有实拍，缺口位置未知')
-  return `<button class="entry" data-id="${t.id}" data-local="true" data-province="" data-city="">
+  const opening = openingLine(t.checked, new Date())
+  // Too old to be left behind the button.
+  const old = opening.includes('没有核对')
+  const more = asides(t as Row, old ? '' : opening)
+  // The second button stands beside the first, not in it: it never opens the route.
+  return `<div class="card"><button class="entry" data-id="${t.id}" data-local="true">
     <img src="/covers/${t.id}.jpg" loading="lazy" alt="" width="78" height="56">
-    <span class="entry-title">${name} <span class="kind" data-coverage="${kind}">${kindText[kind] ?? kind}</span>
+    <span class="entry-title">${name} <span class="kind" data-coverage="${kind}">${kind}${kind === '全线' ? '' : '，不是全程'}</span>
       <small class="ends">${rangeOf(walk)} · ${walk.back}</small>
       ${t.paused && `<small><b>${t.paused}</b></small>`}
       ${driveLine(t, now)}
-      <span class="effort"><span><small>本段</small><strong>${figures(trail).length} km</strong></span><span><small>估算爬升</small>${t.up == null ? '<strong class="unsure">未知</strong>' : `<strong>${meters(t.up)} m</strong>`}</span></span>
-      ${way && `<small class="way">${way}</small>`}
-      ${groundLines(t)}
-      ${t.parking ? `<small>停车：${t.parking}</small>` : ''}
-      ${remarks.map((x) => x && `<small class="remark">${x}</small>`).join('')}
-      ${opening.map((x) => x && `<small>${x}</small>`).join('')}
-      <small>${pictures}</small>
-      <small>${trail.region} · ${placeOf(trail)}</small>
+      <span class="effort"><span><small>本段</small><strong>${figures(trail).length} km</strong></span><span><small>估算爬升</small>${t.up == null ? '<strong class="unsure">未知</strong>' : `<strong>${meters(t.up)} m</strong>`}</span>${way && `<small class="way">${way}</small>`}</span>
+      ${groundLine(t)}
+      ${(old ? [...t.limits, opening] : t.limits).map((x) => `<small class="remark">${x}</small>`).join('')}
       ${lacks.length ? `<small class="remark">不能确认：${lacks.join('、')}</small>` : ''}</span>
-    ${icon('ChevronRight', 17)}</button>`
+    ${icon('ChevronRight', 17)}</button>
+    <button class="more" aria-expanded="${open}" aria-controls="more-${t.id}" aria-label="${name}，另有 ${more.length} 条提醒">另有 ${more.length} 条提醒${icon('ChevronDown', 15)}</button>
+    <ul class="asides" id="more-${t.id}"${open ? '' : ' hidden'}>${more.map((x) => `<li>${x}</li>`).join('')}</ul></div>`
 }
 
 // What the window showed, so that returning to it changes nothing. Kept in the history of
 // this tab only: the address leaves out where someone sets out from.
-export type Found = { now?: Conditions; scroll?: number; id?: string }
+export type Found = { now?: Conditions; scroll?: number; id?: string; open?: string[] }
 export function discover(
   dialog: HTMLDialogElement,
   trails: Trail[],
@@ -128,6 +127,8 @@ export function discover(
   const link = readConditions(new URLSearchParams(search))
   let { now, notes } = start.now ? { now: start.now, notes: [] as string[] } : link
   const rows = rowsOf(trails, facts)
+  // The cards whose other remarks are shown.
+  const open = new Set(start.open)
   const body = dialog.querySelector('.finder')!
   const menu = (key: Key, first: string, values: readonly string[], label = '') =>
     `<select name="${key}"${label && ` aria-label="${label}"`}><option value="">${first}</option>${values
@@ -170,8 +171,9 @@ export function discover(
     const reasons = new Map<string, number>()
     for (const why of no.flatMap((v) => v.why)) reasons.set(why, (reasons.get(why) ?? 0) + 1)
     const shut = no.filter(({ t }) => t.closed).map(({ t }) => `${(t as Row).name}：${t.closed}`)
-    const list = (verdicts: Verdict[]) => verdicts.map((v) => entry(v, now)).join('')
+    const list = (verdicts: Verdict[]) => verdicts.map((v) => entry(v, now, open.has('more-' + v.t.id))).join('')
     results.innerHTML = `<div class="alert" role="alert"${notes.length ? '' : ' hidden'}></div>
+      <p class="basis">车程是自驾估算，不含拥堵 · ${rows.find((t) => t.day)!.day} 计算</p>
       <section class="yes"><h3>符合条件 <b>${yes.length}</b></h3>${list(yes) || `<p class="none">${none}</p>`}</section>
       ${unknown.length ? `<section class="unknown"><h3>资料未知 <b>${unknown.length}</b><small>不算符合条件</small></h3>${list(unknown)}</section>` : ''}
       ${no.length ? `<p class="rest">另有 ${no.length} 条已知不符合：${[...reasons].map(([why, n]) => `${why} ${n}`).join('，')}。一条可能占几项。</p>` : ''}
@@ -186,6 +188,14 @@ export function discover(
     }
     const report = results.querySelector<HTMLButtonElement>('.rest button')!
     report.onclick = () => by.report(report)
+  }
+  results.onclick = (e) => {
+    const button = (e.target as Element).closest<HTMLButtonElement>('.more')
+    if (!button) return
+    const list = button.nextElementSibling as HTMLElement
+    list.hidden = open.delete(list.id)
+    if (!list.hidden) open.add(list.id)
+    button.setAttribute('aria-expanded', String(!list.hidden))
   }
   form.onsubmit = (e) => e.preventDefault()
   function change(next: Conditions) {
@@ -212,7 +222,7 @@ export function discover(
   results.scrollTop = start.scroll ?? 0
   if (start.id)
     results.querySelector<HTMLElement>(`[data-id="${start.id}"]`)?.focus({ preventScroll: true })
-  return (): Found => ({ now, scroll: results.scrollTop })
+  return (): Found => ({ now, scroll: results.scrollTop, open: [...open] })
 }
 
 function message(now: Conditions, rows: Row[], withOrigin: boolean) {
