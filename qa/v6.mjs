@@ -176,7 +176,14 @@ async function routes() {
       await visit(page, `r/${id}/`)
       const first = since()
       await page.waitForTimeout(800)
-      const extra = page.asked.filter((p) => /index\.json|\/choices-|\/tracks\//.test(p) && p !== `/tracks/${id}.json`)
+      const extra = page.asked.filter((p) => /\/choices-|\/tracks\//.test(p) && p !== `/tracks/${id}.json`)
+      // 总目录在空闲后预取：地图要的文件都到了才能开始。
+      const early = await page.evaluate((id) => {
+        const all = performance.getEntriesByType('resource')
+        const map = Math.max(...all.filter((e) => e.name.includes('/tracks/' + id)).map((e) => e.responseEnd))
+        return all.filter((e) => e.name.endsWith('/routes/index.json') && !(e.startTime >= map)).map((e) => `${Math.round(e.startTime)}<${Math.round(map)}`)
+      }, id)
+      extra.push(...early)
       check('首屏不预取清单、弹窗和别的轨迹', !extra.length, extra.join())
       check('入口在初始页看得见', await page.locator(spots).isVisible())
       check('入口文字', (await page.locator(spots).innerText()).trim() === '西湖群山 · 4 条走法')
@@ -226,7 +233,9 @@ async function pairs() {
           each[other] = since()
           const now = await state(page)
           const drawn = await lines(page)
-          check('只取这一条轨迹', page.asked.join() === `/tracks/${other}.json`, page.asked.join())
+          // 空闲后预取的清单窗口脚本可能正好落在这一刻，和换对照无关。
+          const asked = page.asked.filter((p) => !p.startsWith('/assets/library-'))
+          check('只取这一条轨迹', asked.join() === `/tracks/${other}.json`, page.asked.join())
           check('一实一虚都画出来', drawn.lime > 100 && drawn.pale > alone.pale + 100, JSON.stringify([alone, drawn]))
           check('图例短名', now.legend.includes('当前 ' + names[id]) && now.legend.includes('对照 ' + names[other]) && !now.legend.includes('同起点'), now.legend)
           check('主线、里程、剖面和地址不动', ['id', 'url', 'seek', 'title', 'km', 'length'].every((k) => now[k] === before[k]), JSON.stringify(now))

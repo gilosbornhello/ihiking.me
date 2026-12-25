@@ -117,6 +117,8 @@ async function exercise(page, touch) {
     await routePage(trail, '&at=0.375')
     assert.equal(await page.locator(open + ',[data-act=real]').count(), 0)
     await hit('[data-act=outside]')
+    // The window opens at once, its words come after.
+    await page.locator('dialog[open] .outlinks').first().waitFor()
     assert.equal(await page.locator('.outlinks a[target=_blank]').count(), 5)
     await page.click('dialog [data-act=close]')
     assert.equal(await position(), 375)

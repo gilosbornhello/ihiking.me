@@ -642,6 +642,8 @@ async function closures() {
       }
       await page.locator('[data-act=flat]').click()
       await line.click()
+      // 窗口先打开，说明随后才到。
+      await page.locator('dialog.information[open] .reading').waitFor()
       const said = await page.locator('dialog[open]').innerText()
       const own = list.filter((c) => c.id === id)
       const links = await page.locator('dialog[open] .outlinks a').evaluateAll((all) => all.map((a) => a.href))
@@ -688,6 +690,8 @@ async function closures() {
   await later.locator('button.closure').waitFor()
   add(rows, '超过一个月没有核对', (await later.locator('button.closure').innerText()).includes('这条提醒已超过一个月没有核对'))
   await later.locator('button.closure').click()
+  // 窗口先打开，说明随后才到。
+  await later.locator('dialog.information[open] .reading').waitFor()
   add(rows, '超过一个月没有核对 点开也写', (await later.locator('dialog[open]').innerText()).includes('这条提醒已超过一个月没有核对'))
   await later.context().close()
   // 关掉脚本，分享页自己说清楚。
