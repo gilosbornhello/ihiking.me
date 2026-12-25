@@ -157,6 +157,8 @@ async function visit(path, answers = {}, before = []) {
   define('navigator', { userAgent: '', clipboard: { writeText: async (text) => void (page.copied = text) } })
   define('matchMedia', () => ({ matches: false }))
   define('requestAnimationFrame', () => 1)
+  // 空闲由测试说了算，上一个页面的预取不会落到下一个页面上。
+  define('requestIdleCallback', (run) => void (page.idle = run))
   define('ResizeObserver', class { observe() {} disconnect() {} })
   define('Image', class { decode() { return Promise.reject(Error('没有图片')) } })
   define('__ROUTE_IDS__', trails.map((t) => t.id))
@@ -482,6 +484,7 @@ async function map(id, answers = {}, solid = false) {
   define('document', { hidden: false, addEventListener() {}, createElement: shell, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null })
   define('matchMedia', () => ({ matches: false }))
   define('requestAnimationFrame', () => 1)
+  define('requestIdleCallback', () => {})
   define('Path2D', class { moveTo() {} lineTo() {} })
   define('Image', class { decode() { return Promise.resolve() } })
   net = answers

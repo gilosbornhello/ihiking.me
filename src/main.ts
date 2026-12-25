@@ -171,11 +171,21 @@ function readRoute(q: URLSearchParams) {
     list,
   }
 }
-// The lists, the search and the pages of words come with their first use. Their window opens
-// at once, says so when they cannot be loaded, and then asks again only for them.
+// The lists, the search and the pages of words come once a map is drawn and the page has
+// nothing else to do, or with their first use. Used before that, their window opens at once,
+// says so when they cannot be loaded, and then asks again only for them.
 type Windows = typeof import('./library')
 let windows: Windows | undefined
 const loadWindows = async () => (windows ??= await import('./library'))
+// With the index, which the search needs, so that both work without a network from then on.
+// Nobody asked for this, so nobody is told when it fails. The first use asks again.
+function stock() {
+  if (windows && whole) return
+  const load = () => void Promise.all([loadWindows(), whole || everything()]).catch(() => {})
+  // Safari has no idle callback.
+  if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 3000 })
+  else setTimeout(load, 1000)
+}
 function fill(kind: 'library' | 'information', show: (w: Windows, typed?: string) => void, search = false) {
   if (windows) return show(windows)
   openWindow(
@@ -431,6 +441,7 @@ async function select(
     if (stage.position) stage.seek(stage.position)
     status.hidden = true
     dismissCard()
+    stock()
     then?.()
     if (!stage.supports3D && !stage.canReload) stage.onError()
   } catch (err) {

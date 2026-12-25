@@ -128,6 +128,8 @@ async function visit(path, net = {}) {
   define('navigator', { userAgent: '', clipboard: { writeText: async () => {} } })
   define('matchMedia', () => ({ matches: false }))
   define('requestAnimationFrame', () => 1)
+  // 空闲由测试说了算，上一个页面的预取不会落到下一个页面上。
+  define('requestIdleCallback', (run) => void (page.idle = run))
   define('ResizeObserver', class { observe() {} disconnect() {} })
   define('Image', class { decode() { return Promise.reject(Error('没有图片')) } })
   define('__ROUTE_IDS__', trails.map((t) => t.id))

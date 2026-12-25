@@ -1,4 +1,4 @@
-// 「发现下一站」的浏览器验收：入口、结果、往返、链接和分享、失败重试、七种屏。list 组查清单、搜索和说明类窗口：点开才载入，没载入能重试，先打的字不丢。
+// 「发现下一站」的浏览器验收：入口、结果、往返、链接和分享、失败重试、七种屏。list 组查清单、搜索和说明类窗口：空闲后取好、断网能开，没取到能重试，先打的字不丢。
 // SITE=http://127.0.0.1:4186/ OUT=<目录> node qa/find.mjs [door results round links fail list fit]
 // 不给 SITE 时脚本自己临时读取 dist，跑完即关。不给 OUT 时写到 OSSTACK_SCRATCH_ROOT。ENGINE=webkit 换 WebKit。
 // 外部请求一律用替身并记为失败，不联网；网页一请求定位就算失败。同时最多开两个页面。
@@ -422,18 +422,58 @@ async function fail() {
   report('失败', rows)
 }
 
-// 清单、搜索和说明类窗口的脚本点开才取。
+// 清单、搜索和说明类窗口的脚本：地图画好、页面空闲后先取好，取完断网也能开。没取到就断网，点开时说清楚并能重试。
 const isList = (url) => url.pathname.startsWith('/assets/library-')
+const doors = [['分享页', 'r/jiuxi/', '[data-act=list]:visible'], ['分享页搜索', 'r/jiuxi/', 'header [data-act=search]'], ['首页搜索', '', 'header [data-act=search]'], ['首页说明', '', 'footer [data-act=info]'], ['来源', '?trail=jiuxi', '.place [data-act=sources]'], ['封闭公告', '?trail=dongbaishan', '[data-act=closure]']]
+const inside = (name) => (/搜索|^分享页$/.test(name) ? 'dialog.library[open] .entry' : 'dialog.information[open] .reading')
+// 记下地图画好的时刻，和脚本开始取的时刻比。
+const watchMap = () => new MutationObserver(() => {
+  const status = document.querySelector('#status')
+  if (!window.drawn && status?.hidden && document.querySelector('#route h1')) window.drawn = performance.now()
+}).observe(document, { subtree: true, childList: true, attributes: true })
+const begun = (page, part) => page.evaluate((part) => performance.getEntriesByType('resource').filter((e) => e.name.includes(part)).map((e) => e.startTime), part)
 async function windows() {
   const rows = []
   const asked = (page) => page.asked.filter((p) => p.startsWith('/assets/library-')).length
-  await share([['分享页', 'r/jiuxi/', '[data-act=list]:visible'], ['首页搜索', '', 'header [data-act=search]'], ['首页说明', '', 'footer [data-act=info]'], ['来源', '?trail=jiuxi', '.place [data-act=sources]'], ['封闭公告', '?trail=dongbaishan', '[data-act=closure]']], async ([name, path, button]) => {
-    const check = job(rows, name)
-    const page = await open(phone(390, 844))
+  const stocked = (page) => until(page, () => ['/assets/library-', '/routes/index.json'].every((part) => performance.getEntriesByType('resource').some((e) => e.name.includes(part) && e.responseEnd > 0)))
+  // 取好以后断网，什么都不用再取。
+  await share(doors, async ([name, path, button]) => {
+    const check = job(rows, '取好后断网 ' + name)
+    const page = await open(phone(390, 844), watchMap)
     await guard(check, async () => {
       await visit(page, path)
-      check('打开页面时没取', asked(page) === 0, asked(page))
-      await page.route(isList, (r) => r.abort())
+      check('没人点也取好了', await stocked(page))
+      const [drawn, script] = [await page.evaluate(() => window.drawn), await begun(page, '/assets/library-')]
+      check('地图画好之后才取，只取一次', drawn > 0 && script.length === 1 && script[0] >= drawn, JSON.stringify([drawn, script]))
+      check('没有弹出任何东西', (await page.locator('dialog[open]').count()) === 0)
+      await page.waitForTimeout(300)
+      await page.context().setOffline(true)
+      await page.locator(button).first().tap()
+      check('断网能打开', await page.locator(inside(name)).first().waitFor().then(() => true, () => false))
+      if (name.includes('搜索')) {
+        await page.fill('#q', '九溪十八涧')
+        check('断网能搜', (await page.locator('.library .entry').evaluateAll((all) => all.map((e) => e.dataset.id))).join() === 'jiuxi')
+      }
+      if (name === '封闭公告') check('公告全文在', (await page.locator('dialog[open]').innerText()).includes(closures.find((c) => c.id === 'dongbaishan').note))
+      check('没有「没有载入」', !(await page.locator('dialog[open]').innerText()).includes('没有载入'))
+      await shot(page, '断网后打开-' + name)
+    })
+    await page.context().close()
+  })
+  // 预取没成功：不出声。点开时说清楚，能重试。
+  await share(doors, async ([name, path, button]) => {
+    const check = job(rows, '没取到就断网 ' + name)
+    const page = await open(phone(390, 844))
+    await guard(check, async () => {
+      await page.route(isList, (r) => r.abort('internetdisconnected'))
+      let got = 0
+      page.on('response', (r) => { if (isList(new URL(r.url())) && r.ok()) got++ })
+      await visit(page, path)
+      for (let i = 0; i < 50 && (!asked(page) || !page.asked.includes('/routes/index.json')); i++) await page.waitForTimeout(100)
+      check('空闲后试过', asked(page) === 1, asked(page))
+      await page.waitForTimeout(400)
+      check('失败不出声', await page.evaluate(() => !document.querySelector('dialog[open]') && document.querySelector('.toast').hidden && document.querySelector('.notice').hidden && document.querySelector('#status').hidden))
+      await page.context().setOffline(true)
       const target = page.locator(button).first()
       await target.tap()
       await page.locator('dialog[open] [role=alert]').waitFor()
@@ -441,15 +481,15 @@ async function windows() {
       const again = await page.locator('dialog[open] .finder button').boundingBox()
       check('重试按钮够大、在屏内', again.width >= 44 && again.height >= 44 && again.x >= 0 && again.x + again.width <= 390 && again.y + again.height <= 844, JSON.stringify(again))
       await shot(page, '清单窗口失败-' + name)
+      await page.context().setOffline(false)
       await page.unroute(isList)
       await page.locator('dialog[open] .finder button').tap()
-      await page.locator(name.includes('页') && name !== '首页说明' ? 'dialog.library[open] .entry' : 'dialog.information[open] .reading').first().waitFor()
-      check('重试成功', true)
+      check('重试成功', await page.locator(inside(name)).first().waitFor().then(() => true, () => false))
       await page.locator('dialog[open] [data-act=close]').tap()
       check('关掉回到地图', await until(page, () => !document.querySelector('dialog[open]')))
       await target.tap()
       check('第二次立刻打开', await page.evaluate(() => !!document.querySelector('dialog[open]:not(.coming)')))
-      check('只取成功一次', asked(page) <= 3, asked(page))
+      check('只取成功一次', got === 1, got)
       await quiet(check, page)
     })
     await page.context().close()
@@ -459,10 +499,11 @@ async function windows() {
     const check = job(rows, '慢网搜索 ' + name)
     const page = await open(options)
     await guard(check, async () => {
-      await visit(page, '')
+      // 预取也卡在这里，所以要在打开页面之前拦住。
       let go
       const gate = new Promise((r) => (go = r))
       await page.route(isList, async (r) => { await gate; await r.continue() })
+      await visit(page, '')
       if (options === desk) await page.keyboard.press('/')
       else await page.press('header [data-act=search]')
       await page.locator('dialog.coming[open]').waitFor()
@@ -487,10 +528,11 @@ async function windows() {
     const check = job(rows, '途中关掉')
     const page = await open(phone(390, 844))
     await guard(check, async () => {
-      await visit(page, '')
+      // 预取也卡在这里，所以要在打开页面之前拦住。
       let go
       const gate = new Promise((r) => (go = r))
       await page.route(isList, async (r) => { await gate; await r.continue() })
+      await visit(page, '')
       await page.press('header [data-act=search]')
       await page.locator('dialog.coming[open]').waitFor()
       await page.locator('dialog[open] [data-act=close]').tap()
@@ -500,7 +542,7 @@ async function windows() {
     })
     await page.context().close()
   }
-  // 旧的清单地址照旧直接打开清单。照片链接从头到尾不取这个脚本。
+  // 旧的清单地址照旧直接打开清单。照片链接看照片时不取这个脚本。
   await share([['清单地址', '?collection=jzh&province=浙江'], ['照片链接', 'r/jiuxi/?view=real&spot=3']], async ([name, path]) => {
     const check = job(rows, name)
     const page = await open(phone(390, 844))
@@ -511,8 +553,9 @@ async function windows() {
         check('打开的是浙江', (await page.locator('.province-tabs [aria-pressed=true]').innerText()).includes('浙江'))
       } else {
         await page.locator('dialog.real[open] .vista img').waitFor()
-        await page.waitForTimeout(500)
-        check('没取清单脚本', asked(page) === 0)
+        // 比预取最晚的 3 秒更久。
+        await page.waitForTimeout(3500)
+        check('看照片时没取清单脚本', asked(page) === 0)
       }
     })
     await page.context().close()

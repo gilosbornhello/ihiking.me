@@ -136,8 +136,9 @@ const findWindow = {
       part('function run\\(').includes("case 'find':\n      return void openFind(!finder)") && lines(main, 'openFind') === 4
   },
 }
-// 清单、搜索和说明类窗口。只有三处会取它：点了按钮（fill 和 action），以及要求打开清单、又不带路线的地址。
-// 分享页和照片链接都带路线，照片链接在打开清单之前就已经返回。
+// 清单、搜索和说明类窗口。点了按钮（fill 和 action）、要求打开清单又不带路线的地址，会马上取。
+// 此外 stock 在地图画好、页面空闲后先取好，它只在 select 画完地图之后调用，不影响第一眼。
+// 照片链接打开时不画地图，所以看照片时也不会取。这一份的大小另列，见「空闲后再取多少」。
 const listWindow = {
   what: '清单窗口',
   file: 'library',
@@ -151,9 +152,14 @@ const listWindow = {
     // fill 的每个调用都在清单函数、点击处理或地球选点的回调里。
     const inside = ['function restoreList\\(', 'function openIndex\\(', 'async function view\\(', 'function run\\('].map(part)
     const calls = (text) => text.split(/\bfill\(/).length - 1
-    return main.includes("const loadWindows = async () => (windows ??= await import('./library'))") &&
+    const spare = part('function stock\\(')
+    const drawn = part('async function select\\(')
+    return spare.includes("if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 3000 })\n  else setTimeout(load, 1000)") &&
+      spare.includes('const load = () => void Promise.all([loadWindows(), whole || everything()]).catch(() => {})') &&
+      main.split(/\bstock\(/).length === 3 && drawn.includes("    current = t\n    paint(t)\n    // A map that came after its viewer is already at its place.\n    if (stage.position) stage.seek(stage.position)\n    status.hidden = true\n    dismissCard()\n    stock()\n") &&
+      main.includes("const loadWindows = async () => (windows ??= await import('./library'))") &&
       main.split('./library').length === 3 && main.includes("type Windows = typeof import('./library')") &&
-      lines(main, 'loadWindows') === 4 && part('function fill\\(').includes('const w = await loadWindows()') &&
+      lines(main, 'loadWindows') === 5 && part('function fill\\(').includes('const w = await loadWindows()') &&
       part('function action\\(').includes("if (name === 'list' || name in areas) void loadWindows().catch(() => {})") &&
       begin.includes("if (!link.has('trail') && ['collection', 'province', 'city'].some((key) => link.has(key)))\n      void loadWindows().catch(() => {})") &&
       photos > 0 && list > photos && lines(main, 'openIndex(') === 4 && lines(main, 'restoreList(') === 3 &&
@@ -231,6 +237,10 @@ for (const part of [walksWindow, findWindow, listWindow]) test(part.what + '只�
     ...(part === listWindow ? [
       ['带路线的地址也先取', output, /只能在点击/, main.replace("!link.has('trail') && [", '[')],
       ['选好路线的地址也打开清单', output, /只能在点击/, main.replace('const list = !selected && (', 'const list = (')],
+      ['一打开就预取', output, /只能在点击/, main + '\nstock()\n'],
+      ['地图没画好就预取', output, /只能在点击/, main.replace("  status.textContent = '正在载入地形…'\n", (s) => s + '  stock()\n')],
+      ['不等空闲就预取', output, /只能在点击/, main.replace("requestIdleCallback(load, { timeout: 3000 })", 'load()')],
+      ['预取失败会报错', output, /只能在点击/, main.replace('whole || everything()]).catch(() => {})', 'whole || everything()])')],
       ['一打开就开说明', output, /只能在点击/, main + "\nfill('information', (w) => w.information(current))\n"],
     ] : []),
   ]
@@ -281,4 +291,12 @@ test('每张照片都有清楚的手机版，任何照片链接的下载量都�
     }
   }
   assert.equal(seen.size, 129)
+})
+// 首屏上限不含这一份，所以在这里明写出来，并另设上限。
+test('空闲后再取多少：窗口脚本和路线摘要，另设上限', () => {
+  const sheet = clickOnly(output, main, listWindow)
+  const weigh = (name) => gzipSync(String(files.get(name))).length
+  const [script, index] = [weigh(sheet), weigh('routes/index.json')]
+  console.log(`首屏之后，空闲时再取 ${script + index} 字节：窗口脚本 ${script}，路线摘要 ${index}（首页打开时已取，不重复）`)
+  assert.ok(script + index <= 34000, `${script} + ${index}`)
 })

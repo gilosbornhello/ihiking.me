@@ -103,7 +103,7 @@ async function load(only = '') {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
       const seen = new Map()
       let last = 0
-      cdp.on('Network.requestWillBeSent', (e) => { last = Date.now(); seen.set(e.requestId, { url: e.request.url, bytes: 0 }) })
+      cdp.on('Network.requestWillBeSent', (e) => { last = Date.now(); seen.set(e.requestId, { url: e.request.url, bytes: 0, at: e.timestamp }) })
       // 没下完的也按已收到的字节算，不漏。
       cdp.on('Network.dataReceived', (e) => { last = Date.now(); if (seen.has(e.requestId)) seen.get(e.requestId).bytes += e.encodedDataLength })
       cdp.on('Network.loadingFailed', (e) => { last = Date.now(); if (seen.has(e.requestId)) seen.get(e.requestId).done = true })
@@ -130,7 +130,13 @@ async function load(only = '') {
       console.log(path, `首卡 ${Math.round(timing.paint)} ms，可用 ${Math.round(usable)} ms，阻塞 ${(blocking / 1000).toFixed(1)} KB，全部 ${(total / 1000).toFixed(1)} KB，${list.length} 个请求`)
       check('首卡 1.5 秒内可读', timing.paint <= 1500, Math.round(timing.paint))
       check('冷启动不超过 500 KB', total <= 500000, total)
-      const urls = list.map((r) => r.url)
+      // 地图画好、空闲后才取的两份单独列出，仍算在上面的总量里。它们必须排在地图要用的文件之后。
+      const spare = list.filter((r) => /^\/(assets\/library-|routes\/index\.json)/.test(r.url))
+      const needed = Math.max(...list.filter((r) => /^\/(tracks|sentinel)\/|^\/routes\/.*\.bin$/.test(r.url)).map((r) => r.at))
+      check('空闲后才取的两份排在地图后面，看照片时不取', path.includes('view=real') ? !spare.length : spare.length === 2 && spare.every((r) => r.at > needed), JSON.stringify(spare))
+      const idle = spare.reduce((n, r) => n + r.bytes, 0)
+      console.log(`  第一眼 ${((total - idle) / 1000).toFixed(1)} KB，空闲后再取 ${(idle / 1000).toFixed(1)} KB`)
+      const urls = list.filter((r) => !spare.includes(r)).map((r) => r.url)
       check('只取这一条的详情', urls.filter((u) => u.startsWith('/routes/') && u.endsWith('.json')).length === 1 && !urls.some((u) => /catalog\.json|routes\/index/.test(u)), urls.join())
       check('首屏不跳动', timing.shift < 0.02, timing.shift)
     })

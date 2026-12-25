@@ -465,6 +465,8 @@ async function reply() {
         const check = job(rows, `${size} ${means} ${trail(id).name} ${kind}`)
         await guard(check, async () => {
           await arrive(p, path + dirt)
+          // 路线页空闲时会自己取好清单窗口。等它取完，后面多出来的请求才算是回话发的。
+          if (kind.includes('路线')) await p.waitForFunction(() => ['/assets/library-', '/routes/index.json'].every((part) => performance.getEntriesByType('resource').some((e) => e.name.includes(part) && e.responseEnd)))
           const before = await what(p)
           const address = p.url()
           await p.locator(replyButton).last().click()

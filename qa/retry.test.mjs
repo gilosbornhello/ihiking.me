@@ -88,6 +88,8 @@ async function visit(path, net = {}, card = false) {
   define('navigator', { onLine: true, userAgent: '', clipboard: { writeText: async (text) => void (page.copied = text) } })
   define('matchMedia', () => ({ matches: false }))
   define('requestAnimationFrame', () => 1)
+  // 空闲由测试说了算，上一个页面的预取不会落到下一个页面上。
+  define('requestIdleCallback', (run) => void (page.idle = run))
   define('ResizeObserver', class { observe() {} disconnect() {} })
   define('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
   define('Image', class { decode() { return Promise.reject(Error('没有图片')) } })
@@ -415,4 +417,48 @@ test('没写路线和写错路线都打开九溪；旧的路线链接、清单�
   }
   // 目录顺序没有动，雨崩仍是第一条。
   assert.equal(trails[0].id, 'yubeng')
+})
+
+// ---- 地图画好后，空闲时先取好清单、搜索和说明 ----
+const indexed = (page) => page.asked.filter((url) => url === '/routes/index.json').length
+test('地图画好后才登记空闲时取窗口和摘要，只取一次；看照片时不登记', async () => {
+  let open
+  const gate = new Promise((go) => (open = go))
+  const page = await visit('/r/jiuxi/', { '/tracks/': async () => (await gate, new Response(file('tracks/jiuxi.json'))) })
+  await rest()
+  assert.equal(page.idle, undefined, '地图没画好')
+  open()
+  await page.mapped()
+  await until(() => page.idle, '画好后登记')
+  assert.equal(indexed(page), 0, '空闲之前不取')
+  page.idle()
+  await rest()
+  assert.equal(indexed(page), 1)
+  page.idle = undefined
+  page.pick('fuji')
+  await until(() => page.url.search.includes('fuji'), '换到富士山')
+  await rest()
+  assert.equal(page.idle, undefined, '取好以后不再登记')
+
+  const photo = await visit('/r/jiuxi/?view=real&spot=2')
+  await photo.shown()
+  await rest()
+  assert.equal(photo.idle, undefined, '看照片时')
+  photo.close()
+  await photo.mapped()
+  await until(() => photo.idle, '关掉照片、画好地图后')
+})
+test('预取失败不出声，点开时再试', async () => {
+  const page = await visit('/r/jiuxi/', { '/routes/index.json': 'down' })
+  await page.mapped()
+  await until(() => page.idle, '登记')
+  const said = () => [page.notice(), document.querySelector('.toast').textContent, document.querySelector('dialog').open]
+  const before = said()
+  page.idle()
+  await rest()
+  assert.equal(indexed(page), 1)
+  assert.deepEqual(said(), before)
+  page.net = {}
+  page.act('next')
+  await until(() => indexed(page) === 2 && page.url.searchParams.get('trail') !== 'jiuxi', '用到时再取，照常换路线')
 })
