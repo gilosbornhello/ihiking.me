@@ -55,3 +55,24 @@ test('原来就合成一处的，只看起点', () => {
   assert.deepEqual(flat(w, h, room, over, undefined, 9999), usual)
   assert.notDeepEqual(flat(w, h, room, over, undefined, 0), usual)
 })
+// 往右挪最近就能露出两个圆，但线会挪到一条横杠下面；往下挪稍远，两样都好。
+test('整条挪开时，线被挡的不比不挪时多；没有这样的地方才只顾两个圆', () => {
+  const [w, h] = [320, 568]
+  const usual = flat(w, h), [bottom, top] = ends(usual, w, h)
+  const most = { left: 0, top: top.y + 40, bottom: 400 }, near = gap([top, bottom]) - 2
+  const button = box(0, top.y - 30, top.x + 4, top.y + 4)
+  const under = (f, hidden) => path.filter((p) => hidden([place(f, p, w, h)], 1, f.width)).length
+  const right = flat(w, h, most, button, undefined, near)
+  assert.equal(right.width, usual.width, '先确认是挪开，不是缩小')
+  assert.ok(right.cx > usual.cx && right.cy === usual.cy, '先确认往右最近')
+  const bend = Math.max(...path.map((p) => place(usual, p, w, h).x))
+  const bar = (to) => (e, r) => button(e, r) || box(bend + 3, top.y + 9, w, to)(e, r)
+  const beam = bar(bottom.y - 12)
+  assert.ok(!beam(ends(right, w, h), 9) && under(right, beam) > under(usual, beam) + 5, '先确认只顾两个圆会多挡')
+  const next = flat(w, h, most, beam, undefined, near)
+  assert.equal(next.width, usual.width)
+  assert.ok(!beam(ends(next, w, h), 9))
+  assert.ok(under(next, beam) <= under(usual, beam))
+  // 下面不许去，就只剩往右这一个办法。
+  assert.deepEqual(flat(w, h, { ...most, bottom: bottom.y + 1 }, beam, undefined, near), right)
+})

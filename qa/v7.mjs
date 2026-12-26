@@ -593,6 +593,29 @@ const marksOver = () => {
     }
   return { ends: rings.length > 0, over: [...new Set(over)] }
 }
+// 线有百分之几被挡住：同一画面藏起字和按钮再拍一张，沿线每 2 px 看那一点变没变。出屏的也算。
+async function lineUnder(page) {
+  const { default: sharp } = await import('sharp')
+  const look = async () => sharp(await page.screenshot({ animations: 'disabled', caret: 'hide' })).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const line = await page.evaluate(() => window.frame.lime)
+  const scale = await page.evaluate(() => devicePixelRatio) // 拍出来的图按这个倍数放大
+  const shown = await look()
+  const style = await page.addStyleTag({ content: 'body *:not(#app):not(#atlas):not(#land):not(#track):not(.veil){visibility:hidden!important}' })
+  const bare = await look()
+  await style.evaluate((e) => e.remove())
+  const { width, height } = shown.info
+  let all = 0, under = 0
+  for (let i = 1; i < line.length; i++) {
+    const [[x0, y0], [x1, y1]] = [line[i - 1], line[i]]
+    const length = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(length / 2))
+    for (let k = 0; k < n; k++) {
+      const x = Math.floor((x0 + ((x1 - x0) * k) / n) * scale), y = Math.floor((y0 + ((y1 - y0) * k) / n) * scale), o = (y * width + x) * 3
+      all += length / n
+      if (x < 0 || y < 0 || x >= width || y >= height || [0, 1, 2].some((c) => Math.abs(shown.data[o + c] - bare.data[o + c]) > 20)) under += length / n
+    }
+  }
+  return (under / all) * 100
+}
 // 登记为封闭的路线：路名下方写明、点开看来源，清单和搜索有短标记，最窄的屏也不遮里程和按钮。
 async function closures() {
   const rows = []
@@ -756,9 +779,11 @@ async function ends() {
 
 // 手机小屏，全部路线：圆的个数和标签文字同 V7 一样。V7 上圆没被盖的一点不动，被盖的要露出来。
 // v7-ends.json 是正式版 7dd4c40 上量的，每条依次是圆的位置、标签文字，圆被盖住的末尾写「盖」。
+// 让位以后，线被字和按钮挡住的不能比 V7 多。v7-lines.json 是同一版上量的，占全线的百分之几。
 // SIZES 只跑其中几种尺寸，PART=1/4 只跑四份里的第一份，好同时跑。
 async function small() {
   const rows = []
+  const lines = JSON.parse(readFileSync(new URL('./v7-lines.json', import.meta.url)))
   const before = JSON.parse(readFileSync(new URL('./v7-ends.json', import.meta.url)))
   const sizes = [[320, 568], [360, 640], [375, 667]].filter(([w, h]) => !process.env.SIZES || process.env.SIZES.split(',').includes(`${w}x${h}`))
   // 按钮、比例尺和文字之间没有空位，保持 V7 的样子：终点的圆擦到按钮边，盖住不到 2%。
@@ -782,6 +807,8 @@ async function small() {
         if (old.includes('盖') && !stuck.includes(what)) {
           const over = (await page.evaluate(marksOver)).over.filter((o) => o.startsWith('圆'))
           add(rows, what + ' 圆露出来', !over.length, over.join('、'))
+          const was = lines[`${w}x${h} ${mode}`][id], share = await lineUnder(page)
+          add(rows, what + ' 线没有多挡', share <= was + 0.1, `V7 ${was}%，现在 ${share.toFixed(2)}%`)
         } else add(rows, what + ' 没有动', at.every((v, i) => Math.abs(v - now.at[i]) < 1), now.at.map(Math.round).join())
       }
     } catch (e) {

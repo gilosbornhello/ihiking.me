@@ -1,0 +1,8 @@
+{
+ "320x568 立体": {"maclehose": 0, "taishan": 0, "jinniu": 13.34, "west-lake": 0, "lantau": 18.76, "banshanya": 22.34, "yading": 23.06, "qianshan": 27.05, "putuo": 34.79, "qingcheng": 12.2, "xianshan": 23.27, "xijing": 11.92, "wilson": 32.81, "santaishan": 23.13, "jiuxi": 0, "huishan": 0, "xianghu": 35.03, "biaoyi": 0, "guangfu": 35.01, "badu-ginkgo": 0, "zoumagang": 13.62, "zhangli": 17.59, "qingliangfeng": 0, "tianmu-seven": 21.62, "genglou-approach": 25.99, "junzhang-baojie": 23.85, "maoshan": 25.94, "qionglongheart": 7.2, "huashanbone": 0, "guangfuqi": 30.64, "wuzhongshi": 21.8, "lingshu": 36.02, "penhuolong": 30.43, "mont-blanc": 0, "plan-aiguille": 0},
+ "320x568 平面": {"jiuxi": 0},
+ "360x640 立体": {"maclehose": 0, "taishan": 0, "west-lake": 0, "huishan": 0, "qingliangfeng": 0, "huashanbone": 0, "mont-blanc": 0, "plan-aiguille": 0},
+ "360x640 平面": {},
+ "375x667 立体": {"maclehose": 0, "huishan": 0, "badu-ginkgo": 0, "qingliangfeng": 0, "huashanbone": 0, "plan-aiguille": 0},
+ "375x667 平面": {"jiuxi": 0}
+}
