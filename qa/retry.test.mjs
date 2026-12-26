@@ -61,6 +61,16 @@ function shell(tag) {
   return node
 }
 
+// 窗口只有一个，各模块拿到的是同一个。和浏览器一样，关闭的通知不当场发，攒着由测试说何时送到。
+const dialog = shell('dialog')
+let closers = [], late = []
+Object.assign(dialog, {
+  open: false,
+  addEventListener: (type, run) => type === 'close' && closers.push(run),
+  close: () => { if (dialog.open) { dialog.open = false; late.push(...closers) } },
+})
+const deliver = () => { for (const run of late.splice(0)) run() }
+
 const code = earlyScript(trails, pictureOf)
 // 打开一个地址。net 决定哪些文件读得到，可以中途改。
 let visits = 0
@@ -70,7 +80,10 @@ async function visit(path, net = {}, card = false, ahead = false) {
   // 分享页的静态卡片，地图载完才消失。
   const find = root.querySelector
   const paper = Object.assign(shell('#card'), { remove: () => (card = false) })
-  root.querySelector = (s) => (s === '#card' && card ? paper : find(s))
+  root.querySelector = (s) => (s === 'dialog' ? dialog : s === '#card' && card ? paper : find(s))
+  dialog.open = false
+  closers = []
+  late = []
   const heard = {}
   const listen = (type, run) => (heard[type] ??= []).push(run)
   const entries = [{ url: new URL(path, 'https://ihiking.me/'), state: null }]
@@ -113,6 +126,10 @@ async function visit(path, net = {}, card = false, ahead = false) {
   })
   page.back = () => {
     at--
+    for (const run of heard.popstate) void run()
+  }
+  page.forward = () => {
+    at++
     for (const run of heard.popstate) void run()
   }
   page.press = (button) => { for (const run of heard.click) run({ target: { closest: () => button } }) }
@@ -542,4 +559,34 @@ test('123 条路线都认得出；看照片的链接只提前取资料，不取�
 test('认不出的路线、写错的参数和只要清单的地址，什么都不提前取', () => {
   for (const path of ['/?trail=nope', '/?trail=', '/?trail=toString', '/?trail=jiuxi%20', '/r/nope/', '/r/%E0%A4%A/', '/r/', '/?province=浙江', '/?city=杭州', '/?collection=jzh', '/?view=walk', '/?view=globe', '/?at=0.5', '/?spot=3', '/other/'])
     assert.deepEqual(early(path), [], path)
+})
+
+// 后退关窗的通知在浏览器里要晚一点才到。这时已经前进、窗口又开了，不能把它当成刚被人关掉。
+test('发现下一站：后退后立刻前进，窗口每次都重新打开', async () => {
+  await rest()
+  const page = await visit('/r/jiuxi/')
+  await page.mapped()
+  page.act('find')
+  assert.ok(dialog.open)
+  const link = page.url.href
+  assert.match(link, /find=1/)
+  for (const slow of [true, false, true]) {
+    page.back()
+    assert.ok(!dialog.open, '后退关上窗口')
+    assert.equal(page.url.pathname, '/r/jiuxi/')
+    if (!slow) deliver()
+    page.forward()
+    deliver()
+    await rest()
+    deliver()
+    assert.ok(dialog.open, '前进后窗口开着')
+    assert.equal(page.url.href, link)
+  }
+  // 真的用手关掉，仍回到打开它的那一页。
+  dialog.close()
+  deliver()
+  await rest()
+  assert.ok(!dialog.open)
+  assert.equal(page.url.pathname, '/r/jiuxi/')
+  assert.equal(page.url.search, '')
 })

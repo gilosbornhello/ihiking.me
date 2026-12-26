@@ -1134,6 +1134,9 @@ function run(name: string) {
   }
 }
 dialog.addEventListener('close', () => {
+  // The browser tells of a closing a moment late. Back and at once forward: the window is open again by then,
+  // and this is about the earlier one, not about somebody closing it now.
+  if (dialog.open) return
   if (returning) lastList = listState() ?? lastList
   if (history.state?.list) history.replaceState({ ...history.state, list: undefined }, '')
   if (!finder) return

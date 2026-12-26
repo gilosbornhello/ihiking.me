@@ -128,6 +128,43 @@ async function quiet(check, page) {
   check('没有请求定位', !(await page.evaluate(() => window.located)))
 }
 
+// 后退，地址一变就前进。hold 时把「窗口已关闭」的通知扣住，等窗口重新打开才放行，每次都是最坏的先后。
+// 返回没开着的几次。
+const flip = (page, times, hold = false) =>
+  page.evaluate(
+    async ([times, hold]) => {
+      const dialog = document.querySelector('dialog')
+      const rest = (ms) => new Promise((go) => setTimeout(go, ms))
+      const moved = () => new Promise((go) => addEventListener('popstate', go, { once: true }))
+      const link = location.href
+      const bad = []
+      for (let i = 1; i <= times; i++) {
+        let held = 0
+        const stop = (e) => (e.stopImmediatePropagation(), held++)
+        if (hold) addEventListener('close', stop, true)
+        const back = moved()
+        history.back()
+        await back
+        const forth = moved()
+        history.forward()
+        await forth
+        await rest(hold ? 200 : 0)
+        if (hold) {
+          removeEventListener('close', stop, true)
+          if (held !== 1) bad.push(`第 ${i} 次扣住 ${held} 个通知`)
+          dialog.dispatchEvent(new Event('close'))
+        }
+        await rest(250)
+        if (!dialog.open || location.href !== link) {
+          bad.push(`第 ${i} 次停在 ${location.pathname + location.search}，窗口${dialog.open ? '开着' : '没开'}`)
+          break
+        }
+      }
+      return bad
+    },
+    [times, hold],
+  )
+
 // 入口、开关、退回、刷新。
 async function doorway() {
   const rows = []
@@ -161,6 +198,11 @@ async function doorway() {
       await page.goForward()
       await ready(page)
       check('前进重新打开，条件不变', (await look(page)).now.within === '150' && (await look(page)).now.from === 'xujiahui')
+      const again20 = await flip(page, 20)
+      check('后退后立刻前进 20 次，窗口每次都重新打开', !again20.length, again20.join('；'))
+      const late = await flip(page, 3, true)
+      check('关闭的通知到得再晚，窗口也不会被关掉', !late.length, late.join('；'))
+      await ready(page)
       await pick(page, 'from', 'suzhou')
       const kept = await look(page)
       await page.reload({ waitUntil: 'domcontentloaded' })
