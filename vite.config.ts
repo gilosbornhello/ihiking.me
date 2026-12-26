@@ -14,7 +14,7 @@ import { brief, detail, pack } from './src/routes.ts'
 
 // The one place to change for a new release. The help window, copied reports
 // and /version.json all take it from here.
-const version = 'v7.2'
+const version = 'v7.3'
 
 export default defineConfig(() => {
   const date = beijing(new Date()).slice(0, 10)

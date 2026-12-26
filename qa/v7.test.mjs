@@ -240,3 +240,20 @@ test('从 CSV 一次导入：引号、逗号和换行都对，重复导入不会
   assert.throws(() => merge(notices, `${head}\nfuji,seasonal`), /第 2 行有 2 格/)
   assert.throws(() => merge(notices, `${head}\n"fuji`), /引号没有闭合/)
 })
+test('更正稿的「动作」列：换了公告来源也是改原来那条，不会变成两条', () => {
+  const old = [
+    { id: 'a', what: '甲', url: 'https://example.com/1' },
+    { id: 'b', what: '乙', url: 'https://example.com/2' },
+    { id: 'b', what: '丙', url: 'https://example.com/3' }
+  ]
+  const row = (id, what, act) => `id,kind,what,since,checked,note,source,url,动作\n${id},temporary,${what},,2026-12-27,说明,来源,https://example.com/9,${act}`
+  const names = (list) => list.map((c) => `${c.id}${c.what}${c.url.at(-1)}`).join(' ')
+  assert.equal(names(merge(old, row('a', '甲', '改'))), 'a甲9 b乙2 b丙3')
+  assert.equal(names(merge(old, row('a', '新范围', '改'))), 'a新范围9 b乙2 b丙3')
+  assert.equal(names(merge(old, row('b', '丙', '去掉'))), 'a甲1 b乙2')
+  assert.equal(names(merge(old, row('b', '丁', '新增'))), 'a甲1 b乙2 b丙3 b丁9')
+  assert.ok(!('动作' in merge(old, row('a', '甲', '改'))[0]))
+  assert.throws(() => merge(old, row('b', '丁', '改')), /有 几条对得上/)
+  assert.throws(() => merge(old, row('c', '丁', '去掉')), /有 零条对得上/)
+  assert.throws(() => merge(old, row('a', '甲', '换')), /不认识/)
+})

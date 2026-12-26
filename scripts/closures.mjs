@@ -3,12 +3,14 @@
 //   node --import tsx scripts/closures.mjs <file.csv> --write  checks and saves
 // Columns, in any order: id kind what since checked note source url, and if needed act
 // until when (see src/closures.ts). An empty since is null. A row about the same thing from the same notice replaces the one that was there.
+// With a column 动作, 改 replaces and 去掉 removes the row about the same thing whatever its notice, or the only row of the route; 新增 adds.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { closureErrors } from './audit.ts'
 
 const columns = ['id', 'kind', 'what', 'since', 'checked', 'note', 'source', 'url']
 const more = ['act', 'until', 'when']
+const todo = '动作'
 function cells(text) {
   const rows = [[]]
   let cell = '', quoted = false
@@ -33,7 +35,7 @@ export function merge(list, text) {
   const [head, ...rows] = cells(text)
   const names = head.map((x) => x.trim())
   const lacking = columns.filter((c) => !names.includes(c))
-  const extra = names.filter((c) => !columns.includes(c) && !more.includes(c))
+  const extra = names.filter((c) => !columns.includes(c) && !more.includes(c) && c !== todo)
   if (lacking.length || extra.length) throw Error(`CSV 列名不符，缺 ${lacking.join('、') || '无'}，多 ${extra.join('、') || '无'}`)
   const all = [...list]
   for (const [i, row] of rows.entries()) {
@@ -44,8 +46,19 @@ export function merge(list, text) {
       const value = row[names.indexOf(name)]?.trim()
       if (value) c[name] = value
     }
-    const same = all.findIndex((o) => o.id === c.id && o.what === c.what && o.url === c.url)
-    if (same < 0) all.push(c)
+    const act = row[names.indexOf(todo)]?.trim()
+    if (act && !['改', '去掉', '新增'].includes(act)) throw Error(`CSV 第 ${i + 2} 行的动作「${act}」不认识`)
+    let same = all.findIndex((o) => o.id === c.id && o.what === c.what && o.url === c.url)
+    if (act === '新增' && same >= 0) throw Error(`CSV 第 ${i + 2} 行要新增，${c.id} 已有这一条`)
+    if (same < 0 && act && act !== '新增') {
+      const mine = all.filter((o) => o.id === c.id)
+      const about = mine.filter((o) => o.what === c.what)
+      const [one, two] = about.length ? about : mine
+      if (!one || two) throw Error(`CSV 第 ${i + 2} 行要${act}，${c.id} 有 ${two ? '几' : '零'}条对得上`)
+      same = all.indexOf(one)
+    }
+    if (act === '去掉') all.splice(same, 1)
+    else if (same < 0) all.push(c)
     else all[same] = c
   }
   return all

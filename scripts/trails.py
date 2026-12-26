@@ -16,7 +16,7 @@ CACHE = Path(os.getenv('OSSTACK_SCRATCH_ROOT', Path(tempfile.gettempdir()) / 'os
 # Relation, orientation from source (or reverse), slug, title, province, locality, caption
 SELECTION = """\
 18731549 - tiger-leaping-gorge 虎跳峡高路 云南 迪庆 高路受管控，请勿擅入。峡谷两侧是哈巴雪山与玉龙雪山，金沙江从中穿过。
-19700005 + yubeng 雨崩冰湖线 云南 德钦 从雨崩村沿山谷向西，穿过林带，走近梅里雪山脚下的冰湖。
+19700005 + yubeng 雨崩冰湖线 云南 德钦 从雨崩村沿山谷向西，穿过林带，走近梅里雪山脚下的冰湖。2026年12月24日起用景区官方二维码实名预约，每日限量。
 11815656 + maclehose 麦理浩径第二段 香港 西贡 从浪茄湾翻过山坳，白沙滩与伸向海面的岬角交替出现。
 18952585 + li-river 漓江山水步道 广西 桂林 沿漓江的曲流穿行，喀斯特峰林在江湾两岸层层展开。
 17841828 + three-gorges 三峡之巅 重庆 奉节 从白帝城一带向东，在瞿塘峡北岸俯瞰长江穿过夔门。
